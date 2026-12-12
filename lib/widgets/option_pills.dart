@@ -168,17 +168,24 @@ class OptionPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    void handleTap() {
+      HapticFeedback.selectionClick();
+      onTap();
+    }
+
+    // The tap action lives on the pill's own semantics node: since Flutter
+    // 3.50 a Semantics with an id is its own node, so the detector's action
+    // would land on a separate, unlabelled parent.
     return Pressable(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
+        excludeFromSemantics: true,
+        onTap: handleTap,
         child: Semantics(
           identifier: identifier,
           button: true,
           selected: selected,
+          onTap: handleTap,
           label: semanticsLabel,
           excludeSemantics: semanticsLabel != null,
           child: Container(

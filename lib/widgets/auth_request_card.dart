@@ -213,33 +213,36 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
           const SizedBox(height: 10),
           // IP on its own line so long IPv6 addresses aren't squeezed, plus
           // the trust status in words (A7) — the frame colour alone is not
-          // accessible.
-          Semantics(
-            identifier: 'text_request_ip',
-            container: true,
-            child: LayoutBuilder(
-              builder: (context, box) => Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.public, size: 16, color: cs.onSurfaceVariant),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      request.requestIpAddress,
-                      style: secondary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+          // accessible. Merged: since Flutter 3.50 the status's own id makes
+          // it a separate node, which would split the line in two.
+          MergeSemantics(
+            child: Semantics(
+              identifier: 'text_request_ip',
+              container: true,
+              child: LayoutBuilder(
+                builder: (context, box) => Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.public, size: 16, color: cs.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        request.requestIpAddress,
+                        style: secondary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                  if (ipTrust != null) ...[
-                    const SizedBox(width: 8),
-                    // At most half the row, wrapping under large text.
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-                      child: _TrustStatus(trusted: ipTrust),
-                    ),
+                    if (ipTrust != null) ...[
+                      const SizedBox(width: 8),
+                      // At most half the row, wrapping under large text.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                        child: _TrustStatus(trusted: ipTrust),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

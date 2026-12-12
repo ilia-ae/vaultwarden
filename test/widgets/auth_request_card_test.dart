@@ -243,11 +243,13 @@ void main() {
     testWidgets('the status is part of the IP line semantics', (tester) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, _request(), ipTrust: true);
-      // One node reads the address together with its trust status.
+      // One node the platform receives reads the address together with its
+      // trust status (merged nodes are folded into it, not sent alone).
+      final line = RegExp('203\\.0\\.113\\.7[\\s\\S]*${_l.ipTrusted}');
       expect(
-        find.bySemanticsLabel(
-            RegExp('203\\.0\\.113\\.7[\\s\\S]*${_l.ipTrusted}')),
-        findsOneWidget,
+        find.semantics.byPredicate((n) =>
+            !n.isMergedIntoParent && line.hasMatch(n.getSemanticsData().label)),
+        findsOne,
       );
       handle.dispose();
       await _dispose(tester);

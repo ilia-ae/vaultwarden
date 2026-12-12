@@ -1049,16 +1049,22 @@ class PinSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The row sits on an opaque PinCard (a coloured DecoratedBox): give the
+    // tile its own transparent Material so ink splashes paint above the card
+    // (Flutter 3.50 asserts on a ListTile whose ink would be hidden).
     return Semantics(
       identifier: identifier,
-      child: SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        secondary: icon == null ? null : Icon(icon, size: 20),
-        title: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        subtitle: caption == null ? null : PinCaption(caption!),
-        value: value,
-        onChanged: onChanged,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          secondary: icon == null ? null : Icon(icon, size: 20),
+          title: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          subtitle: caption == null ? null : PinCaption(caption!),
+          value: value,
+          onChanged: onChanged,
+        ),
       ),
     );
   }

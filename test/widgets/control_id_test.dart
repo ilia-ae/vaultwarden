@@ -25,6 +25,9 @@ const _scrollActions = <SemanticsAction>{
 /// nodes are sent without children.
 List<String> idsOnBareContainers() {
   bool bare(SemanticsNode node) {
+    // A node merged into an ancestor is not sent on its own: the platform
+    // gets the ancestor, with the merged identifier and no children.
+    if (node.isMergedIntoParent) return false;
     final data = node.getSemanticsData();
     final sendsChildren =
         node.hasChildren && !node.mergeAllDescendantsIntoThisNode;
@@ -44,9 +47,18 @@ List<String> idsOnBareContainers() {
   ];
 }
 
-/// The semantics node that carries [id].
-SemanticsNode nodeWithId(String id) =>
-    find.semantics.byPredicate((n) => n.identifier == id).evaluate().single;
+/// The semantics node the platform receives with [id]: the node that has it,
+/// or the ancestor it is merged into (merged data takes the id of the first
+/// descendant that has one).
+SemanticsNode nodeWithId(String id) {
+  var node =
+      find.semantics.byPredicate((n) => n.identifier == id).evaluate().single;
+  while (node.isMergedIntoParent) {
+    node = node.parent!;
+  }
+  expect(node.getSemanticsData().identifier, id);
+  return node;
+}
 
 Widget _app(void Function(BuildContext) open) => MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
