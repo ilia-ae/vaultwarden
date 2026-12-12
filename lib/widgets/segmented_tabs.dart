@@ -412,7 +412,8 @@ class _LabelFit {
     var widest = 0.0;
     for (final label in labels) {
       final p = TextPainter(
-        text: TextSpan(text: label, style: style),
+        // As a Text paints it: bold under the system's Bold Text.
+        text: TextSpan(text: label, style: withSystemBold(context, style)),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
         maxLines: 1,
@@ -447,9 +448,10 @@ class _LabelFit {
     final direction = Directionality.of(context);
     final locale = Localizations.maybeLocaleOf(context);
     final heightBehavior = DefaultTextHeightBehavior.maybeOf(context);
+    final painted = withSystemBold(context, style);
     TextPainter painter(String text, int maxLines, double maxWidth) =>
         TextPainter(
-          text: TextSpan(text: text, style: style),
+          text: TextSpan(text: text, style: painted),
           textAlign: TextAlign.center,
           textDirection: direction,
           textScaler: scaler,

@@ -383,6 +383,21 @@
   "requestExpired": "Expired",
   "requestExpiredHint": "This request has expired and can no longer be approved. Ask the other device to send a new one.",
   "fingerprintUnavailable": "Can't verify this request: the fingerprint phrase couldn't be computed from its key. Don't approve it.",
+  "requestNoLongerPending": "No longer pending",
+  "requestNoLongerPendingHint": "This request was answered, has expired or was withdrawn. Choose another one from the list.",
+  "verifyPaneEmpty": "A request you select appears here, with its fingerprint phrase to compare.",
+  "railRefresh": "Refresh",
+  "@railRefresh": {
+    "description": "Label under the refresh icon on the iPhone Duo's side rail (reloads the login requests)."
+  },
+  "railMore": "More",
+  "@railMore": {
+    "description": "Label of the side rail's overflow button: opens a menu with the items that do not fit on the rail."
+  },
+  "railNavigation": "The app's navigation: tabs and actions",
+  "@railNavigation": {
+    "description": "Accessibility label of the iPhone Duo's side rail (the app's tabs and actions along the vertical system bar)."
+  },
   "cloudSyncSection": "Cloud sync",
   "cloudSyncSignedOutHint": "Sign in to sync your settings (theme, language, timers) across your devices. Your vault keys never leave this device.",
   "cloudSyncContinueGoogle": "Continue with Google",
@@ -1301,5 +1316,20 @@
     "placeholders": {
       "length": { "type": "int" }
     }
-  }
+  },
+  "securitySection": "Security",
+  "approveBiometricSetting": "Biometrics for every approval",
+  "approveBiometricSettingHelp": "Face ID, Touch ID or a fingerprint right before each approval is sent. Deny never asks.",
+  "approveBiometricReason": "Confirm to approve this sign-in",
+  "approveBiometricFailed": "Not approved: the biometric check failed or was cancelled. Nothing was sent.",
+  "approveBiometricUnavailable": "Not approved: biometrics are unavailable. Set up Face ID, Touch ID or a fingerprint, or turn off “Biometrics for every approval” in Settings.",
+  "approveBlockedCaptured": "Approve is unavailable while the screen is being recorded, mirrored or shown over AirPlay. Deny still works.",
+  "approveBiometricLockedOut": "Not approved: biometrics are locked or unavailable. If Face ID, Touch ID or the fingerprint sensor was locked after too many tries, lock and unlock the phone with its passcode, then try again. Nothing was sent.",
+  "biometricLockedOutAlert": "Face ID, Touch ID or the fingerprint sensor is locked after too many tries. Lock and unlock the phone with its passcode to use it again.",
+  "securityTurnOffReason": "Confirm to turn off this protection",
+  "lockOnFoldSetting": "Lock when the phone is closed",
+  "lockOnFoldSettingHelp": "Closing the phone locks the app at once, whatever the lock timeout. Opening it again needs Touch ID.",
+  "wipePinOnFoldSetting": "Wipe PIN when the phone is closed",
+  "wipePinOnFoldSettingHelp": "Closing the phone clears every input and result of the PIN tools.",
+  "pinWipedFolded": "PIN tools were wiped when the phone was closed"
 }

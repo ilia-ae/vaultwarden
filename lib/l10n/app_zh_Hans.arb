@@ -268,6 +268,12 @@
   "requestExpired": "已过期",
   "requestExpiredHint": "此请求已过期，无法再批准。请让另一台设备重新发送请求。",
   "fingerprintUnavailable": "无法验证此请求：无法根据其密钥计算指纹短语。请勿批准。",
+  "requestNoLongerPending": "已不再等待",
+  "requestNoLongerPendingHint": "此请求已被处理、已过期或已撤回。请从列表中选择另一个请求。",
+  "verifyPaneEmpty": "您选择的请求将显示在这里，并附有用于比对的指纹短语。",
+  "railRefresh": "刷新",
+  "railMore": "更多",
+  "railNavigation": "应用导航：标签页和操作",
   "cloudSyncSection": "云同步",
   "cloudSyncSignedOutHint": "登录以在您的设备间同步设置（主题、语言、计时器）。您的密码库密钥永远不会离开此设备。",
   "cloudSyncContinueGoogle": "使用 Google 继续",
@@ -1054,5 +1060,20 @@
     "placeholders": {
       "length": { "type": "int" }
     }
-  }
+  },
+  "securitySection": "安全",
+  "approveBiometricSetting": "每次批准都需生物识别",
+  "approveBiometricSettingHelp": "每次发送批准前都需验证 Face ID、Touch ID 或指纹。拒绝无需验证。",
+  "approveBiometricReason": "请验证以批准此次登录",
+  "approveBiometricFailed": "未批准：生物识别验证失败或已取消。未发送任何内容。",
+  "approveBiometricUnavailable": "未批准：生物识别不可用。请设置 Face ID、Touch ID 或指纹，或在设置中关闭“每次批准都需生物识别”。",
+  "approveBlockedCaptured": "屏幕正在录制、镜像或通过 AirPlay 显示时，无法批准。拒绝仍可使用。",
+  "approveBiometricLockedOut": "未批准：生物识别已锁定或不可用。如果 Face ID、Touch ID 或指纹因尝试次数过多而被锁定，请锁定手机并用设备密码解锁后重试。未发送任何内容。",
+  "biometricLockedOutAlert": "Face ID、Touch ID 或指纹因尝试次数过多已被锁定。请锁定手机并用设备密码解锁后再使用。",
+  "securityTurnOffReason": "请验证以关闭此项保护",
+  "lockOnFoldSetting": "合上手机时锁定",
+  "lockOnFoldSettingHelp": "合上手机会立即锁定应用，不受自动锁定时间影响。再次打开需要 Touch ID。",
+  "wipePinOnFoldSetting": "合上手机时清除 PIN",
+  "wipePinOnFoldSettingHelp": "合上手机会清除 PIN 工具的所有输入和结果。",
+  "pinWipedFolded": "合上手机时已清除 PIN 工具"
 }

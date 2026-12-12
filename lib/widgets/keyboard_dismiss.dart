@@ -172,7 +172,7 @@ class _DonePill extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: GlassContainer(
+            child: ChromeSurface(
               useOwnLayer: true,
               quality: GlassQuality.standard,
               shape: const LiquidRoundedSuperellipse(borderRadius: 20),

@@ -649,8 +649,7 @@ void main() {
         expect(await ios.loadShiftVector(), '90817263');
       });
 
-      test('the set: an unreadable keychain throws; writes are owed',
-          () async {
+      test('the set: an unreadable keychain throws; writes are owed', () async {
         await ios.saveShiftVectors(blob);
         keychain.locked = true;
         await expectLater(

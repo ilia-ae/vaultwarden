@@ -94,6 +94,10 @@ enum PinWipeReason {
 
   /// The PIN tab was left (swipe or tab bar).
   left,
+
+  /// The iPhone Duo was closed, with "Wipe PIN when the phone is closed"
+  /// on (plan DUO-56).
+  folded,
 }
 
 /// One wipe, delivered to every listener of [PinSession.wipes].

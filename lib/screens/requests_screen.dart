@@ -7,34 +7,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../app.dart';
 import '../demo_runtime.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/adaptive.dart';
+import '../layout/panes.dart';
+import '../models/auth_request.dart';
 import '../models/server_environment.dart';
 import '../providers/auth_requests_provider.dart';
+import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
+import '../services/biometric_service.dart' show BiometricAlerts;
+import '../services/duo_geometry.dart';
+import '../services/link_service.dart';
 import '../services/privacy_service.dart';
 import '../services/settings_sync.dart';
 import '../utils/error_formatter.dart';
 import '../widgets/auth_request_card.dart';
 import '../widgets/client_cert_section.dart';
 import '../widgets/cloud_account_delete_button.dart';
+import '../widgets/control_id.dart';
+import '../widgets/decision_guard.dart';
 import '../widgets/device_icon.dart';
 import '../widgets/server_selector.dart';
+import '../widgets/glass_side_rail.dart';
 import '../widgets/glass_top_bar.dart';
 import '../widgets/option_pills.dart';
 import '../widgets/segmented_tabs.dart';
+import '../widgets/verify_pane.dart';
 import 'pin/pin_section.dart';
+import 'pin/pin_widgets.dart' show PinSwitchRow;
 
 /// What the Vault tab shows, switched by the segmented tabs at its top.
 enum VaultView { pending, history }
 
 /// The main screen: a Vault tab (login-with-device requests, with its
 /// Pending/History segmented tabs) and the PIN tools tab.
+///
+/// On a phone (and the iPhone Duo's outer display) the Vault tab is one
+/// list of request cards. In the two-pane tiers ([AdaptiveScope]) it is a
+/// list and a Verify pane on either side of the fold — side by side in
+/// landscape (mirrored in RTL), "read on top, decide below" in portrait —
+/// and the PIN tools put their result beside (or under) their inputs.
+///
+/// The selected request is this screen's own state, not a provider: a lock
+/// unmounts the screen and so clears it. It never moves to another request
+/// by itself; a selected request that disappears shows "No longer pending"
+/// without buttons. Approve and Deny take no taps for [kDecisionGuard]
+/// after the tier, the window size or the selection changed.
+///
+/// Approve also needs a fresh biometric check, unless the user turned that
+/// off (plan DUO-69), and is unavailable while the screen is being captured
+/// or mirrored ([ApproveBlock], DUO-66). Deny needs neither.
 class RequestsScreen extends ConsumerStatefulWidget {
   const RequestsScreen({super.key});
 
@@ -65,9 +91,34 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
   /// with the picker as its first item.
   final _vaultPickerKey = GlobalKey(debugLabel: 'vault_picker');
 
+  /// The Vault and PIN pages keep their state (selection, scroll, PIN
+  /// values) when a resize moves them to another layout.
+  final _vaultKey = GlobalKey(debugLabel: 'vault_tab');
+  final _pinKey = GlobalKey(debugLabel: 'pin_section');
+
+  /// The request selected for the Verify pane (two-pane tiers), and its
+  /// last known state, shown as "No longer pending" once it is gone.
+  String? _selectedRequestId;
+  AuthRequest? _selectedSnapshot;
+
+  /// Approve/Deny ignore taps for a moment after a layout or selection
+  /// change (DUO-23).
+  final _decisions = DecisionGuard();
+  Size? _lastSize;
+  LayoutTier? _lastTier;
+  EdgeInsets? _lastContentPadding;
+
   /// Whether this screen holds a FLAG_SECURE request for the PIN tab.
   bool _pinSecureHeld = false;
   late final PrivacyService _privacy = ref.read(privacyServiceProvider);
+
+  /// The screen is being recorded, mirrored or AirPlayed (iOS): Approve is
+  /// unavailable meanwhile (DUO-66).
+  bool _captured = false;
+  StreamSubscription<PrivacyEvent>? _privacyEvents;
+
+  /// An approval is waiting for its biometric check (DUO-69).
+  bool _confirming = false;
 
   /// Read once: `ref` must not be used in dispose().
   late final AuthRequestsNotifier _requests =
@@ -82,6 +133,65 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
     // Start polling + refresh burst on unlock (the provider's first build
     // already connected the hub and is fetching — no second connect).
     _requests.resume();
+    _privacyEvents = _privacy.events.listen(_onPrivacyEvent);
+    // An entry from outside asked for Pending (DUO-58); it locked the app,
+    // so this is the screen's first appearance after the unlock.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingIfAsked());
+  }
+
+  void _onPrivacyEvent(PrivacyEvent event) {
+    if (!mounted) return;
+    if (event case CaptureChanged(:final captured) when captured != _captured) {
+      // The buttons change under the finger: wait again before acting.
+      _decisions.disarm();
+      setState(() => _captured = captured);
+    }
+  }
+
+  /// DUO-58: Vault › Pending, and the request selected when it is the only
+  /// one (two-pane tiers). Never answers anything.
+  void _openPendingIfAsked() {
+    if (!mounted || !ref.read(openPendingRequestedProvider)) return;
+    ref.read(openPendingRequestedProvider.notifier).state = false;
+    if (_tabController.index != _vaultTab) _tabController.index = _vaultTab;
+    final requests = ref.read(authRequestsProvider).valueOrNull;
+    final only =
+        requests != null && requests.length == 1 ? requests.single : null;
+    setState(() {
+      _vaultView = VaultView.pending;
+      if (only != null && only.id != _selectedRequestId) {
+        _selectedRequestId = only.id;
+        _decisions.disarm();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A fold, unfold, rotation or Split View resize moves the buttons:
+    // a tap aimed at the old layout must not land on the new one.
+    // So does a side rail that comes, goes or changes the content's width.
+    final size = MediaQuery.sizeOf(context);
+    final layout = AdaptiveScope.of(context);
+    final tier = layout.tier;
+    final content = layout.contentPadding;
+    if (_lastSize != null &&
+        (size != _lastSize ||
+            tier != _lastTier ||
+            content != _lastContentPadding)) {
+      _decisions.disarm();
+    }
+    _lastSize = size;
+    _lastTier = tier;
+    _lastContentPadding = content;
+  }
+
+  void _select(String requestId) {
+    if (requestId == _selectedRequestId) return;
+    HapticFeedback.selectionClick();
+    _decisions.disarm();
+    setState(() => _selectedRequestId = requestId);
   }
 
   @override
@@ -92,6 +202,8 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
     // Locked or logged out: stop polling and the WebSocket (R3).
     _requests.pause();
     _tabController.dispose();
+    _decisions.dispose();
+    unawaited(_privacyEvents?.cancel());
     if (_pinSecureHeld) unawaited(_privacy.setSecureScreen(false));
     super.dispose();
   }
@@ -119,13 +231,61 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
     }
   }
 
+  /// DUO-69: a fresh biometric check right before an approval is sent,
+  /// unless the user turned it off. False (with a message saying nothing was
+  /// sent) when it fails, is cancelled or biometrics are unavailable.
+  ///
+  /// The demo (screenshots, the tester demo) skips it: it has no real key
+  /// and its requests reach no server.
+  Future<bool> _confirmApproval() async {
+    if (demoActive || ref.read(runtimeDemoScopeProvider)) return true;
+    if (!ref.read(approveBiometricProvider)) return true;
+    final l = AppLocalizations.of(context)!;
+    final biometric = ref.read(biometricServiceProvider);
+    String? failure;
+    try {
+      if (!await biometric.isAvailable()) {
+        // local_auth cannot tell a lockout (too many tries) from a device
+        // without biometric hardware: both read "unavailable" while the
+        // passcode still works. With a passcode, say how to clear a
+        // lockout instead of pushing the user to turn the protection off;
+        // without one, biometrics cannot be set up at all.
+        failure = await biometric.isDeviceSupported()
+            ? l.approveBiometricLockedOut
+            : l.approveBiometricUnavailable;
+      } else if (await biometric.authenticate(
+        reason: l.approveBiometricReason,
+        alerts: _biometricAlerts(l),
+      )) {
+        return true;
+      }
+    } catch (_) {
+      // Cancelled, locked out, not enrolled: nothing is sent.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure ?? l.approveBiometricFailed)),
+      );
+    }
+    return false;
+  }
+
   Future<void> _approve(String requestId) async {
+    if (!_decisions.armed || _captured || _confirming) return;
+    final split = AdaptiveScope.of(context).isSplit;
     HapticFeedback.lightImpact();
     setState(() => _loadingRequestId = requestId);
     try {
+      _confirming = true;
+      final confirmed = await _confirmApproval();
+      _confirming = false;
+      // Locked, captured or gone meanwhile: nothing is sent.
+      if (!confirmed || !mounted || _captured) return;
       final requests = ref.read(authRequestsProvider).value ?? [];
       final request = requests.firstWhere((r) => r.id == requestId);
       await ref.read(authRequestsProvider.notifier).approve(request);
+      // The Verify pane ends the approval with its check mark.
+      if (split) HapticFeedback.mediumImpact();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -143,11 +303,13 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         );
       }
     } finally {
+      _confirming = false;
       if (mounted) setState(() => _loadingRequestId = null);
     }
   }
 
   Future<void> _deny(String requestId) async {
+    if (!_decisions.armed) return;
     HapticFeedback.lightImpact();
     setState(() => _loadingRequestId = requestId);
     try {
@@ -197,6 +359,17 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
   }
 
   void _showSettings() {
+    // Two panes: a side panel over the second pane, clear of the fold —
+    // a bottom sheet would run across it.
+    if (AdaptiveScope.of(context).isSplit) {
+      Navigator.of(context, rootNavigator: true).push(_SettingsPanelRoute(
+        barrierLabel:
+            MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        instant: MediaQuery.disableAnimationsOf(context),
+        onLogout: _logout,
+      ));
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -208,7 +381,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         minChildSize: 0.4,
         maxChildSize: 0.95,
         expand: false,
-        builder: (context, scrollController) => GlassContainer(
+        builder: (context, scrollController) => ChromeSurface(
           clipBehavior: Clip.antiAlias,
           settings: appGlassFor(Theme.of(context).brightness),
           child: _SettingsSheet(
@@ -223,7 +396,50 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return Scaffold(
+    final layout = AdaptiveScope.of(context);
+    // A request that appears, disappears or moves can put a different one
+    // under the finger (a card built anew where another just was): the
+    // buttons wait again, in every layout. A first load after the spinner
+    // or an error counts too (no previous list = an empty one).
+    ref.listen<AsyncValue<List<AuthRequest>>>(authRequestsProvider,
+        (prev, next) {
+      final after = next.valueOrNull?.map((r) => r.id).toList();
+      if (after == null || after.isEmpty) return;
+      final before =
+          prev?.valueOrNull?.map((r) => r.id).toList() ?? const <String>[];
+      if (!listEquals(before, after)) _decisions.disarm();
+    });
+    ref.listen<bool>(openPendingRequestedProvider, (_, asked) {
+      if (asked) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _openPendingIfAsked());
+      }
+    });
+    AuthRequest? selected;
+    AuthRequest? vanished;
+    if (layout.isSplit) {
+      final requests = ref.watch(authRequestsProvider).valueOrNull;
+      if (requests != null) {
+        if (_selectedRequestId == null && requests.isNotEmpty) {
+          // The first request is shown when nothing is selected yet. Later
+          // the selection never moves by itself (see the class comment).
+          // Also on the first frame: on unlock the cached list is already
+          // there while the Verify pane is still fading in.
+          _selectedRequestId = requests.first.id;
+          _decisions.disarm();
+        }
+        for (final r in requests) {
+          if (r.id == _selectedRequestId) selected = r;
+        }
+        if (selected != null) {
+          _selectedSnapshot = selected;
+        } else if (_selectedRequestId != null) {
+          vanished = _selectedSnapshot;
+        }
+      }
+    }
+    final rail = layout.rail;
+    final scaffold = Scaffold(
       // Content scrolls UNDER the glass bar — the bar refracts it.
       extendBodyBehindAppBar: true,
       appBar: GlassTopBar(
@@ -231,6 +447,8 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         controller: _tabController,
         tabs: [l.vaultTab, l.pinTab],
         tabIdentifiers: const ['tab_vault', 'tab_pin'],
+        // The iPhone Duo's vertical bar: tabs and actions on the side rail.
+        navigationOnRail: rail != null,
         actions: [
           if (_tabIndex != _pinTab)
             IconButton(
@@ -272,6 +490,12 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         controller: _tabController,
         children: [
           _VaultTab(
+            key: _vaultKey,
+            layout: layout,
+            selected: selected,
+            vanished: vanished,
+            selectedRequestId: _selectedRequestId,
+            onSelect: _select,
             pickerKey: _vaultPickerKey,
             view: _vaultView,
             onViewChanged: (view) {
@@ -280,10 +504,105 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
             loadingRequestId: _loadingRequestId,
             onApprove: _approve,
             onDeny: _deny,
+            onDecisionMoved: _decisions.disarm,
           ),
-          const PinSection(),
+          PinSection(
+            key: _pinKey,
+            twoPane: layout.isSplit,
+            // Asked only when the phone is closed (DUO-56).
+            wipeOnFold: () => ref.read(wipePinOnFoldProvider),
+          ),
         ],
       ),
+    );
+    // Always the same shape, rail or not, so the scaffold (and its pages)
+    // keep their state when the rail comes or goes (rotation, fold).
+    return ApproveBlock(
+      captured: _captured,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _ContentInsets(padding: layout.contentPadding, child: scaffold),
+          if (rail != null)
+            Positioned.fill(
+              child: GlassSideRail(
+                rail: rail,
+                controller: _tabController,
+                // Under the title-only top bar where the rail has a column
+                // of its own; in the system's strip the status is lower.
+                clearTop: MediaQuery.paddingOf(context).top +
+                    GlassTopBar.toolbarHeight +
+                    kSideRailGap,
+                // HIG order: no Back/Close at this level; the primary action
+                // first, then the tabs, then the rest.
+                primary: [
+                  SideRailItem(
+                    icon: Icons.refresh,
+                    label: l.railRefresh,
+                    identifier: 'btn_refresh',
+                    // Stays in place on the PIN tab (dimmed) so the tabs do
+                    // not jump when switching.
+                    onPressed: _tabIndex == _pinTab
+                        ? null
+                        : () =>
+                            ref.read(authRequestsProvider.notifier).refresh(),
+                  ),
+                ],
+                tabs: [
+                  SideRailItem(
+                    icon: Icons.shield_outlined,
+                    label: l.vaultTab,
+                    identifier: 'tab_vault',
+                  ),
+                  SideRailItem(
+                    icon: Icons.dialpad,
+                    label: l.pinTab,
+                    identifier: 'tab_pin',
+                  ),
+                ],
+                secondary: [
+                  SideRailItem(
+                    icon: Icons.settings,
+                    label: l.settings,
+                    identifier: 'btn_open_settings',
+                    onPressed: _showSettings,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The scaffold's view of the window: the window's [MediaQuery] with
+/// [padding] as its safe-area insets — the window's own, or wider on the
+/// side where a side rail takes a column of its own
+/// ([AdaptiveLayout.contentPadding]). One [MediaQuery] in either case, so
+/// the subtree keeps its state when the rail comes and goes.
+class _ContentInsets extends StatelessWidget {
+  const _ContentInsets({required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = MediaQuery.of(context);
+    if (data.padding == padding) {
+      return MediaQuery(data: data, child: child);
+    }
+    EdgeInsets atLeast(EdgeInsets a) => EdgeInsets.fromLTRB(
+          math.max(a.left, padding.left),
+          math.max(a.top, padding.top),
+          math.max(a.right, padding.right),
+          math.max(a.bottom, padding.bottom),
+        );
+    return MediaQuery(
+      data: data.copyWith(
+          padding: padding, viewPadding: atLeast(data.viewPadding)),
+      child: child,
     );
   }
 }
@@ -299,13 +618,30 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
 /// expired requests, and the live list only sweeps them a moment later).
 class _VaultTab extends ConsumerStatefulWidget {
   const _VaultTab({
+    super.key,
+    required this.layout,
+    required this.selected,
+    required this.vanished,
+    required this.selectedRequestId,
+    required this.onSelect,
     required this.pickerKey,
     required this.view,
     required this.onViewChanged,
     required this.loadingRequestId,
     required this.onApprove,
     required this.onDeny,
+    required this.onDecisionMoved,
   });
+
+  /// The window's layout: one list, or list and Verify pane.
+  final AdaptiveLayout layout;
+
+  /// The selected request while pending, or its last state once gone
+  /// (two-pane tiers only).
+  final AuthRequest? selected;
+  final AuthRequest? vanished;
+  final String? selectedRequestId;
+  final ValueChanged<String> onSelect;
 
   final GlobalKey pickerKey;
   final VaultView view;
@@ -314,12 +650,29 @@ class _VaultTab extends ConsumerStatefulWidget {
   final Future<void> Function(String) onApprove;
   final Future<void> Function(String) onDeny;
 
+  /// Deny and Approve moved to the other pane (the stacked layout): they
+  /// take no taps for a moment, as after any layout change.
+  final VoidCallback onDecisionMoved;
+
   @override
   ConsumerState<_VaultTab> createState() => _VaultTabState();
 }
 
 class _VaultTabState extends ConsumerState<_VaultTab> {
   Timer? _expiry;
+
+  /// Stacked layout: whether the selected request (everything above its
+  /// buttons) fits in the upper pane. While it does, Deny and Approve sit
+  /// right under the fold; when it does not (large text, long words) they
+  /// follow the phrase in the upper pane, so they are never reachable
+  /// before the whole phrase has been on screen.
+  bool _readFits = true;
+
+  void _onReadFit(bool fits) {
+    if (!mounted || fits == _readFits) return;
+    setState(() => _readFits = fits);
+    widget.onDecisionMoved();
+  }
 
   @override
   void dispose() {
@@ -365,15 +718,173 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
       selected: widget.view,
       onSelected: widget.onViewChanged,
     );
-    return switch (widget.view) {
+    final layout = widget.layout;
+    if (layout.isCompact) {
+      return switch (widget.view) {
+        VaultView.pending => _PendingView(
+            header: picker,
+            loadingRequestId: widget.loadingRequestId,
+            onApprove: widget.onApprove,
+            onDeny: widget.onDeny,
+          ),
+        // Beside a side rail the column is narrower than the phone the
+        // cards were made for (295 pt where the rail takes its own column):
+        // their rows flex as in a pane. Without a rail (every phone, the
+        // compact baseline) they stay exactly as they were.
+        VaultView.history =>
+          _HistoryView(header: picker, inPane: layout.rail != null),
+      };
+    }
+
+    final list = switch (widget.view) {
       VaultView.pending => _PendingView(
           header: picker,
           loadingRequestId: widget.loadingRequestId,
           onApprove: widget.onApprove,
           onDeny: widget.onDeny,
+          selectedRequestId: widget.selectedRequestId,
+          onSelect: widget.onSelect,
         ),
-      VaultView.history => _HistoryView(header: picker),
+      VaultView.history => _HistoryView(header: picker, inPane: true),
     };
+    final stacked = layout.tier == LayoutTier.splitHorizontal;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // The demo '+' floats at the bottom end corner: over the Verify pane
+    // side by side, over the list when stacked (which already clears it).
+    final fab = demoActive && widget.view == VaultView.pending && !stacked
+        ? _fabClearance
+        : 0.0;
+    final verify = _VerifyArea(
+      selected: widget.selected,
+      vanished: widget.vanished,
+      loadingRequestId: widget.loadingRequestId,
+      onApprove: widget.onApprove,
+      onDeny: widget.onDeny,
+      showDecision: !stacked || !_readFits,
+      stacked: stacked,
+      onFitChanged: stacked ? _onReadFit : null,
+      seamSide: stacked ? const Offset(0, 1) : Offset(rtl ? 1 : -1, 0),
+      extraBottom: fab,
+    );
+    if (!stacked) {
+      // Side by side: the list on the reading side's start, Verify next to
+      // it (mirrored in RTL).
+      return SplitPanes(
+        layout: layout,
+        first: rtl ? verify : list,
+        second: rtl ? list : verify,
+      );
+    }
+    // Stacked: read on top, decide below — the buttons right under the
+    // seam, the queue under them.
+    return SplitPanes(
+      layout: layout,
+      first: verify,
+      second: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+              child: SingleChildScrollView(
+                child: _VerifyArea(
+                  selected: widget.selected,
+                  vanished: widget.vanished,
+                  loadingRequestId: widget.loadingRequestId,
+                  onApprove: widget.onApprove,
+                  onDeny: widget.onDeny,
+                  decisionOnly: true,
+                  // In the upper pane instead (see [_readFits]).
+                  showDecision: _readFits,
+                ),
+              ),
+            ),
+            Expanded(child: list),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The Verify side of the two-pane Vault: the selected request in full
+/// ([VerifyPane]), or only its Deny/Approve ([decisionOnly], the stacked
+/// layout's lower pane; nothing there when [showDecision] is false).
+class _VerifyArea extends ConsumerWidget {
+  const _VerifyArea({
+    required this.selected,
+    required this.vanished,
+    required this.loadingRequestId,
+    required this.onApprove,
+    required this.onDeny,
+    this.decisionOnly = false,
+    this.showDecision = true,
+    this.stacked = false,
+    this.onFitChanged,
+    this.seamSide = const Offset(-1, 0),
+    this.extraBottom = 0,
+  });
+
+  final AuthRequest? selected;
+  final AuthRequest? vanished;
+  final String? loadingRequestId;
+  final Future<void> Function(String) onApprove;
+  final Future<void> Function(String) onDeny;
+  final bool decisionOnly;
+  final bool showDecision;
+  final bool stacked;
+  final ValueChanged<bool>? onFitChanged;
+  final Offset seamSide;
+  final double extraBottom;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = selected;
+    final clock = ref.read(requestClockProvider);
+    void approve() {
+      if (live != null) onApprove(live.id);
+    }
+
+    void deny() {
+      if (live != null) onDeny(live.id);
+    }
+
+    final loading = live != null && loadingRequestId == live.id;
+    if (decisionOnly) {
+      return VerifyDecisionBar(
+        request: showDecision ? live : null,
+        isLoading: loading,
+        onApprove: approve,
+        onDeny: deny,
+        clock: clock,
+      );
+    }
+    final history = ref.watch(historyProvider);
+    final gone = vanished;
+    HistoryEntry? outcome;
+    if (gone != null) {
+      for (final h in history) {
+        if (h.requestId == gone.id) {
+          outcome = h;
+          break;
+        }
+      }
+    }
+    return VerifyPane(
+      request: live,
+      vanished: gone,
+      outcome: outcome,
+      ipTrust:
+          live == null ? null : ipTrustStatus(live.requestIpAddress, history),
+      isLoading: loading,
+      onApprove: approve,
+      onDeny: deny,
+      clock: clock,
+      showDecision: showDecision,
+      stacked: stacked,
+      onFitChanged: onFitChanged,
+      seamSide: seamSide,
+      extraBottom: extraBottom,
+    );
   }
 }
 
@@ -408,6 +919,16 @@ EdgeInsets _listPadding(
 /// a window edge must remove that side's inset (MediaQuery.removePadding).
 EdgeInsets _columnSides(BuildContext context, double width) =>
     centeredColumnInsets(width, MediaQuery.paddingOf(context));
+
+/// Where a list's pull-to-refresh indicator appears: right under the
+/// glass top bar. Inside the scaffold's body (which extends behind the bar)
+/// the top inset IS the bar's bottom: the status-bar inset plus the bar's
+/// height — 100 pt, or 52 when the tabs and actions are on the side rail
+/// (DUO-31). Read on every build, so it follows the bar, the rail and a
+/// growing Dynamic Island (DUO-68) by itself. Horizontally the indicator
+/// centres on the list, which keeps clear of the rail's column.
+double refreshEdgeOffset(BuildContext context) =>
+    MediaQuery.paddingOf(context).top;
 
 /// Room under the last card for the demo '+' FAB: its height (56), the
 /// margin the Scaffold keeps below it (16, on top of the home-indicator
@@ -569,11 +1090,18 @@ class _PendingView extends ConsumerWidget {
   final Future<void> Function(String) onApprove;
   final Future<void> Function(String) onDeny;
 
+  /// Two-pane tiers: the list shows [RequestRow]s that select a request
+  /// for the Verify pane ([onSelect]) instead of full cards.
+  final String? selectedRequestId;
+  final ValueChanged<String>? onSelect;
+
   const _PendingView({
     required this.header,
     required this.loadingRequestId,
     required this.onApprove,
     required this.onDeny,
+    this.selectedRequestId,
+    this.onSelect,
   });
 
   /// Check last history entry for this IP: true=approved, false=denied,
@@ -597,7 +1125,7 @@ class _PendingView extends ConsumerWidget {
         final isAuth = isAuthError(error);
 
         return RefreshIndicator(
-          edgeOffset: MediaQuery.of(context).padding.top,
+          edgeOffset: refreshEdgeOffset(context),
           onRefresh: () => ref.read(authRequestsProvider.notifier).refresh(),
           child: _CenteredPlaceholder(
             header: header,
@@ -653,7 +1181,7 @@ class _PendingView extends ConsumerWidget {
       data: (requests) {
         if (requests.isEmpty) {
           return RefreshIndicator(
-            edgeOffset: MediaQuery.of(context).padding.top,
+            edgeOffset: refreshEdgeOffset(context),
             onRefresh: () => ref.read(authRequestsProvider.notifier).refresh(),
             child: _CenteredPlaceholder(
               header: header,
@@ -683,10 +1211,12 @@ class _PendingView extends ConsumerWidget {
 
         return RefreshIndicator(
           // Body extends behind the glass bar; start the spinner below it.
-          edgeOffset: MediaQuery.of(context).padding.top,
+          edgeOffset: refreshEdgeOffset(context),
           onRefresh: () => ref.read(authRequestsProvider.notifier).refresh(),
           child: LayoutBuilder(
             builder: (context, constraints) => ListView.builder(
+              // Keeps its scroll offset across a fold or resize (DUO-24).
+              key: const PageStorageKey<String>('vault_pending'),
               padding: _listPadding(
                 context,
                 width: constraints.maxWidth,
@@ -699,6 +1229,16 @@ class _PendingView extends ConsumerWidget {
               itemBuilder: (context, index) {
                 if (index == 0) return _ListHeader(header, cardMargin: 8);
                 final request = requests[index - 1];
+                final select = onSelect;
+                if (select != null) {
+                  return RequestRow(
+                    request: request,
+                    index: index - 1,
+                    selected: request.id == selectedRequestId,
+                    clock: ref.read(requestClockProvider),
+                    onTap: () => select(request.id),
+                  );
+                }
                 return AuthRequestCard(
                   request: request,
                   clock: ref.read(requestClockProvider),
@@ -718,10 +1258,15 @@ class _PendingView extends ConsumerWidget {
 
 /// Vault › History: the answered requests, under [header].
 class _HistoryView extends ConsumerWidget {
-  const _HistoryView({required this.header});
+  const _HistoryView({required this.header, this.inPane = false});
 
   /// The Vault picker: the list's first item, above the empty state too.
   final Widget header;
+
+  /// In a pane (two-pane tiers) or beside a side rail the cards' rows let
+  /// their texts wrap, so the narrower column never overflows at large
+  /// text. A phone keeps the cards exactly as they were.
+  final bool inPane;
 
   Future<void> _clearHistory(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
@@ -789,6 +1334,8 @@ class _HistoryView extends ConsumerWidget {
     // The picker, history.length entries, a "Clear All" footer.
     return LayoutBuilder(
       builder: (context, constraints) => ListView.builder(
+        // Keeps its scroll offset across a fold or resize (DUO-24).
+        key: const PageStorageKey<String>('vault_history'),
         padding: _listPadding(context, width: constraints.maxWidth, bottom: 32),
         itemCount: history.length + 2,
         itemBuilder: (context, item) {
@@ -855,21 +1402,27 @@ class _HistoryView extends ConsumerWidget {
                         size: 24,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        entry.approved
-                            ? AppLocalizations.of(context)!.approved
-                            : AppLocalizations.of(context)!.denied,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: entry.approved
-                              ? Colors.green
-                              : theme.colorScheme.error,
+                      _fit(
+                        Text(
+                          entry.approved
+                              ? AppLocalizations.of(context)!.approved
+                              : AppLocalizations.of(context)!.denied,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: entry.approved
+                                ? Colors.green
+                                : theme.colorScheme.error,
+                          ),
                         ),
+                        expand: true,
                       ),
-                      const Spacer(),
-                      Text(
-                        ago,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      if (inPane) const SizedBox(width: 8) else const Spacer(),
+                      _fit(
+                        Text(
+                          ago,
+                          textAlign: inPane ? TextAlign.end : null,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -922,11 +1475,15 @@ class _HistoryView extends ConsumerWidget {
                       Icon(Icons.timer_outlined,
                           size: 16, color: theme.colorScheme.onSurfaceVariant),
                       const SizedBox(width: 6),
-                      Text(
-                        AppLocalizations.of(context)!.respondedIn(responseStr),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      _fit(
+                        Text(
+                          AppLocalizations.of(context)!
+                              .respondedIn(responseStr),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
+                        expand: true,
                       ),
                     ],
                   ),
@@ -961,6 +1518,13 @@ class _HistoryView extends ConsumerWidget {
     );
   }
 
+  /// In a pane, [text] takes a share of its row and wraps ([expand]: all
+  /// the rest of it); on a phone it stays as it was.
+  Widget _fit(Widget text, {bool expand = false}) {
+    if (!inPane) return text;
+    return expand ? Expanded(child: text) : Flexible(child: text);
+  }
+
   String _timeAgo(BuildContext context, DateTime dt) {
     final l = AppLocalizations.of(context)!;
     final diff = DateTime.now().difference(dt);
@@ -972,13 +1536,144 @@ class _HistoryView extends ConsumerWidget {
   }
 }
 
+/// The Settings side panel's route: a light dimming barrier and the panel
+/// sliding 24 pt in from its edge, both on [appSpring] (instant under
+/// Reduce Motion). Tapping beside the panel closes it.
+class _SettingsPanelRoute extends RawDialogRoute<void> {
+  _SettingsPanelRoute({
+    required String barrierLabel,
+    required bool instant,
+    required VoidCallback onLogout,
+  }) : super(
+          barrierDismissible: true,
+          barrierLabel: barrierLabel,
+          barrierColor: Colors.black.withValues(alpha: 0.24),
+          transitionDuration:
+              instant ? Duration.zero : const Duration(milliseconds: 450),
+          pageBuilder: (context, _, __) => _SettingsPanel(onLogout: onLogout),
+          transitionBuilder: (context, animation, _, child) {
+            final t = appSpring.transform(animation.value);
+            return Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              // VoiceOver keeps the panel while it slides.
+              alwaysIncludeSemantics: true,
+              child: Transform.translate(
+                offset: _SettingsPanel.enterFrom(context) * (24 * (1 - t)),
+                child: child,
+              ),
+            );
+          },
+        );
+
+  @override
+  Curve get barrierCurve => appSpring;
+}
+
+/// Settings as a side panel over the second pane (two-pane tiers): glass,
+/// like the sheet it replaces there, kept clear of the fold. It follows the
+/// window: folded while open, it becomes a panel along the bottom.
+class _SettingsPanel extends StatefulWidget {
+  const _SettingsPanel({required this.onLogout});
+
+  final VoidCallback onLogout;
+
+  /// Direction from the panel's place towards where it slides in from: the
+  /// window's trailing side next to two panes side by side, the bottom
+  /// otherwise.
+  static Offset enterFrom(BuildContext context) {
+    final layout = AdaptiveScope.of(context);
+    if (layout.tier != LayoutTier.splitVertical) return const Offset(0, 1);
+    return Directionality.of(context) == TextDirection.rtl
+        ? const Offset(-1, 0)
+        : const Offset(1, 0);
+  }
+
+  /// The panel's rect in the window.
+  static Rect rectFor(BuildContext context) {
+    final layout = AdaptiveScope.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final safe = padding.deflateRect(Offset.zero & size);
+    const margin = 8.0;
+    if (layout.isCompact) {
+      final height = safe.height * 0.92;
+      return Rect.fromLTRB(safe.left + margin, safe.bottom - height,
+          safe.right - margin, safe.bottom);
+    }
+    final (first, second) = paneRegions(layout, size);
+    // The second pane: Verify's side (the trailing one side by side, so the
+    // left in RTL), the lower pane when stacked.
+    final region = layout.tier == LayoutTier.splitVertical &&
+            Directionality.of(context) == TextDirection.rtl
+        ? first
+        : second;
+    final inside = region.intersect(safe);
+    return Rect.fromLTRB(inside.left + margin, inside.top + margin,
+        inside.right - margin, inside.bottom - margin);
+  }
+
+  @override
+  State<_SettingsPanel> createState() => _SettingsPanelState();
+}
+
+class _SettingsPanelState extends State<_SettingsPanel> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rect = _SettingsPanel.rectFor(context);
+    return Stack(
+      children: [
+        Positioned.fromRect(
+          rect: rect,
+          child: Semantics(
+            identifier: 'settings_panel',
+            container: true,
+            explicitChildNodes: true,
+            child: ChromeSurface(
+              clipBehavior: Clip.antiAlias,
+              settings: appGlassFor(Theme.of(context).brightness),
+              child: Material(
+                type: MaterialType.transparency,
+                // The panel sits inside the safe area: no insets of its own.
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  removeTop: true,
+                  removeRight: true,
+                  removeBottom: true,
+                  child: _SettingsSheet(
+                    onLogout: widget.onLogout,
+                    scrollController: _scroll,
+                    panel: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SettingsSheet extends ConsumerWidget {
   final VoidCallback onLogout;
   final ScrollController scrollController;
 
+  /// In the side panel: a title row with a close button, no drag handle.
+  final bool panel;
+
   const _SettingsSheet({
     required this.onLogout,
     required this.scrollController,
+    this.panel = false,
   });
 
   static List<({int value, String label})> _timeoutOptions(
@@ -1017,22 +1712,36 @@ class _SettingsSheet extends ConsumerWidget {
         bottom: 16 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        // Handle
-        Center(
-          child: Container(
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.onSurfaceVariant.withAlpha(64),
-              borderRadius: BorderRadius.circular(2),
+        if (panel)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(l.settings, style: theme.textTheme.titleLarge),
+                ),
+                const ControlId('btn_close_settings', child: CloseButton()),
+              ],
+            ),
+          )
+        else ...[
+          // Handle
+          Center(
+            child: Container(
+              width: 32,
+              height: 4,
+              decoration: BoxDecoration(
+                color: theme.colorScheme.onSurfaceVariant.withAlpha(64),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(l.settings, style: theme.textTheme.titleLarge),
-        ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(l.settings, style: theme.textTheme.titleLarge),
+          ),
+        ],
         const SizedBox(height: 20),
 
         // Server (read-only) + client certificate of this server
@@ -1080,6 +1789,10 @@ class _SettingsSheet extends ConsumerWidget {
           selected: currentPoll,
           onSelected: (v) => ref.read(pollIntervalProvider.notifier).state = v,
         ),
+        const SizedBox(height: 20),
+
+        // Security (DUO-69; DUO-56/57 only where there is a hinge)
+        ..._securitySection(ref, l),
 
         if (firebaseReady) _accountSection(context, ref, theme),
 
@@ -1107,6 +1820,119 @@ class _SettingsSheet extends ConsumerWidget {
         const SizedBox(height: 16),
       ],
     );
+  }
+
+  // ── Security ──
+
+  /// Biometrics for every approval, and on the iPhone Duo (a hinge
+  /// reported by the bridge) what closing the phone does. Local settings,
+  /// never cloud-synced.
+  List<Widget> _securitySection(WidgetRef ref, AppLocalizations l) {
+    final duo = ref.watch(duoGeometryServiceProvider);
+    // Watched here, in the sheet's own build (not in the builder below).
+    final values = {
+      approveBiometricProvider: ref.watch(approveBiometricProvider),
+      lockOnFoldProvider: ref.watch(lockOnFoldProvider),
+      wipePinOnFoldProvider: ref.watch(wipePinOnFoldProvider),
+    };
+    Widget row({
+      required String id,
+      required IconData icon,
+      required String label,
+      required String caption,
+      required StateProvider<bool> provider,
+      bool confirmOff = false,
+    }) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: PinSwitchRow(
+            identifier: id,
+            icon: icon,
+            label: label,
+            caption: caption,
+            value: values[provider]!,
+            onChanged: (v) async {
+              if (!v && confirmOff) {
+                if (!await _confirmTurnOff(ref, l)) return;
+                // The sheet closed during the prompt: change nothing.
+                if (!ref.context.mounted) return;
+              }
+              ref.read(provider.notifier).state = v;
+            },
+          ),
+        );
+    return [
+      SectionHeader(l.securitySection),
+      const SizedBox(height: 4),
+      row(
+        id: 'setting_approve_biometric',
+        icon: Icons.fingerprint,
+        label: l.approveBiometricSetting,
+        caption: l.approveBiometricSettingHelp,
+        provider: approveBiometricProvider,
+        confirmOff: true,
+      ),
+      ValueListenableBuilder<DuoState?>(
+        valueListenable: duo.state,
+        builder: (context, state, _) {
+          if (state == null || !state.hasHinge) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row(
+                id: 'setting_lock_on_fold',
+                icon: Icons.lock_outline,
+                label: l.lockOnFoldSetting,
+                caption: l.lockOnFoldSettingHelp,
+                provider: lockOnFoldProvider,
+                confirmOff: true,
+              ),
+              row(
+                id: 'setting_wipe_pin_on_fold',
+                icon: Icons.dialpad,
+                label: l.wipePinOnFoldSetting,
+                caption: l.wipePinOnFoldSettingHelp,
+                provider: wipePinOnFoldProvider,
+              ),
+            ],
+          );
+        },
+      ),
+    ];
+  }
+
+  /// A prompt in progress: a second tap on a switch while it is up is
+  /// dropped rather than stacking prompts.
+  static bool _turnOffPending = false;
+
+  /// Turning a protection off (biometrics for every approval, lock on
+  /// fold) needs the device owner: biometrics, or the device passcode when
+  /// biometrics are locked out or absent. Otherwise anyone holding the
+  /// unlocked app could switch it off and approve without a check.
+  ///
+  /// A device without a passcode has no owner check at all (and no
+  /// biometrics, which need one), so the switch turns off as before; the
+  /// demo skips the prompt as [_RequestsScreenState] does for approvals.
+  /// False on cancel, failure or error.
+  static Future<bool> _confirmTurnOff(
+    WidgetRef ref,
+    AppLocalizations l,
+  ) async {
+    if (demoActive || ref.read(runtimeDemoScopeProvider)) return true;
+    if (_turnOffPending) return false;
+    _turnOffPending = true;
+    final biometric = ref.read(biometricServiceProvider);
+    try {
+      if (!await biometric.isDeviceSupported()) return true;
+      return await biometric.authenticateOwner(
+        reason: l.securityTurnOffReason,
+        alerts: _biometricAlerts(l),
+      );
+    } catch (_) {
+      return false;
+    } finally {
+      _turnOffPending = false;
+    }
   }
 
   // ── Server ──
@@ -1353,3 +2179,7 @@ class _SettingsSheet extends ConsumerWidget {
     );
   }
 }
+
+/// The localized texts of local_auth's own iOS alerts (the lockout alert).
+BiometricAlerts _biometricAlerts(AppLocalizations l) =>
+    BiometricAlerts(lockedOut: l.biometricLockedOutAlert, ok: l.ok);

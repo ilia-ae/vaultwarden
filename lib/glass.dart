@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import 'layout/adaptive.dart';
+
 /// The app's single motion feel: an underdamped spring (ζ=0.8) with a
 /// barely-there overshoot. Use this everywhere instead of Curves.* so all
 /// motion shares one physical character.
@@ -106,6 +108,8 @@ class ContentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // Increase Contrast (DUO-33): the hairline becomes a visible edge.
+    final contrast = MediaQuery.highContrastOf(context);
     return Container(
       margin: margin,
       padding: padding,
@@ -121,8 +125,8 @@ class ContentCard extends StatelessWidget {
             width: borderWidth ?? 0.5,
             color: borderColor ??
                 (dark
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.black.withValues(alpha: 0.05)),
+                    ? Colors.white.withValues(alpha: contrast ? 0.40 : 0.10)
+                    : Colors.black.withValues(alpha: contrast ? 0.35 : 0.05)),
           ),
         ),
         shadows: [
@@ -187,3 +191,103 @@ LiquidGlassSettings appGlassFor(Brightness brightness) =>
             chromaticAberration: 0.015,
             saturation: 1.35,
           );
+
+/// Whether the navigation and overlay glass is drawn as an opaque surface
+/// (plan DUO-33): the system's Reduce Transparency (reported by the iPhone
+/// Duo bridge, [AdaptiveLayout.reduceTransparency]) or Increase Contrast
+/// ([MediaQuery.highContrastOf]). Content is opaque anyway.
+bool solidChromeOf(BuildContext context) =>
+    (AdaptiveScope.maybeOf(context)?.reduceTransparency ?? false) ||
+    MediaQuery.highContrastOf(context);
+
+/// The opaque stand-in for glass tuned with [settings]: its own tint at full
+/// opacity, so the bar keeps its colour, only without the see-through.
+Color solidChromeColor(LiquidGlassSettings settings) =>
+    settings.glassColor.withValues(alpha: 1);
+
+/// The 1 pt line Increase Contrast draws where chrome meets content.
+Color chromeEdgeColor(ColorScheme cs) => cs.onSurface.withValues(alpha: 0.45);
+
+/// [style] as a [Text] would paint it under the system's Bold Text: text
+/// measured with a [TextPainter] must use this, or it comes out narrower
+/// than the label it measures (DUO-33).
+TextStyle withSystemBold(BuildContext context, TextStyle style) =>
+    MediaQuery.boldTextOf(context)
+        ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
+        : style;
+
+/// A glass navigation or overlay surface ([GlassContainer] with exactly
+/// these arguments), drawn opaque when [solidChromeOf] says so: the glass
+/// tint at full opacity, plus a 1 pt edge under Increase Contrast (the
+/// bottom of a rectangular, edge-to-edge bar; the outline of a rounded
+/// one).
+class ChromeSurface extends StatelessWidget {
+  const ChromeSurface({
+    super.key,
+    required this.settings,
+    this.shape = const LiquidRoundedSuperellipse(borderRadius: 16),
+    this.useOwnLayer = false,
+    this.quality,
+    this.clipBehavior = Clip.none,
+    required this.child,
+  });
+
+  final LiquidGlassSettings settings;
+  final LiquidShape shape;
+  final bool useOwnLayer;
+  final GlassQuality? quality;
+  final Clip clipBehavior;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!solidChromeOf(context)) {
+      return GlassContainer(
+        shape: shape,
+        useOwnLayer: useOwnLayer,
+        quality: quality,
+        settings: settings,
+        clipBehavior: clipBehavior,
+        child: child,
+      );
+    }
+    final contrast = MediaQuery.highContrastOf(context);
+    final edge = contrast
+        ? BorderSide(color: chromeEdgeColor(Theme.of(context).colorScheme))
+        : BorderSide.none;
+    ShapeBorder outline(BorderSide side) => switch (shape) {
+          LiquidRoundedSuperellipse(:final borderRadius) =>
+            RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(borderRadius), side: side),
+          LiquidRoundedRectangle(:final borderRadius) when borderRadius > 0 =>
+            RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(borderRadius), side: side),
+          _ => Border(bottom: side),
+        };
+    final plain = outline(BorderSide.none);
+    // The edge is painted over the surface, not inside it: a border would
+    // pad the child and squeeze the fixed-height bar.
+    Widget surface = DecoratedBox(
+      decoration:
+          ShapeDecoration(color: solidChromeColor(settings), shape: plain),
+      child: child,
+    );
+    if (contrast) {
+      surface = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(shape: outline(edge)),
+        child: surface,
+      );
+    }
+    if (clipBehavior == Clip.none) return surface;
+    if (plain is Border) {
+      return ClipRect(clipBehavior: clipBehavior, child: surface);
+    }
+    return ClipPath(
+      clipper: ShapeBorderClipper(
+          shape: plain, textDirection: Directionality.maybeOf(context)),
+      clipBehavior: clipBehavior,
+      child: surface,
+    );
+  }
+}

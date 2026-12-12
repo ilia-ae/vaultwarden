@@ -4,7 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Persists user-facing settings locally so they survive app restarts.
 ///
 /// Only non-sensitive preferences live here (theme, language, lock timeout,
-/// poll interval) — never keys or tokens, which stay in secure storage.
+/// poll interval, the security switches) — never keys or tokens, which stay
+/// in secure storage.
 /// This is also the local source of truth that the optional Firebase cloud
 /// sync (see cloud sync layer) reads from and writes back to.
 class SettingsService {
@@ -16,6 +17,9 @@ class SettingsService {
   static const _kLocale = 'settings.locale';
   static const _kLockTimeout = 'settings.lock_timeout';
   static const _kPollInterval = 'settings.poll_interval';
+  static const _kApproveBiometric = 'settings.approve_biometric';
+  static const _kWipePinOnFold = 'settings.wipe_pin_on_fold';
+  static const _kLockOnFold = 'settings.lock_on_fold';
 
   /// Loads the backing store. Call once during app startup.
   static Future<SettingsService> create() async =>
@@ -66,6 +70,27 @@ class SettingsService {
 
   Future<void> setPollInterval(int seconds) =>
       _prefs.setInt(_kPollInterval, seconds);
+
+  // ── Security (local only, never cloud-synced) ──
+
+  /// Fresh biometrics before every Approve (plan DUO-69). On unless the
+  /// user turned it off.
+  bool get approveBiometric => _prefs.getBool(_kApproveBiometric) ?? true;
+
+  Future<void> setApproveBiometric(bool on) =>
+      _prefs.setBool(_kApproveBiometric, on);
+
+  /// Wipe the PIN tools when the iPhone Duo is closed (DUO-56). Off unless
+  /// the user turned it on.
+  bool get wipePinOnFold => _prefs.getBool(_kWipePinOnFold) ?? false;
+
+  Future<void> setWipePinOnFold(bool on) => _prefs.setBool(_kWipePinOnFold, on);
+
+  /// Lock the app when the iPhone Duo is closed (DUO-57). Off unless the
+  /// user turned it on.
+  bool get lockOnFold => _prefs.getBool(_kLockOnFold) ?? false;
+
+  Future<void> setLockOnFold(bool on) => _prefs.setBool(_kLockOnFold, on);
 }
 
 /// Decodes a BCP-47 tag (produced by [Locale.toLanguageTag]) back into a

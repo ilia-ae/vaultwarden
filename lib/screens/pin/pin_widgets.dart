@@ -1052,6 +1052,15 @@ class PinSwitchRow extends StatelessWidget {
     // The row sits on an opaque PinCard (a coloured DecoratedBox): give the
     // tile its own transparent Material so ink splashes paint above the card
     // (Flutter 3.50 asserts on a ListTile whose ink would be hidden).
+    final theme = Theme.of(context);
+    // Switches are neutral (blue is only for the active top tab and
+    // Approve): the Material switch would paint `primary` when on. iOS and
+    // macOS keep the system Cupertino switch.
+    final cupertino = switch (theme.platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    };
+    final cs = theme.colorScheme;
     return Semantics(
       identifier: identifier,
       child: Material(
@@ -1064,6 +1073,8 @@ class PinSwitchRow extends StatelessWidget {
           subtitle: caption == null ? null : PinCaption(caption!),
           value: value,
           onChanged: onChanged,
+          activeThumbColor: cupertino ? null : cs.surface,
+          activeTrackColor: cupertino ? null : cs.onSurface,
         ),
       ),
     );

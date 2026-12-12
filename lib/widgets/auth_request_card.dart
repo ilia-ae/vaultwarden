@@ -8,11 +8,20 @@ import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../models/auth_request.dart';
 import 'control_id.dart';
+import 'decision_guard.dart';
 import 'device_icon.dart';
 import 'fingerprint_phrase.dart';
 
 /// iOS system green, the "approved before" trust colour.
 const kTrustGreen = Color(0xFF34C759);
+
+/// "12 s ago" / "3 min ago" / … for a request's [age].
+String requestAgeText(AppLocalizations l, Duration age) {
+  if (age.inSeconds < 60) return l.secondsAgo(age.inSeconds.clamp(0, 59));
+  if (age.inMinutes < 60) return l.minutesAgo(age.inMinutes);
+  if (age.inHours < 24) return l.hoursAgo(age.inHours);
+  return l.daysAgo(age.inDays);
+}
 
 /// `m:ss` for a countdown (never negative).
 String formatCountdown(Duration d) {
@@ -20,6 +29,52 @@ String formatCountdown(Duration d) {
   final m = seconds ~/ 60;
   final s = seconds % 60;
   return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+/// Approve is unavailable below this widget while the screen is being
+/// recorded, mirrored (iPhone Mirroring, AirPlay) or captured otherwise
+/// (plan DUO-66): whoever watches the copy must not see a sign-in being
+/// approved, and an approval from a mirrored screen may come from the very
+/// Mac that asks to sign in. Deny keeps working.
+///
+/// Put by the requests screen around its content from the privacy
+/// channel's `CaptureChanged`; without one nothing is blocked.
+class ApproveBlock extends InheritedWidget {
+  const ApproveBlock({
+    super.key,
+    required this.captured,
+    required super.child,
+  });
+
+  /// The screen is being captured.
+  final bool captured;
+
+  /// Whether Approve is blocked for [context] (false without an
+  /// [ApproveBlock] above it).
+  static bool capturedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ApproveBlock>()?.captured ??
+      false;
+
+  @override
+  bool updateShouldNotify(ApproveBlock oldWidget) =>
+      captured != oldWidget.captured;
+}
+
+/// Why Approve is unavailable during screen capture ([ApproveBlock]).
+/// Neutral: it states a condition, not an error.
+class CaptureBlockedNotice extends StatelessWidget {
+  const CaptureBlockedNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        identifier: 'text_approve_blocked_capture',
+        container: true,
+        child: RequestNotice(
+          icon: Icons.screen_share_outlined,
+          text: AppLocalizations.of(context)!.approveBlockedCaptured,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      );
 }
 
 /// One pending "Login with device" request.
@@ -65,15 +120,26 @@ class AuthRequestCard extends StatefulWidget {
 
 /// The card's trust frame colour for [ipTrust] (see [AuthRequestCard]):
 /// green for a previously approved IP, red for a denied one, grey for an
-/// unknown one — all toned down.
-Color trustFrameColor(bool? ipTrust, ColorScheme cs) => switch (ipTrust) {
-      true => kTrustGreen.withValues(alpha: AuthRequestCard.trustFrameAlpha),
-      false => cs.error.withValues(alpha: AuthRequestCard.trustFrameAlpha),
-      null => cs.outlineVariant.withValues(alpha: 0.6),
+/// unknown one — all toned down, except under Increase Contrast
+/// ([highContrast], DUO-33), where the frame is drawn at full strength.
+Color trustFrameColor(bool? ipTrust, ColorScheme cs,
+        {bool highContrast = false}) =>
+    switch (ipTrust) {
+      true => kTrustGreen.withValues(
+          alpha: highContrast ? 1 : AuthRequestCard.trustFrameAlpha),
+      false => cs.error.withValues(
+          alpha: highContrast ? 1 : AuthRequestCard.trustFrameAlpha),
+      null =>
+        highContrast ? cs.outline : cs.outlineVariant.withValues(alpha: 0.6),
     };
 
 class _AuthRequestCardState extends State<AuthRequestCard> {
   Timer? _ticker;
+
+  /// A card the list reuses for ANOTHER request (one was added or removed
+  /// above it) takes no decision taps for [kDecisionGuard]: a tap aimed at
+  /// the old request must not answer the new one (DUO-23).
+  final _guard = DecisionGuard();
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -86,12 +152,14 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
   @override
   void didUpdateWidget(covariant AuthRequestCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.request.id != widget.request.id) _guard.disarm();
     _syncTicker();
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _guard.dispose();
     super.dispose();
   }
 
@@ -113,13 +181,6 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
     }
   }
 
-  String _timeAgo(AppLocalizations l, Duration age) {
-    if (age.inSeconds < 60) return l.secondsAgo(age.inSeconds.clamp(0, 59));
-    if (age.inMinutes < 60) return l.minutesAgo(age.inMinutes);
-    if (age.inHours < 24) return l.hoursAgo(age.inHours);
-    return l.daysAgo(age.inDays);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -133,13 +194,16 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
     final expired = !request.isActionableAt(now);
     final urgent = !expired && remaining < const Duration(minutes: 1);
     final fingerprint = request.fingerprint;
-    final canApprove = !expired && fingerprint != null && !widget.isLoading;
+    final captured = ApproveBlock.capturedOf(context);
+    final canApprove =
+        !expired && fingerprint != null && !widget.isLoading && !captured;
 
     // Trust frame replaces the old inline badge: previously-approved IP = green,
     // previously-denied = red, never-seen = grey. Toned down (thin, half
     // alpha) so the request and the decision lead, not the frame; the status
     // line below says the same in words.
-    final Color trustBorder = trustFrameColor(ipTrust, cs);
+    final Color trustBorder = trustFrameColor(ipTrust, cs,
+        highContrast: MediaQuery.highContrastOf(context));
 
     final secondary = theme.textTheme.bodySmall?.copyWith(
       color: cs.onSurfaceVariant,
@@ -184,7 +248,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
                     children: [
                       if (request.hasCreationDate)
                         Text(
-                          _timeAgo(l, request.age(now)),
+                          requestAgeText(l, request.age(now)),
                           style: secondary,
                           textAlign: TextAlign.end,
                         ),
@@ -239,7 +303,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
                       // At most half the row, wrapping under large text.
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-                        child: _TrustStatus(trusted: ipTrust),
+                        child: TrustStatus(trusted: ipTrust),
                       ),
                     ],
                   ],
@@ -261,7 +325,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
           ] else ...[
             Semantics(
               identifier: 'text_fingerprint_unavailable',
-              child: _Notice(
+              child: RequestNotice(
                 icon: Icons.gpp_bad_outlined,
                 text: l.fingerprintUnavailable,
                 color: cs.error,
@@ -270,55 +334,33 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
             const SizedBox(height: 16),
           ],
           if (expired) ...[
-            _Notice(
+            RequestNotice(
               icon: Icons.timer_off_outlined,
               text: l.requestExpiredHint,
               color: cs.onSurfaceVariant,
             ),
             const SizedBox(height: 12),
           ],
+          if (captured && !expired && fingerprint != null) ...[
+            const CaptureBlockedNotice(),
+            const SizedBox(height: 12),
+          ],
           // Deny + Approve: side by side at the end of the card, or stacked
           // full width when large text leaves no room for both (no
           // overflow at 2x on a 320-pt phone). Approve is the only accent.
-          _DecisionButtons(
-            children: [
-              // ControlId: the id lands on the button's own node (its
-              // frame, label and tap), not on a screen-sized iOS container.
-              ControlId(
-                'btn_deny',
-                child: Pressable(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      // Neutral: the decision's accent belongs to Approve.
-                      foregroundColor: cs.onSurface,
-                    ),
-                    onPressed: widget.isLoading ? null : widget.onDeny,
-                    child: Text(l.deny, textAlign: TextAlign.center),
-                  ),
-                ),
-              ),
-              ControlId(
-                'btn_approve',
-                child: Pressable(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                    ),
-                    onPressed: canApprove ? widget.onApprove : null,
-                    child: widget.isLoading
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(l.approve, textAlign: TextAlign.center),
-                  ),
-                ),
-              ),
-            ],
+          DecisionButtons(
+            children: requestDecisionButtons(
+              l: l,
+              cs: cs,
+              isLoading: widget.isLoading,
+              canApprove: canApprove,
+              onDeny: () {
+                if (_guard.armed) widget.onDeny();
+              },
+              onApprove: () {
+                if (_guard.armed) widget.onApprove();
+              },
+            ),
           ),
         ],
       ),
@@ -326,9 +368,59 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
   }
 }
 
+/// Deny and Approve for a [DecisionButtons] row, with their Maestro ids.
+/// [canApprove] = the request can still be approved (live, verifiable, not
+/// already being answered); Deny only waits for [isLoading].
+List<Widget> requestDecisionButtons({
+  required AppLocalizations l,
+  required ColorScheme cs,
+  required bool isLoading,
+  required bool canApprove,
+  required VoidCallback onDeny,
+  required VoidCallback onApprove,
+}) =>
+    [
+      // ControlId: the id lands on the button's own node (its
+      // frame, label and tap), not on a screen-sized iOS container.
+      ControlId(
+        'btn_deny',
+        child: Pressable(
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              // Neutral: the decision's accent belongs to Approve.
+              foregroundColor: cs.onSurface,
+            ),
+            onPressed: isLoading ? null : onDeny,
+            child: Text(l.deny, textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+      ControlId(
+        'btn_approve',
+        child: Pressable(
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+            ),
+            onPressed: canApprove ? onApprove : null,
+            child: isLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l.approve, textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+    ];
+
 /// "Known IP" / "Denied IP" next to the address (A7).
-class _TrustStatus extends StatelessWidget {
-  const _TrustStatus({required this.trusted});
+class TrustStatus extends StatelessWidget {
+  const TrustStatus({super.key, required this.trusted});
 
   final bool trusted;
 
@@ -363,8 +455,15 @@ class _TrustStatus extends StatelessWidget {
   }
 }
 
-class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text, required this.color});
+/// A tinted notice inside a request (expired, cannot verify, no longer
+/// pending).
+class RequestNotice extends StatelessWidget {
+  const RequestNotice({
+    super.key,
+    required this.icon,
+    required this.text,
+    required this.color,
+  });
 
   final IconData icon;
   final String text;
@@ -404,8 +503,8 @@ class _Notice extends StatelessWidget {
 /// narrow phone — stacked, each the full width of the card, in the same
 /// order, so the reading and focus order never change. Mirrors in RTL. The
 /// buttons keep their own 48-pt minimum size in both layouts.
-class _DecisionButtons extends MultiChildRenderObjectWidget {
-  const _DecisionButtons({required super.children});
+class DecisionButtons extends MultiChildRenderObjectWidget {
+  const DecisionButtons({super.key, required super.children});
 
   @override
   RenderDecisionButtons createRenderObject(BuildContext context) =>

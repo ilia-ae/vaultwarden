@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/widgets/segmented_tabs.dart';
 
+import 'weighted_font.dart';
+
 const _labels = ['PIN Shift', 'PIN 24', 'YubiKey', 'Legacy mask'];
 const _ids = ['seg_0', 'seg_1', 'seg_2', 'seg_3'];
 
@@ -60,18 +62,24 @@ Future<void> _pump(
   List<String> labels = _labels,
   Map<int, int>? counts,
   Brightness brightness = Brightness.light,
+  bool boldText = false,
+  String? fontFamily,
 }) async {
   tester.view.physicalSize = Size(width * 3, 874 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
     // The app's themes: Material 3, blue seed (the accent is blue).
-    theme: ThemeData(colorSchemeSeed: Colors.blue, brightness: brightness),
+    theme: ThemeData(
+        colorSchemeSeed: Colors.blue,
+        brightness: brightness,
+        fontFamily: fontFamily),
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
           disableAnimations: reduceMotion,
+          boldText: boldText,
         ),
         child: Directionality(
           textDirection: direction,
@@ -484,5 +492,112 @@ void main() {
         findsNothing);
     expect(tester.getRect(label).height, moreOrLessEquals(2 * 20 * 1.5));
     expect(tester.takeException(), isNull);
+  });
+
+  // DUO-33: Bold Text paints every label bold (Text does that by itself);
+  // the fit is measured the same way. With a font whose bold is wider than
+  // the selected weight (the test font's is not), a window where the label
+  // fits at w600 but not in bold tells the two measurements apart.
+  group('Bold Text', () {
+    setUpAll(loadWeightedFont);
+
+    /// The selected label's style as painted without Bold Text, and its
+    /// width at the selected weight (w600) and in bold.
+    Future<(double, double)> widths(
+        WidgetTester tester, String label, List<String> labels) async {
+      await _pump(tester,
+          labels: labels, width: 1200, fontFamily: kWeightedFontFamily);
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      final style = paragraph.text.style!;
+      expect(style.fontFamily, kWeightedFontFamily);
+      double width(FontWeight weight) {
+        final p = TextPainter(
+          text:
+              TextSpan(text: label, style: style.copyWith(fontWeight: weight)),
+          textDirection: TextDirection.ltr,
+          textScaler: paragraph.textScaler,
+        )..layout();
+        final w = p.width;
+        p.dispose();
+        return w;
+      }
+
+      final selected = width(FontWeight.w600);
+      final bold = width(FontWeight.bold);
+      expect(bold - selected, greaterThan(0.1),
+          reason: 'the font must tell w600 from bold');
+      return (selected, bold);
+    }
+
+    /// The window width whose segments leave [available] pt for a label
+    /// (2 segments, the 20 pt gutters, the track's insets and padding).
+    double windowFor(double available) => 2 * (available + 4 * 2) + 46;
+
+    /// Whether [label] is painted whole: nothing cut off its line(s).
+    void expectWhole(WidgetTester tester, String label) {
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+      if (paragraph.maxLines == 1) {
+        expect(paragraph.getMaxIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(paragraph.size.width + 0.01),
+            reason: '$label is cut off');
+      }
+    }
+
+    testWidgets('a label just too wide in bold shrinks with the others',
+        (tester) async {
+      const labels = ['History', 'X'];
+      final (selected, bold) = await widths(tester, 'History', labels);
+      final width = windowFor((selected + bold) / 2);
+
+      // Without Bold Text it fits at full size.
+      await _pump(tester,
+          labels: labels, width: width, fontFamily: kWeightedFontFamily);
+      final plain = tester.renderObject<RenderParagraph>(find.text('History'));
+      expect(plain.text.style!.fontSize, 14);
+      expectWhole(tester, 'History');
+
+      // Bold: measured bold, so all labels shrink a little to stay whole.
+      await _pump(tester,
+          labels: labels,
+          width: width,
+          boldText: true,
+          fontFamily: kWeightedFontFamily);
+      final paragraph =
+          tester.renderObject<RenderParagraph>(find.text('History'));
+      expect(paragraph.text.style!.fontWeight, FontWeight.bold);
+      expect(paragraph.text.style!.fontSize, lessThan(14));
+      expect(paragraph.maxLines, 1);
+      expectWhole(tester, 'History');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a label too wide for one line in bold wraps to two',
+        (tester) async {
+      // The second label is far too long to shrink: no common shrink, each
+      // label is fitted on its own.
+      const labels = ['Two words', 'Supercalifragilisticexpialidocious'];
+      final (selected, bold) = await widths(tester, 'Two words', labels);
+      final width = windowFor((selected + bold) / 2);
+
+      await _pump(tester,
+          labels: labels, width: width, fontFamily: kWeightedFontFamily);
+      expect(
+          tester.renderObject<RenderParagraph>(find.text('Two words')).maxLines,
+          1);
+      expectWhole(tester, 'Two words');
+
+      await _pump(tester,
+          labels: labels,
+          width: width,
+          boldText: true,
+          fontFamily: kWeightedFontFamily);
+      final paragraph =
+          tester.renderObject<RenderParagraph>(find.text('Two words'));
+      expect(paragraph.text.style!.fontSize, 14, reason: 'not shrunk');
+      expect(paragraph.maxLines, 2);
+      expectWhole(tester, 'Two words');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

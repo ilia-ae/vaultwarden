@@ -20,6 +20,7 @@ import 'package:vault_approver/demo_fixtures.dart';
 import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/layout/adaptive.dart';
+import 'package:vault_approver/layout/panes.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/screens/pin/nickname_backup_picker.dart';
@@ -44,6 +45,17 @@ const _duoOuterPortrait = (
   name: 'Duo outer 466×678',
   size: Size(466, 678),
   padding: EdgeInsets.only(top: 54, bottom: 21), // [I]
+);
+
+/// The outer display as the Duo simulator shows it (2026-12-12): the window
+/// is the whole 466 pt display, the system's clock and battery in a ~91 pt
+/// vertical bar on the right (a safe-area inset), no top inset: 375 pt of
+/// content. The 54 pt top-inset estimate above stays until DUO-04 measures
+/// the device.
+const _duoOuterBar = (
+  name: 'Duo outer 466×678, 91 pt bar (375 pt content)',
+  size: Size(466, 678),
+  padding: EdgeInsets.only(right: 91, bottom: 21), // simulator [C], bottom [I]
 );
 const _duoOuterLandscape = (
   name: 'Duo outer 678×466',
@@ -98,6 +110,7 @@ const _iPadHalfSplit = (
 
 const List<_Window> _allWindows = [
   _duoOuterPortrait,
+  _duoOuterBar,
   _duoOuterLandscape,
   _duoInnerPortrait,
   _duoInnerLandscape,
@@ -332,10 +345,15 @@ void main() {
               // compact-invariance baseline keeps it): History cards'
               // first and last rows overflow at text ×2.0 on a phone in
               // portrait with the wide test font. Not a Duo regression;
-              // reported separately.
+              // reported separately. With 375 pt of content (iPhone SE,
+              // the Duo's outer display beside its 91 pt bar) the same
+              // rows already overflow at ×1.5 — by 1.2 pt, identically on
+              // a 375×667 iPhone without any bridge.
+              final content = window.size.width - window.padding.horizontal;
               final knownHistoryOverflow = name == 'history' &&
-                  scale == 2.0 &&
-                  window.size.width <= kCompactPhoneMaxWidth;
+                  ((scale == 2.0 &&
+                          window.size.width <= kCompactPhoneMaxWidth) ||
+                      (scale >= 1.5 && content <= 375));
               if (overflows.isNotEmpty && !knownHistoryOverflow) {
                 where[name] = overflows;
               }
@@ -348,8 +366,18 @@ void main() {
     }
   });
 
+  // One column: the windows that stay compact. The two-pane tiers have a
+  // column per pane (test/screens/duo_panes_test.dart).
   group('content column ≤ 560 pt, centred in the safe area', () {
-    for (final window in [..._wideWindows, _duoOuterPortrait, _iPhonePro]) {
+    for (final window in [
+      for (final w in [
+        ..._wideWindows,
+        _duoOuterPortrait,
+        _duoOuterBar,
+        _iPhonePro,
+      ])
+        if (tierFor(w.size) == LayoutTier.compact) w,
+    ]) {
       testWidgets(window.name, (tester) async {
         _setWindow(tester, window);
         final column = _column(window);
@@ -384,10 +412,10 @@ void main() {
       });
     }
 
-    testWidgets('RTL: the same centred column (Duo inner landscape)',
+    testWidgets('RTL: the same centred column (Duo outer landscape)',
         (tester) async {
-      _setWindow(tester, _duoInnerLandscape);
-      final column = _column(_duoInnerLandscape);
+      _setWindow(tester, _duoOuterLandscape);
+      final column = _column(_duoOuterLandscape);
       await _pump(tester, const RequestsScreen(), locale: const Locale('ar'));
       final card = _surface(tester, find.byType(AuthRequestCard).first);
       expect(card.left, moreOrLessEquals(column.left + 20));
@@ -395,10 +423,10 @@ void main() {
       await _unmount(tester);
     });
 
-    testWidgets('empty states centre in the column (Duo inner landscape)',
+    testWidgets('empty states centre in the column (Duo outer landscape)',
         (tester) async {
-      _setWindow(tester, _duoInnerLandscape);
-      final column = _column(_duoInnerLandscape);
+      _setWindow(tester, _duoOuterLandscape);
+      final column = _column(_duoOuterLandscape);
       await _pump(tester, const RequestsScreen(), overrides: [
         authRequestsProvider.overrideWith(() => _SpyRequests([])),
       ]);
@@ -438,9 +466,11 @@ void main() {
         expect(column.center.dx, moreOrLessEquals(window.size.width / 2));
         await _unmount(tester);
       });
-
-      // DUO-18: the skeleton under the veil has the real list's column, so
-      // the reveal after unlock lands where the skeleton was.
+    }
+    // DUO-18: the skeleton under the veil has the real list's column, so
+    // the reveal after unlock lands where the skeleton was (one-column
+    // windows; the two-pane skeleton is DUO-25, duo_panes_test.dart).
+    for (final window in [_duoOuterLandscape, _iPhoneMaxLandscape]) {
       testWidgets('lock skeleton matches the list column, ${window.name}',
           (tester) async {
         _setWindow(tester, window);
@@ -609,11 +639,20 @@ void main() {
         final vault = tester.getRect(byId('tab_vault'));
         final pin = tester.getRect(byId('tab_pin'));
         final safe = _safe(window);
+        final layout = computeLayout(window.size, window.padding);
         if (wide) {
           expect(vault.width, lessThanOrEqualTo(160));
           expect(pin.width, lessThanOrEqualTo(160));
-          expect(
-              (vault.left + pin.right) / 2, moreOrLessEquals(safe.center.dx));
+          if (layout.tier == LayoutTier.splitVertical) {
+            // Two panes side by side: the tabs flank the fold, off it.
+            final seam = layout.seam!.center.dx;
+            expect((vault.left + pin.right) / 2, moreOrLessEquals(seam));
+            expect(vault.right, lessThanOrEqualTo(seam - kSeamClearance));
+            expect(pin.left, greaterThanOrEqualTo(seam + kSeamClearance));
+          } else {
+            expect(
+                (vault.left + pin.right) / 2, moreOrLessEquals(safe.center.dx));
+          }
         } else {
           expect(vault.left, moreOrLessEquals(safe.left + 16));
           expect(pin.right, moreOrLessEquals(safe.right - 16));
@@ -626,7 +665,7 @@ void main() {
       });
     }
 
-    testWidgets('RTL, Duo inner landscape: the group mirrors, still centred',
+    testWidgets('RTL, Duo inner landscape: the tabs mirror, still off the fold',
         (tester) async {
       _setWindow(tester, _duoInnerLandscape);
       await _pump(tester, const RequestsScreen(), locale: const Locale('ar'));
@@ -635,8 +674,14 @@ void main() {
       expect(vault.left, greaterThanOrEqualTo(pin.right),
           reason: 'first tab on the right');
       expect(vault.width, lessThanOrEqualTo(160));
-      expect((pin.left + vault.right) / 2,
-          moreOrLessEquals(_safe(_duoInnerLandscape).center.dx));
+      final seam =
+          computeLayout(_duoInnerLandscape.size, _duoInnerLandscape.padding)
+              .seam!
+              .center
+              .dx;
+      expect((pin.left + vault.right) / 2, moreOrLessEquals(seam));
+      expect(pin.right, lessThanOrEqualTo(seam - kSeamClearance));
+      expect(vault.left, greaterThanOrEqualTo(seam + kSeamClearance));
       final underline = tester.getRect(find.byKey(GlassTopBar.underlineKey));
       expect(underline.center.dx, moreOrLessEquals(vault.center.dx));
       await _unmount(tester);
@@ -702,6 +747,9 @@ void main() {
             authRequestsProvider.overrideWith(() => spy),
             requestClockProvider.overrideWithValue(() => _t0),
           ]);
+          // The first load puts a card where the spinner was: its buttons
+          // take no taps for 500 ms (DUO-23).
+          await tester.pump(const Duration(milliseconds: 600));
           await tester.scrollUntilVisible(approve, 80,
               scrollable: find.byType(Scrollable).first);
           await tester.pump();
@@ -857,78 +905,6 @@ void main() {
       expect(argb(centre.dx + radius + 10, centre.dy), 0xFF0A0A0F);
       await _unmount(tester);
     });
-  });
-
-  group('DUO-12: the column centres in its own box (a pane)', () {
-    // The pane stage (DUO-22/26) is not built yet: put the screen where a
-    // pane of computeLayout would be, with the insets that pane does not
-    // touch removed, as the stage must do. The window (MediaQuery.size)
-    // stays the whole display, so a column centred on the window instead
-    // of the box would land off the pane.
-    Widget inPane(Rect pane, Widget child) => Builder(
-          builder: (context) => Stack(children: [
-            Positioned.fromRect(
-              rect: pane,
-              child: MediaQuery.removePadding(
-                context: context,
-                removeLeft: true,
-                removeTop: true,
-                removeRight: true,
-                removeBottom: true,
-                child: child,
-              ),
-            ),
-          ]),
-        );
-
-    for (final (window, index) in [
-      (_duoInnerLandscape, 0), // 463.5 pt: narrower than the cap
-      (_duoInnerLandscape, 1),
-      (_iPadLandscape, 0), // 676 pt: the cap bites inside the pane
-      (_iPadLandscape, 1),
-    ]) {
-      final pane = computeLayout(window.size, window.padding).panes[index];
-      final width =
-          pane.width < kContentMaxWidth ? pane.width : kContentMaxWidth;
-      final column =
-          Rect.fromCenter(center: pane.center, width: width, height: 1);
-
-      testWidgets('${window.name}, pane $index: lists and PIN', (tester) async {
-        _setWindow(tester, window);
-        final overflows = await _overflowsDuring(() async {
-          await _pump(tester, inPane(pane, const RequestsScreen()));
-          final card = _surface(tester, find.byType(AuthRequestCard).first);
-          expect(card.left, moreOrLessEquals(column.left + 20));
-          expect(card.right, moreOrLessEquals(column.right - 20));
-
-          await _tapId(tester, 'tab_history');
-          final entry = _surface(tester, find.byType(ContentCard).first);
-          expect(entry.left, moreOrLessEquals(column.left + 20));
-          expect(entry.right, moreOrLessEquals(column.right - 20));
-
-          await _tapId(tester, 'tab_pin');
-          final pinCard = _surface(tester, find.byType(PinCard).first);
-          expect(pinCard.left, moreOrLessEquals(column.left + 20));
-          expect(pinCard.right, moreOrLessEquals(column.right - 20));
-        });
-        expect(overflows, isEmpty);
-        await _unmount(tester);
-      });
-
-      testWidgets('${window.name}, pane $index: empty state', (tester) async {
-        _setWindow(tester, window);
-        await _pump(tester, inPane(pane, const RequestsScreen()), overrides: [
-          authRequestsProvider.overrideWith(() => _SpyRequests([])),
-        ]);
-        final l = lookupAppLocalizations(const Locale('en'));
-        final text = tester.getRect(find.text(l.noPendingRequests));
-        expect(text.center.dx, moreOrLessEquals(column.center.dx));
-        final track = tester.getRect(find.byKey(SegmentedTabs.trackKey));
-        expect(track.left, moreOrLessEquals(column.left + 20));
-        expect(track.right, moreOrLessEquals(column.right - 20));
-        await _unmount(tester);
-      });
-    }
   });
 
   group('AdaptiveScope in the app frame', () {

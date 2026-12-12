@@ -10,7 +10,9 @@ import '../app.dart';
 import '../demo_fixtures.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
-import '../layout/adaptive.dart' show CenteredColumn;
+import '../layout/adaptive.dart';
+import '../layout/panes.dart';
+import 'glass_top_bar.dart' show GlassTopBar;
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
 import '../utils/error_formatter.dart';
@@ -113,8 +115,21 @@ class _UnlockShellState extends State<UnlockShell>
 /// Content-shaped placeholder rendered UNDER the veil while locked.
 /// Deliberately data-free and cheap: it sits behind sigma-44 blur, so
 /// rough silhouettes are enough — no providers, no API, no secrets.
+///
+/// In the two-pane tiers it has the real screen's panes (DUO-25): a list
+/// silhouette and a Verify silhouette on the same sides of the fold
+/// ([verifyKey] marks the latter), so the reveal lands where they were.
 class LockSkeleton extends StatelessWidget {
   const LockSkeleton({super.key});
+
+  /// The Verify-shaped silhouette (two-pane tiers).
+  static const Key verifyKey = ValueKey<String>('LockSkeleton.verify');
+
+  /// The list-shaped silhouette (two-pane tiers).
+  static const Key listKey = ValueKey<String>('LockSkeleton.list');
+
+  /// The two-pane silhouette's title bar (off the fold side by side).
+  static const Key titleKey = ValueKey<String>('LockSkeleton.title');
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +143,8 @@ class LockSkeleton extends StatelessWidget {
             borderRadius: BorderRadius.circular(r),
           ),
         );
+    final layout = AdaptiveScope.of(context);
+    if (layout.isSplit) return _split(context, layout, bar);
     return Scaffold(
       body: SafeArea(
         // The same centred ≤ 560 pt column as the real lists, so the reveal
@@ -176,6 +193,151 @@ class LockSkeleton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// The two-pane silhouette: where the real screen has its list and its
+  /// Verify pane (mirrored side by side in RTL; Verify on top when stacked,
+  /// with the decision row and the queue below the fold).
+  Widget _split(
+    BuildContext context,
+    AdaptiveLayout layout,
+    Widget Function(double w, double h, [double r]) bar,
+  ) {
+    final stacked = layout.tier == LayoutTier.splitHorizontal;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final padding = MediaQuery.paddingOf(context);
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final titlePane = GlassTopBar.titlePane(context);
+    final titleLeft =
+        titlePane == null ? 0.0 : padding.left + titlePane.$1 + 16;
+    final titleWidth = titlePane == null
+        ? windowWidth
+        : math.max(0.0, titlePane.$2 - titlePane.$1 - 32);
+
+    // Where the real panes start: under the glass bar (status bar + 100 pt)
+    // in a pane that has it, 8 pt under the fold otherwise.
+    Widget pane(Key key, List<Widget> children, {bool underBar = true}) =>
+        Builder(
+          builder: (context) {
+            final inset = MediaQuery.paddingOf(context);
+            final top = underBar
+                ? inset.top + GlassTopBar.toolbarHeight + GlassTopBar.tabsHeight
+                : 0.0;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                  inset.left, top + 8, inset.right, inset.bottom),
+              child: CenteredColumn(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: Column(
+                      key: key,
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+
+    Widget row() => ContentCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              bar(32, 32, 16),
+              const SizedBox(width: 12),
+              bar(120, 14),
+              const Spacer(),
+              bar(36, 12),
+            ],
+          ),
+        );
+    final decision = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [bar(88, 44, 22), const SizedBox(width: 12), bar(112, 44, 22)],
+    );
+    final list = pane(listKey, [
+      Center(child: bar(220, 36, 12)),
+      const SizedBox(height: 14),
+      for (var i = 0; i < 3; i++) row(),
+    ]);
+    final verify = pane(verifyKey, [
+      ContentCard(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                bar(44, 44, 22),
+                const SizedBox(width: 12),
+                bar(160, 22),
+                const Spacer(),
+                bar(56, 14),
+              ],
+            ),
+            const SizedBox(height: 16),
+            bar(double.infinity, 40, 14),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final w in const <double>[96, 120, 88, 104, 112])
+                  bar(w, 48, 14)
+              ],
+            ),
+            if (!stacked) ...[
+              const SizedBox(height: 20),
+              decision,
+            ],
+          ],
+        ),
+      ),
+    ]);
+    final lower = pane(
+        listKey,
+        [
+          decision,
+          const SizedBox(height: 16),
+          Center(child: bar(220, 36, 12)),
+          const SizedBox(height: 14),
+          for (var i = 0; i < 2; i++) row(),
+        ],
+        underBar: false);
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          SplitPanes(
+            layout: layout,
+            first: stacked ? verify : (rtl ? verify : list),
+            second: stacked ? lower : (rtl ? list : verify),
+          ),
+          // The bar's title, centred in the toolbar row like the real one
+          // (over the reading-start pane side by side, off the fold).
+          Positioned(
+            top: padding.top + (GlassTopBar.toolbarHeight - 22) / 2,
+            left: titleLeft,
+            width: titleWidth,
+            child: Center(
+              child: KeyedSubtree(
+                key: titleKey,
+                child: bar(math.min(180, titleWidth), 22, 11),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

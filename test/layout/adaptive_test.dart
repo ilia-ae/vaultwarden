@@ -4,6 +4,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/layout/adaptive.dart';
+import 'package:vault_approver/layout/panes.dart';
 
 /// The Duo's system side strip in landscape [R: 84 pt].
 const _strip = 84.0;
@@ -221,6 +222,191 @@ void main() {
       expect(edge(VerticalBarEdge.leading, TextDirection.ltr), RailEdge.left);
       expect(edge(VerticalBarEdge.trailing, TextDirection.rtl), RailEdge.left);
       expect(edge(VerticalBarEdge.leading, TextDirection.rtl), RailEdge.right);
+    });
+  });
+
+  // DUO-31/68: where the side rail goes. The outer display as the Duo
+  // simulator shows it: 466 × 678, the system's vertical bar a 91 pt
+  // inset on the right, no top inset (375 pt of content).
+  group('side rail', () {
+    const outer = Size(466, 678);
+    const bar = EdgeInsets.only(right: 91, bottom: 21);
+    const trailing = DuoGeometry(verticalBarEdge: VerticalBarEdge.trailing);
+
+    test('no bar reported: no rail, the insets untouched', () {
+      for (final g in const [null, DuoGeometry()]) {
+        final layout = computeLayout(outer, bar, g);
+        expect(layout.rail, isNull);
+        expect(layout.contentPadding, bar);
+        expect(layout.panes.single, const Rect.fromLTRB(0, 0, 375, 657));
+        expect(sideRailFor(outer, bar, g), isNull);
+      }
+    });
+
+    test('outer display: in the 91 pt bar, under the status, 375 pt kept', () {
+      final layout = computeLayout(outer, bar, trailing);
+      final rail = layout.rail!;
+      expect(rail.edge, RailEdge.right);
+      expect(rail.inSystemBar, isTrue);
+      expect(rail.column, const Rect.fromLTRB(375, 0, 466, 678));
+      expect(rail.top,
+          kVerticalIslandEstimate + kVerticalStatusExtent + kSideRailGap);
+      expect(layout.contentPadding, bar);
+      expect(layout.panes.single.width, 375);
+    });
+
+    test('the camera the bridge reports sets the top, in the column only', () {
+      SideRail rail(List<Rect> cameras) => sideRailFor(
+          outer,
+          bar,
+          DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.trailing, occlusion: cameras))!;
+      expect(rail(const [Rect.fromLTWH(395, 8, 50, 52)]).top,
+          60 + kVerticalStatusExtent + kSideRailGap);
+      // A camera elsewhere (not in the bar) does not count.
+      expect(rail(const [Rect.fromLTWH(100, 0, 50, 300)]).top,
+          kVerticalIslandEstimate + kVerticalStatusExtent + kSideRailGap);
+    });
+
+    test('DUO-68: a longer Island moves it down, a wider bar widens it', () {
+      final before = sideRailFor(
+          outer,
+          const EdgeInsets.only(right: 84),
+          const DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.trailing,
+              occlusion: [Rect.fromLTWH(395, 8, 50, 52)]))!;
+      final after = sideRailFor(
+          outer,
+          const EdgeInsets.only(right: 94),
+          const DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.trailing,
+              occlusion: [Rect.fromLTWH(390, 8, 60, 92)]))!;
+      expect(after.top - before.top, 40);
+      expect(before.width, 84);
+      expect(after.width, 94);
+    });
+
+    test('device edge from the SYSTEM direction, never the app locale', () {
+      final rtlLeading = sideRailFor(
+          outer,
+          bar,
+          const DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.leading,
+              systemDirection: TextDirection.rtl))!;
+      expect(rtlLeading.edge, RailEdge.right);
+      const leftBar = EdgeInsets.only(left: 91);
+      final rtlTrailing = sideRailFor(
+          outer,
+          leftBar,
+          const DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.trailing,
+              systemDirection: TextDirection.rtl))!;
+      expect(rtlTrailing.edge, RailEdge.left);
+      expect(rtlTrailing.column, const Rect.fromLTRB(0, 0, 91, 678));
+    });
+
+    test('no room in the insets: a column of its own, panes clear it', () {
+      final layout = computeLayout(
+          const Size(375, 678), const EdgeInsets.only(top: 20), trailing);
+      final rail = layout.rail!;
+      expect(rail.inSystemBar, isFalse);
+      expect(rail.column,
+          const Rect.fromLTRB(375 - kSideRailMinWidth, 0, 375, 678));
+      expect(rail.top, 20);
+      expect(layout.contentPadding,
+          const EdgeInsets.only(top: 20, right: kSideRailMinWidth));
+      expect(layout.panes.single.right, 375 - kSideRailMinWidth);
+    });
+
+    // `verticalBarEdge` names the system's preferred edge even when its bar
+    // is narrower than the rail: the rail's own column then still overlaps
+    // the system's strip, so it clears the Island and the vertical status.
+    for (final inset in const [1.0, 40.0, 60.0, 79.0]) {
+      test(
+          'a bar narrower than the rail ($inset pt): own column, under the '
+          'Island and the status', () {
+        final layout = computeLayout(const Size(466, 678),
+            EdgeInsets.only(right: inset, bottom: 21), trailing);
+        final rail = layout.rail!;
+        expect(rail.inSystemBar, isFalse);
+        expect(rail.column,
+            const Rect.fromLTRB(466 - kSideRailMinWidth, 0, 466, 678));
+        expect(rail.top,
+            kVerticalIslandEstimate + kVerticalStatusExtent + kSideRailGap);
+        // A reported camera replaces the estimate.
+        final withCamera = computeLayout(
+            const Size(466, 678),
+            EdgeInsets.only(right: inset, bottom: 21),
+            const DuoGeometry(
+                verticalBarEdge: VerticalBarEdge.trailing,
+                occlusion: [Rect.fromLTWH(420, 8, 40, 92)]));
+        expect(
+            withCamera.rail!.top, 100 + kVerticalStatusExtent + kSideRailGap);
+      });
+    }
+
+    test('inner landscape: rail in the strip; the fold and panes as before',
+        () {
+      const fold = Rect.fromLTRB(455.5, 0, 495.5, 669);
+      final layout = computeLayout(
+          const Size(951, 669),
+          const EdgeInsets.only(right: _strip),
+          const DuoGeometry(
+              fold: fold, verticalBarEdge: VerticalBarEdge.trailing));
+      expect(layout.rail!.inSystemBar, isTrue);
+      expect(layout.panes[1].right, 951 - _strip);
+      expect(layout.seam, fold);
+    });
+
+    test('Reduce Transparency reaches the layout', () {
+      expect(
+          computeLayout(outer, bar, const DuoGeometry(reduceTransparency: true))
+              .reduceTransparency,
+          isTrue);
+      expect(computeLayout(outer, bar).reduceTransparency, isFalse);
+    });
+  });
+
+  // DUO-32: a measured fold is used exactly; only the estimate keeps the
+  // 24 pt clearance around the centre line.
+  group('seam band', () {
+    test('estimate: ±kSeamClearance around the centre', () {
+      final layout = computeLayout(const Size(951, 669), EdgeInsets.zero);
+      expect(
+          seamBand(layout), (475.5 - kSeamClearance, 475.5 + kSeamClearance));
+      final (a, b) = paneRegions(layout, const Size(951, 669));
+      expect(a.right, 475.5 - kSeamClearance);
+      expect(b.left, 475.5 + kSeamClearance);
+    });
+
+    test('measured, half-open or flat: exactly the reserved frame', () {
+      // UIKit's frame includes the margins it wants kept free (10 pt here).
+      const fold = Rect.fromLTRB(445.5, 0, 505.5, 669);
+      for (final hinge in [HingeStatus.halfOpen, HingeStatus.flat]) {
+        final layout = computeLayout(const Size(951, 669), EdgeInsets.zero,
+            DuoGeometry(fold: fold, hinge: hinge));
+        expect(seamBand(layout), (445.5, 505.5), reason: '$hinge');
+        final (a, b) = paneRegions(layout, const Size(951, 669));
+        expect(a.right, 445.5);
+        expect(b.left, 505.5);
+        expect(a.overlaps(fold) || b.overlaps(fold), isFalse);
+      }
+      // A bare 40 pt fold: the panes reach its edges, no 4 pt guess.
+      final bare = computeLayout(const Size(951, 669), EdgeInsets.zero,
+          const DuoGeometry(fold: Rect.fromLTRB(455.5, 0, 495.5, 669)));
+      final (a, b) = paneRegions(bare, const Size(951, 669));
+      expect(a.right, 455.5);
+      expect(b.left, 495.5);
+    });
+
+    test('stacked: the same along y', () {
+      const fold = Rect.fromLTRB(0, 450, 669, 500);
+      final layout = computeLayout(const Size(669, 951), EdgeInsets.zero,
+          const DuoGeometry(fold: fold, hinge: HingeStatus.halfOpen));
+      expect(seamBand(layout), (450.0, 500.0));
+      final (a, b) = paneRegions(layout, const Size(669, 951));
+      expect(a.bottom, 450);
+      expect(b.top, 500);
     });
   });
 

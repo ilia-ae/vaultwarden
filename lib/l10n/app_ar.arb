@@ -268,6 +268,12 @@
   "requestExpired": "منتهي الصلاحية",
   "requestExpiredHint": "انتهت صلاحية هذا الطلب ولم يعد بالإمكان الموافقة عليه. اطلب من الجهاز الآخر إرسال طلب جديد.",
   "fingerprintUnavailable": "لا يمكن التحقق من هذا الطلب: تعذر حساب عبارة البصمة من مفتاحه. لا توافق عليه.",
+  "requestNoLongerPending": "لم يعد بانتظار الرد",
+  "requestNoLongerPendingHint": "تمت معالجة هذا الطلب أو انتهت صلاحيته أو سُحب. اختر طلبًا آخر من القائمة.",
+  "verifyPaneEmpty": "يظهر هنا الطلب الذي تختاره مع عبارة البصمة الخاصة به للمقارنة.",
+  "railRefresh": "تحديث",
+  "railMore": "المزيد",
+  "railNavigation": "تنقّل التطبيق: علامات التبويب والإجراءات",
   "cloudSyncSection": "المزامنة السحابية",
   "cloudSyncSignedOutHint": "سجّل الدخول لمزامنة إعداداتك (المظهر واللغة والمؤقتات) بين أجهزتك. مفاتيح خزنتك لا تغادر هذا الجهاز أبدًا.",
   "cloudSyncContinueGoogle": "المتابعة باستخدام Google",
@@ -1054,5 +1060,20 @@
     "placeholders": {
       "length": { "type": "int" }
     }
-  }
+  },
+  "securitySection": "الأمان",
+  "approveBiometricSetting": "المصادقة البيومترية لكل موافقة",
+  "approveBiometricSettingHelp": "‏Face ID أو Touch ID أو بصمة الإصبع قبل إرسال كل موافقة مباشرةً. الرفض لا يتطلبها أبدًا.",
+  "approveBiometricReason": "أكّد للموافقة على تسجيل الدخول هذا",
+  "approveBiometricFailed": "لم تتم الموافقة: فشل التحقق البيومتري أو أُلغي. لم يُرسَل أي شيء.",
+  "approveBiometricUnavailable": "لم تتم الموافقة: المصادقة البيومترية غير متاحة. أعِدّ Face ID أو Touch ID أو بصمة الإصبع، أو أوقف «المصادقة البيومترية لكل موافقة» في الإعدادات.",
+  "approveBlockedCaptured": "«موافقة» غير متاحة أثناء تسجيل الشاشة أو نسخها أو عرضها عبر AirPlay. «رفض» يعمل كالمعتاد.",
+  "approveBiometricLockedOut": "لم تتم الموافقة: المصادقة البيومترية مقفلة أو غير متاحة. إذا قُفل Face ID أو Touch ID أو مستشعر البصمة بعد محاولات كثيرة، فاقفل الهاتف وافتحه برمز الدخول، ثم أعد المحاولة. لم يُرسل أي شيء.",
+  "biometricLockedOutAlert": "قُفل Face ID أو Touch ID أو مستشعر البصمة بعد محاولات كثيرة. اقفل الهاتف وافتحه برمز الدخول لاستخدامه مجددًا.",
+  "securityTurnOffReason": "أكّد لإيقاف هذه الحماية",
+  "lockOnFoldSetting": "القفل عند إغلاق الهاتف",
+  "lockOnFoldSettingHelp": "إغلاق الهاتف يقفل التطبيق فورًا مهما كانت مهلة القفل التلقائي. فتحه مجددًا يتطلب Touch ID.",
+  "wipePinOnFoldSetting": "مسح PIN عند إغلاق الهاتف",
+  "wipePinOnFoldSettingHelp": "إغلاق الهاتف يمسح كل مدخلات أدوات PIN ونتائجها.",
+  "pinWipedFolded": "تم مسح أدوات PIN عند إغلاق الهاتف"
 }

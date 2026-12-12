@@ -1,10 +1,13 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:vault_approver/widgets/glass_top_bar.dart';
+
+import 'weighted_font.dart';
 
 /// A screen like RequestsScreen: the list scrolls under the glass bar.
 class _Host extends StatefulWidget {
@@ -60,18 +63,24 @@ Future<void> _pump(
   bool reduceMotion = false,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
+  bool boldText = false,
+  String? fontFamily,
 }) async {
   tester.view.physicalSize = const Size(1206, 2622);
   tester.view.devicePixelRatio = 3;
   tester.view.padding = const FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
-    theme: ThemeData(colorSchemeSeed: Colors.blue, brightness: brightness),
+    theme: ThemeData(
+        colorSchemeSeed: Colors.blue,
+        brightness: brightness,
+        fontFamily: fontFamily),
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           disableAnimations: reduceMotion,
           textScaler: TextScaler.linear(textScale),
+          boldText: boldText,
         ),
         child: Directionality(
           textDirection: direction,
@@ -298,5 +307,86 @@ void main() {
         reason: 'under the label');
     expect(line.bottom, lessThanOrEqualTo(bar.bottom));
     expect(line.center.dx, moreOrLessEquals(one.center.dx));
+  });
+
+  // DUO-33: under Bold Text every label is painted bold (Text does that by
+  // itself); the bar measures the label the same way, so the underline
+  // stays as wide as the bold label. Measured with a font whose bold is
+  // wider than the bar's w600 (the test font's is not), so a measurement
+  // that forgets Bold Text comes out too narrow and fails here.
+  group('Bold Text', () {
+    setUpAll(loadWeightedFont);
+
+    testWidgets('the underline is as wide as the bold label', (tester) async {
+      await _pump(tester, () {},
+          boldText: true, fontFamily: kWeightedFontFamily);
+      final paragraph = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text('One'), matching: find.byType(RichText)));
+      final style = paragraph.text.style!;
+      expect(style.fontWeight, FontWeight.bold);
+      expect(style.fontFamily, kWeightedFontFamily);
+      final painted = _label(tester, 'One').width;
+      // The bar's own weight would be measurably narrower.
+      final regular = TextPainter(
+        text: TextSpan(
+            text: 'One', style: style.copyWith(fontWeight: FontWeight.w600)),
+        textDirection: TextDirection.ltr,
+        textScaler: paragraph.textScaler,
+      )..layout();
+      expect(painted - regular.width, greaterThan(0.05),
+          reason: 'the font must tell w600 from bold');
+      regular.dispose();
+      expect(tester.getRect(_underline()).width,
+          moreOrLessEquals(painted, epsilon: 0.01));
+
+      // Without Bold Text: the label and its underline at the bar's weight.
+      await _pump(tester, () {}, fontFamily: kWeightedFontFamily);
+      final plain = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.text('One'), matching: find.byType(RichText)));
+      expect(plain.text.style!.fontWeight, FontWeight.w600);
+      expect(tester.getRect(_underline()).width,
+          moreOrLessEquals(_label(tester, 'One').width, epsilon: 0.01));
+      expect(tester.getRect(_underline()).width, lessThan(painted - 0.05));
+    });
+  });
+
+  // DUO-31: with the tabs and actions on the side rail the bar is just its
+  // title row, the title 16 pt from either side instead of 104.
+  testWidgets('navigationOnRail: a title-only bar', (tester) async {
+    late TabController controller;
+    tester.view.physicalSize = const Size(466, 678) * 3;
+    tester.view.devicePixelRatio = 3;
+    tester.view.padding = const FakeViewPadding(right: 91 * 3);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: DefaultTabController(
+        length: 2,
+        child: Builder(builder: (context) {
+          controller = DefaultTabController.of(context);
+          return Scaffold(
+            extendBodyBehindAppBar: true,
+            appBar: GlassTopBar(
+              title: 'Title',
+              controller: controller,
+              tabs: const ['One', 'Two'],
+              actions: [
+                IconButton(icon: const Icon(Icons.refresh), onPressed: () {}),
+              ],
+              navigationOnRail: true,
+            ),
+            body: const SizedBox.expand(),
+          );
+        }),
+      ),
+    ));
+    await tester.pump();
+    final bar = tester.getRect(find.byType(GlassTopBar));
+    expect(bar.height, GlassTopBar.toolbarHeight);
+    expect(_underline(), findsNothing);
+    expect(find.text('One'), findsNothing);
+    expect(find.byIcon(Icons.refresh), findsNothing);
+    // Centred in the 375 pt the content has (the bar's safe area).
+    expect(tester.getRect(find.text('Title')).center.dx,
+        moreOrLessEquals(375 / 2, epsilon: 0.5));
   });
 }

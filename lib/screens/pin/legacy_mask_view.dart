@@ -9,6 +9,7 @@ import '../../pin_tools/mask_pin.dart';
 import '../../pin_tools/pin_shift.dart' show normalizeInputDigits;
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate, pythonStrip;
 import 'pin_session.dart';
+import 'pin_columns.dart';
 import 'pin_widgets.dart';
 
 /// Legacy mask (`pass_pin`): an 8-digit mask walked over a 20-character
@@ -168,20 +169,21 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       identifier: 'legacy_mask_view',
       container: true,
       explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: PinColumns(
         children: [
           _introCard(l),
           _maskCard(l, maskLength, maskError, otherScriptDigits, maskHasZero),
           _inputCard(l, inputCount, inputError),
-          _outputCard(
-            l,
-            hasErrors: maskError != null || inputError != null,
-            output: output,
-            outputError: outputError,
-            mask: maskState == _MaskState.ok ? mask : null,
-            positions: positions,
-            input: input,
+          PinResultSlot(
+            child: _outputCard(
+              l,
+              hasErrors: maskError != null || inputError != null,
+              output: output,
+              outputError: outputError,
+              mask: maskState == _MaskState.ok ? mask : null,
+              positions: positions,
+              input: input,
+            ),
           ),
           _aboutCard(l),
         ],

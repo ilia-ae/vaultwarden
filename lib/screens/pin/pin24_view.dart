@@ -17,6 +17,7 @@ import 'pin24_engine.dart';
 import 'pin24_selftest_hook.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
+import 'pin_columns.dart';
 import 'pin_widgets.dart';
 
 /// Placeholder of the seed field: a few masked words, short enough for one
@@ -749,14 +750,13 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PinColumns(
       children: [
         _introCard(l),
         _seedCard(l),
         _nicknameCard(l),
         _modeCard(l),
-        _outputCard(l),
+        PinResultSlot(child: _outputCard(l)),
         _threatModelCard(l),
         _cleanupCard(l),
       ],

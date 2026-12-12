@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 /// the AVAILABLE size, never on the device model or the posture.
 ///
 /// [computeLayout] is a pure function of the window size, its safe-area
-/// insets and — once the native bridge (plan DUO-29) reports it — the Duo's
+/// insets and — where the native bridge (plan DUO-29) reports it — the Duo's
 /// fold and vertical-bar geometry ([DuoGeometry]). [AdaptiveScope] hands its
 /// result down the tree.
 ///
@@ -28,7 +28,7 @@ const double kContentMaxWidth = 560;
 const double kDialogMaxWidth = 480;
 
 /// The gap between two panes where the bridge has not measured the fold
-/// (iPad, or a Duo before DUO-29): a plain gutter.
+/// (iPad, or a Duo below iOS 27.1): a plain gutter.
 const double kPaneGap = 24;
 
 /// The Duo's fold (reserved division region) is reported as 40 pt wide [R].
@@ -76,14 +76,96 @@ enum VerticalBarEdge { unspecified, leading, trailing }
 /// locale: the rail follows the device, not [Directionality].
 enum RailEdge { none, left, right }
 
-/// The Duo's hinge as UIKit reports it (`UIHingeInteraction` status). Only
+/// The narrowest column a [SideRail] takes (icon over a one-line label,
+/// 6 pt glass margins). A vertical bar inset at least this wide holds the
+/// rail itself; a narrower one (or none) gets a column of this width at
+/// the device edge, taken from the content.
+const double kSideRailMinWidth = 80;
+
+/// Where the vertical status column ends when the bridge reports no camera
+/// region in the rail's column (plan DUO-31, [I] from the Duo simulator's
+/// outer display: the camera and Dynamic Island take the strip's top
+/// ~84 pt, the clock starts at ~85 pt).
+const double kVerticalIslandEstimate = 84;
+
+/// The clock, signal and battery the system stacks in the vertical bar
+/// under the camera ([I], simulator: 85…148 pt).
+const double kVerticalStatusExtent = 72;
+
+/// The gap between a [SideRail] and what it must clear (status, camera,
+/// top bar, home indicator).
+const double kSideRailGap = 8;
+
+/// Where the app's side rail (plan DUO-31, `GlassSideRail`) goes: on the
+/// device edge of the system's vertical bar, below the camera and the
+/// vertical status, never under them.
+///
+/// Pure data from [computeLayout]; null there when the bridge reports no
+/// vertical bar (every device but the iPhone Duo, iOS < 27.1, Android).
+@immutable
+class SideRail {
+  const SideRail({
+    required this.edge,
+    required this.column,
+    required this.top,
+    required this.inSystemBar,
+  });
+
+  /// The physical edge ([RailEdge.left] or [RailEdge.right]).
+  final RailEdge edge;
+
+  /// The column the rail owns, the window's full height (window pt): the
+  /// vertical bar's safe-area strip when that is at least
+  /// [kSideRailMinWidth] wide ([inSystemBar]), otherwise a
+  /// [kSideRailMinWidth] column at the edge.
+  final Rect column;
+
+  /// The highest y the rail may start at: under the camera (the bridge's
+  /// occlusion regions in [column]) and, inside the system's strip, under
+  /// the vertical status too. Grows with the Dynamic Island (DUO-68).
+  final double top;
+
+  /// The rail sits in the system's own vertical-bar inset: the content
+  /// keeps its width.
+  final bool inSystemBar;
+
+  double get width => column.width;
+
+  /// [padding] with the rail's edge widened to clear the rail (unchanged
+  /// when the rail sits in the system's inset).
+  EdgeInsets contentPadding(EdgeInsets padding) => switch (edge) {
+        RailEdge.left =>
+          padding.copyWith(left: math.max(padding.left, column.width)),
+        RailEdge.right =>
+          padding.copyWith(right: math.max(padding.right, column.width)),
+        RailEdge.none => padding,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is SideRail &&
+      other.edge == edge &&
+      other.column == column &&
+      other.top == top &&
+      other.inSystemBar == inSystemBar;
+
+  @override
+  int get hashCode => Object.hash(edge, column, top, inSystemBar);
+
+  @override
+  String toString() => 'SideRail(${edge.name}, $column, top: $top'
+      '${inSystemBar ? ', in the system bar' : ''})';
+}
+
+/// The Duo's hinge as UIKit reports it (`UIHinge.Status`: `.unknown`,
+/// `.closed`, `.partiallyOpen` = [halfOpen], `.fullyOpen` = [flat]). Only
 /// [halfOpen] makes the fold an ACTIVE reserved region; the layout keeps the
 /// same seam in every state (HIG: small rearrangements only).
 enum HingeStatus { unknown, closed, halfOpen, flat }
 
-/// What the native bridge (plan DUO-29, a MethodChannel) knows about the
-/// Duo's current window; null everywhere else (older iOS, iPhone, iPad,
-/// Android) and until the bridge lands.
+/// What the native bridge (plan DUO-29, `lib/services/duo_geometry.dart`)
+/// knows about the Duo's current window; null everywhere else (iOS < 27.1,
+/// Android) and before its first report.
 @immutable
 class DuoGeometry {
   const DuoGeometry({
@@ -91,6 +173,8 @@ class DuoGeometry {
     this.hinge = HingeStatus.unknown,
     this.verticalBarEdge = VerticalBarEdge.unspecified,
     this.systemDirection = TextDirection.ltr,
+    this.occlusion = const [],
+    this.reduceTransparency = false,
   });
 
   /// The fold's reserved division region in window coordinates (pt),
@@ -105,6 +189,14 @@ class DuoGeometry {
   /// The SYSTEM's layout direction that [verticalBarEdge] is relative to
   /// (the device's language, not the app's locale).
   final TextDirection systemDirection;
+
+  /// The cameras' reserved regions (occlusion, margins included) in window
+  /// coordinates: the side rail stays below them.
+  final List<Rect> occlusion;
+
+  /// `UIAccessibility.isReduceTransparencyEnabled`: glass bars turn opaque
+  /// (DUO-33).
+  final bool reduceTransparency;
 
   /// The physical edge of the vertical bar.
   RailEdge get railEdge => switch (verticalBarEdge) {
@@ -121,15 +213,18 @@ class DuoGeometry {
       other.fold == fold &&
       other.hinge == hinge &&
       other.verticalBarEdge == verticalBarEdge &&
-      other.systemDirection == systemDirection;
+      other.systemDirection == systemDirection &&
+      listEquals(other.occlusion, occlusion) &&
+      other.reduceTransparency == reduceTransparency;
 
   @override
-  int get hashCode =>
-      Object.hash(fold, hinge, verticalBarEdge, systemDirection);
+  int get hashCode => Object.hash(fold, hinge, verticalBarEdge, systemDirection,
+      Object.hashAll(occlusion), reduceTransparency);
 
   @override
   String toString() => 'DuoGeometry(fold: $fold, hinge: $hinge, '
-      'verticalBarEdge: $verticalBarEdge, systemDirection: $systemDirection)';
+      'verticalBarEdge: $verticalBarEdge, systemDirection: $systemDirection, '
+      'occlusion: $occlusion, reduceTransparency: $reduceTransparency)';
 }
 
 /// The result of [computeLayout].
@@ -143,6 +238,8 @@ class AdaptiveLayout {
     required this.seam,
     required this.foldMeasured,
     required this.railEdge,
+    this.rail,
+    this.reduceTransparency = false,
   });
 
   /// The window (logical pt) and its safe-area insets.
@@ -171,6 +268,17 @@ class AdaptiveLayout {
   /// The physical edge of the side rail, [RailEdge.none] without one.
   final RailEdge railEdge;
 
+  /// The side rail's place, when the bridge reports a vertical bar; null
+  /// otherwise (then everything lays out exactly as without the bridge).
+  final SideRail? rail;
+
+  /// The bridge reports Reduce Transparency (DUO-33).
+  final bool reduceTransparency;
+
+  /// The insets the content keeps: [padding], with the rail's edge widened
+  /// when the rail takes a column of its own.
+  EdgeInsets get contentPadding => rail?.contentPadding(padding) ?? padding;
+
   bool get isCompact => tier == LayoutTier.compact;
   bool get isSplit => !isCompact;
 
@@ -183,8 +291,9 @@ class AdaptiveLayout {
         LayoutTier.splitVertical => Axis.horizontal,
       };
 
-  /// The safe content rect: the window minus its safe-area insets.
-  Rect get safeRect => padding.deflateRect(Offset.zero & size);
+  /// The safe content rect: the window minus its safe-area insets (and the
+  /// rail's column, see [contentPadding]).
+  Rect get safeRect => contentPadding.deflateRect(Offset.zero & size);
 
   @override
   bool operator ==(Object other) =>
@@ -195,16 +304,19 @@ class AdaptiveLayout {
       listEquals(other.panes, panes) &&
       other.seam == seam &&
       other.foldMeasured == foldMeasured &&
-      other.railEdge == railEdge;
+      other.railEdge == railEdge &&
+      other.rail == rail &&
+      other.reduceTransparency == reduceTransparency;
 
   @override
-  int get hashCode => Object.hash(
-      size, padding, tier, Object.hashAll(panes), seam, foldMeasured, railEdge);
+  int get hashCode => Object.hash(size, padding, tier, Object.hashAll(panes),
+      seam, foldMeasured, railEdge, rail, reduceTransparency);
 
   @override
   String toString() => 'AdaptiveLayout($tier, size: $size, padding: $padding, '
       'panes: $panes, seam: $seam${foldMeasured ? ' (measured)' : ''}, '
-      'rail: $railEdge)';
+      'rail: ${rail ?? railEdge}'
+      '${reduceTransparency ? ', reduce transparency' : ''})';
 }
 
 /// The layout for a window of [size] with safe-area [padding] and, on an
@@ -216,14 +328,21 @@ class AdaptiveLayout {
 /// or the fold the bridge measured when it crosses the window along the
 /// seam's axis. It does not move between flat and half-open. The panes are
 /// what is left of the safe area on each side of it.
+///
+/// With a vertical bar reported ([DuoGeometry.verticalBarEdge]) the layout
+/// gets a [SideRail]; the panes then also clear the rail's column where it
+/// is not the system's own inset ([AdaptiveLayout.contentPadding]).
 AdaptiveLayout computeLayout(
   Size size,
   EdgeInsets padding, [
   DuoGeometry? geometry,
 ]) {
   final tier = tierFor(size);
-  final safe = padding.deflateRect(Offset.zero & size);
   final railEdge = geometry?.railEdge ?? RailEdge.none;
+  final rail = sideRailFor(size, padding, geometry);
+  final reduceTransparency = geometry?.reduceTransparency ?? false;
+  final safe = (rail?.contentPadding(padding) ?? padding)
+      .deflateRect(Offset.zero & size);
   if (tier == LayoutTier.compact) {
     return AdaptiveLayout(
       size: size,
@@ -233,6 +352,8 @@ AdaptiveLayout computeLayout(
       seam: null,
       foldMeasured: false,
       railEdge: railEdge,
+      rail: rail,
+      reduceTransparency: reduceTransparency,
     );
   }
 
@@ -270,6 +391,54 @@ AdaptiveLayout computeLayout(
     seam: seam,
     foldMeasured: measured != null,
     railEdge: railEdge,
+    rail: rail,
+    reduceTransparency: reduceTransparency,
+  );
+}
+
+/// The [SideRail] for a window of [size] with safe-area [padding] when the
+/// bridge's [geometry] reports a vertical bar; null otherwise.
+///
+/// The rail takes the bar's own inset when it is at least
+/// [kSideRailMinWidth] wide (the Duo's outer display: ~91 pt, so the
+/// content keeps its 375 pt), else a [kSideRailMinWidth] column at the
+/// edge. It starts under the lowest camera region in its column; wherever
+/// the column overlaps the system's strip (any inset on its edge, even one
+/// narrower than the rail) also under the vertical status the system draws
+/// there ([kVerticalIslandEstimate] stands in for an unreported camera).
+/// Every input is re-read on each report, so a growing Dynamic Island (a Live
+/// Activity widens the bar and lengthens the island, DUO-68) moves it.
+SideRail? sideRailFor(Size size, EdgeInsets padding, DuoGeometry? geometry) {
+  final edge = geometry?.railEdge ?? RailEdge.none;
+  if (edge == RailEdge.none) return null;
+  final inset = edge == RailEdge.left ? padding.left : padding.right;
+  final inSystemBar = inset >= kSideRailMinWidth;
+  final width = math.min(inSystemBar ? inset : kSideRailMinWidth, size.width);
+  final column = edge == RailEdge.left
+      ? Rect.fromLTWH(0, 0, width, size.height)
+      : Rect.fromLTWH(size.width - width, 0, width, size.height);
+  double? camera;
+  for (final region in geometry!.occlusion) {
+    if (region.isEmpty || !region.overlaps(column)) continue;
+    camera = math.max(camera ?? 0, region.bottom);
+  }
+  // Wherever the rail's column overlaps the system's strip (any inset at
+  // all, not only one wide enough to hold the rail), the camera and the
+  // vertical status are above it: `verticalBarEdge` names the preferred
+  // edge even for a narrower bar, so a 1..79 pt inset is possible.
+  final inStrip = inset > 0;
+  final top = inStrip
+      ? math.max(padding.top, camera ?? kVerticalIslandEstimate) +
+          kVerticalStatusExtent +
+          kSideRailGap
+      : (camera == null
+          ? padding.top
+          : math.max(padding.top, camera + kSideRailGap));
+  return SideRail(
+    edge: edge,
+    column: column,
+    top: top,
+    inSystemBar: inSystemBar,
   );
 }
 
@@ -329,7 +498,7 @@ class AdaptiveScope extends InheritedWidget {
 }
 
 /// Computes the layout from the window's [MediaQuery] and the bridge's
-/// [geometry] (null until DUO-29 provides a listenable) and installs an
+/// [geometry] (`DuoGeometryService.geometry`; null = no bridge) and installs an
 /// [AdaptiveScope] above [child].
 class AdaptiveRoot extends StatelessWidget {
   const AdaptiveRoot({super.key, this.geometry, required this.child});

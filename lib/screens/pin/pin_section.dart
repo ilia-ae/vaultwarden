@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../layout/adaptive.dart';
+import '../../services/duo_geometry.dart';
 import '../../services/privacy_service.dart';
 import '../../utils/external_picker.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import '../../widgets/segmented_tabs.dart';
 import 'legacy_mask_view.dart';
 import 'pin24_view.dart';
+import 'pin_columns.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
 import 'pin_shift_view.dart';
@@ -49,6 +51,9 @@ final ValueNotifier<bool> pinTabVisible = ValueNotifier<bool>(false);
 ///   everything; the section is never kept alive offscreen;
 /// * iOS screen capture covers the content; a screenshot shows a warning with
 ///   a Wipe action;
+/// * closing the iPhone Duo wipes everything when "Wipe PIN when the phone
+///   is closed" is on ([wipeOnFold], plan DUO-56; `UIHinge.status` closed
+///   only, see [PhoneClosedDetector]);
 /// * a user-initiated wipe (🧹, 🚨, the screenshot Wipe, leaving the tab)
 ///   also clears the clipboard: our own copy if it is still there, and a
 ///   pasted secret the user was reminded about.
@@ -56,8 +61,22 @@ final ValueNotifier<bool> pinTabVisible = ValueNotifier<bool>(false);
 /// FLAG_SECURE (Android) is switched by `RequestsScreen` from the tab index;
 /// the section holds it as well until it is disposed, so it stays on while
 /// the page is still alive after the tab changed.
+///
+/// [twoPane] (set by `RequestsScreen` in the two-pane tiers) puts each
+/// tool's result in its own pane beside or under its inputs ([PinColumns]).
+/// The tools keep their state when the window changes tier: their values
+/// live in the tools' own state, which moves with them (a [GlobalKey] per
+/// tool).
 class PinSection extends ConsumerStatefulWidget {
-  const PinSection({super.key});
+  const PinSection({super.key, this.twoPane = false, this.wipeOnFold});
+
+  /// Inputs and result in two panes (the window's [AdaptiveScope] layout).
+  final bool twoPane;
+
+  /// Reads the "Wipe PIN when the phone is closed" setting (DUO-56) when
+  /// the phone is closed; null = off. Passed in by the host: PIN code never
+  /// imports the app's settings (test/screens/pin/no_network_imports_test).
+  final bool Function()? wipeOnFold;
 
   @override
   ConsumerState<PinSection> createState() => _PinSectionState();
@@ -69,6 +88,7 @@ class _PinSectionState extends ConsumerState<PinSection>
   late final PinSession _session;
   late final PrivacyService _privacy;
   StreamSubscription<PrivacyEvent>? _events;
+  VoidCallback? _stopPhoneClosed;
 
   bool _inactive = false;
   bool _captured = false;
@@ -76,6 +96,12 @@ class _PinSectionState extends ConsumerState<PinSection>
   bool _screenshotsAllowedBuild = false;
   bool _tabVisible = pinTabVisible.value;
   ScaffoldMessengerState? _messenger;
+
+  /// One key per tool, so a tool's state (its typed values) moves with it
+  /// between the one-column and the two-pane layout.
+  final Map<PinTool, GlobalKey> _toolKeys = {
+    for (final t in PinTool.values) t: GlobalKey(debugLabel: 'pin_tool_$t'),
+  };
 
   @override
   void initState() {
@@ -87,6 +113,8 @@ class _PinSectionState extends ConsumerState<PinSection>
     _session.onUserCleanup = _userCleanup;
     _privacy = ref.read(privacyServiceProvider);
     _events = _privacy.events.listen(_onPrivacyEvent);
+    _stopPhoneClosed = listenForPhoneClosed(
+        ref.read(duoGeometryServiceProvider).state, _onPhoneClosed);
     pinTabVisible.addListener(_onTabVisibility);
     // Nested with RequestsScreen's own hold: FLAG_SECURE stays on until this
     // section is gone, even if the tab index changed first.
@@ -106,6 +134,7 @@ class _PinSectionState extends ConsumerState<PinSection>
     WidgetsBinding.instance.removeObserver(this);
     pinTabVisible.removeListener(_onTabVisibility);
     unawaited(_events?.cancel());
+    _stopPhoneClosed?.call();
     _session.wipes.removeListener(_onWipe);
     if (_session.onUserCleanup == _userCleanup) _session.onUserCleanup = null;
     _sessionSub.close();
@@ -176,6 +205,13 @@ class _PinSectionState extends ConsumerState<PinSection>
     }
   }
 
+  /// DUO-56: the phone was closed; with the setting on, nothing of the PIN
+  /// tools stays on either display.
+  void _onPhoneClosed() {
+    if (!mounted || !(widget.wipeOnFold?.call() ?? false)) return;
+    _session.wipe(reason: PinWipeReason.folded);
+  }
+
   /// Test builds made with `-Pallow-screenshots=true` never set FLAG_SECURE;
   /// say so, so nobody mistakes such a build for a protected one.
   Future<void> _checkScreenshotsAllowedBuild() async {
@@ -217,6 +253,7 @@ class _PinSectionState extends ConsumerState<PinSection>
         // The user asked for it: take our copy back, and the pasted secret.
         unawaited(_userCleanup());
       case PinWipeReason.inactivity:
+      case PinWipeReason.folded:
         // Our own copy only; a pasted secret keeps its reminder.
         unawaited(_privacy.clearClipboardIfOurs());
       case PinWipeReason.background:
@@ -234,6 +271,7 @@ class _PinSectionState extends ConsumerState<PinSection>
         event.hadContent ? l.pinWipedBackground : null,
       PinWipeReason.inactivity =>
         event.hadContent ? l.pinWipedInactivity : null,
+      PinWipeReason.folded => event.hadContent ? l.pinWipedFolded : null,
       PinWipeReason.left => null,
     };
     if (message == null) return;
@@ -351,39 +389,72 @@ class _PinSectionState extends ConsumerState<PinSection>
       ),
     );
 
+    // The same control, at the same spot, as Vault's Pending/History
+    // picker.
+    final picker = SegmentedTabs<PinTool>(
+      segments: tools,
+      identifiers: [for (final t in tools) 'pin_tool_${t.value.id}'],
+      selected: tool,
+      onSelected: _selectTool,
+    );
+    // The picker's tap margin is part of the gap under its track.
+    final underPicker = notesBelow
+        ? const SizedBox(height: 7 - SegmentedTabs.tapMargin)
+        : notes;
+    final toolView = KeyedSubtree(
+      key: _toolKeys[tool],
+      child: switch (tool) {
+        PinTool.pinShift => const PinShiftView(),
+        PinTool.pin24 => const Pin24View(),
+        PinTool.yubikey => const YubikeyView(),
+        PinTool.legacyMask => const LegacyMaskView(),
+      },
+    );
+    final legacySwitch = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: PinSwitchRow(
+        identifier: 'pin_show_legacy',
+        label: l.pinShowLegacy,
+        caption: l.pinShowLegacyHelp,
+        value: showLegacy,
+        onChanged: (v) => _setShowLegacy(prefs, v),
+      ),
+    );
+
+    final layout = AdaptiveScope.of(context);
+    if (widget.twoPane && layout.isSplit) {
+      return _covered(
+        veil,
+        KeyboardDismissRegion(
+          child: Listener(
+            onPointerDown: (_) => _session.touch(),
+            // The tool fills the window and splits itself ([PinColumns]):
+            // picker and notes over its inputs, the switch under them.
+            child: PinPaneScope(
+              layout: layout,
+              header: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [picker, underPicker],
+              ),
+              footer: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [if (notesBelow) notes, legacySwitch],
+              ),
+              child: toolView,
+            ),
+          ),
+        ),
+      );
+    }
+
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The same control, at the same spot, as Vault's
-        // Pending/History picker.
-        SegmentedTabs<PinTool>(
-          segments: tools,
-          identifiers: [for (final t in tools) 'pin_tool_${t.value.id}'],
-          selected: tool,
-          onSelected: _selectTool,
-        ),
-        // The picker's tap margin is part of the gap under its track.
-        if (notesBelow)
-          const SizedBox(height: 7 - SegmentedTabs.tapMargin)
-        else
-          notes,
-        switch (tool) {
-          PinTool.pinShift => const PinShiftView(),
-          PinTool.pin24 => const Pin24View(),
-          PinTool.yubikey => const YubikeyView(),
-          PinTool.legacyMask => const LegacyMaskView(),
-        },
+        picker,
+        underPicker,
+        toolView,
         if (notesBelow) notes,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: PinSwitchRow(
-            identifier: 'pin_show_legacy',
-            label: l.pinShowLegacy,
-            caption: l.pinShowLegacyHelp,
-            value: showLegacy,
-            onChanged: (v) => _setShowLegacy(prefs, v),
-          ),
-        ),
+        legacySwitch,
       ],
     );
 
@@ -419,8 +490,13 @@ class _PinSectionState extends ConsumerState<PinSection>
       ),
     );
 
-    // A focused field asks its page to stay alive offscreen; the PIN tab
-    // never is (leaving it wipes, and the section must really go away).
+    return _covered(veil, content);
+  }
+
+  /// [content] under the privacy cover. A focused field asks its page to
+  /// stay alive offscreen; the PIN tab never is (leaving it wipes, and the
+  /// section must really go away).
+  Widget _covered(PinVeil veil, Widget content) {
     return NotificationListener<KeepAliveNotification>(
       onNotification: (_) => true,
       child: Stack(

@@ -44,6 +44,7 @@ class _FaceId extends Fake implements BiometricService {
   @override
   Future<bool> authenticate({
     String reason = 'Authenticate to access Vault Approver',
+    BiometricAlerts? alerts,
   }) async {
     prompts++;
     return true;

@@ -81,31 +81,44 @@ void main() {
     await _tearDown(tester, h);
   });
 
-  testWidgets(
-      'session ended by the server closes the Settings sheet; the notice '
-      'is visible', (tester) async {
-    final h = await _signedInApp(tester);
-    await tester.tap(find.byIcon(Icons.settings));
-    await tester.pumpAndSettle();
-    expect(find.byType(DraggableScrollableSheet), findsOneWidget);
+  // A phone shows Settings as a bottom sheet; a two-pane window (the
+  // default 800 × 600 test surface, the Duo's inner display) as a side
+  // panel. Both must close.
+  for (final (name, phone) in const [('sheet', true), ('side panel', false)]) {
+    testWidgets(
+        'session ended by the server closes the Settings $name; the notice '
+        'is visible', (tester) async {
+      if (phone) {
+        tester.view.physicalSize = const Size(402 * 3, 874 * 3);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+      }
+      final settings = phone
+          ? find.byType(DraggableScrollableSheet)
+          : find.bySemanticsIdentifier('settings_panel');
+      final h = await _signedInApp(tester);
+      await tester.tap(find.byIcon(Icons.settings));
+      await tester.pumpAndSettle();
+      expect(settings, findsOneWidget);
 
-    h.api.simulateSessionEnded();
-    await tester.pump();
-    await tester.pumpAndSettle();
+      h.api.simulateSessionEnded();
+      await tester.pump();
+      await tester.pumpAndSettle();
 
-    expect(find.byType(SetupScreen), findsOneWidget);
-    expect(find.byType(DraggableScrollableSheet), findsNothing);
-    final notice = find.descendant(
-      of: find.byType(SnackBar),
-      matching:
-          find.text('Your session ended on the server. Please log in again.'),
-    );
-    expect(notice, findsOneWidget);
-    // Nothing covers it: a hit test at its centre reaches the text.
-    final text = tester.renderObject(notice);
-    final hit = tester.hitTestOnBinding(tester.getCenter(notice));
-    expect(hit.path.any((e) => identical(e.target, text)), isTrue);
-    await tester.pump(const Duration(seconds: 9));
-    await _tearDown(tester, h);
-  });
+      expect(find.byType(SetupScreen), findsOneWidget);
+      expect(settings, findsNothing);
+      final notice = find.descendant(
+        of: find.byType(SnackBar),
+        matching:
+            find.text('Your session ended on the server. Please log in again.'),
+      );
+      expect(notice, findsOneWidget);
+      // Nothing covers it: a hit test at its centre reaches the text.
+      final text = tester.renderObject(notice);
+      final hit = tester.hitTestOnBinding(tester.getCenter(notice));
+      expect(hit.path.any((e) => identical(e.target, text)), isTrue);
+      await tester.pump(const Duration(seconds: 9));
+      await _tearDown(tester, h);
+    });
+  }
 }

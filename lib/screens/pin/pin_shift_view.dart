@@ -13,6 +13,7 @@ import '../../widgets/control_id.dart';
 import '../../widgets/option_pills.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
+import 'pin_columns.dart';
 import 'pin_widgets.dart';
 
 /// Quick-pick lengths: the source page's 4 and 8, plus 6 (spec #3 SHOULD).
@@ -807,17 +808,16 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       identifier: 'pin_shift_view',
       container: true,
       explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: PinColumns(
         children: [
           if (_showChooser) _chooser(l),
           _pinCard(l, pin, step: 1),
           if (resultFirst) ...[
-            _resultCard(l, pin, vec, step: 2),
+            PinResultSlot(child: _resultCard(l, pin, vec, step: 2)),
             _vectorCard(l, step: 3),
           ] else ...[
             _vectorCard(l, step: 2),
-            _resultCard(l, pin, vec, step: 3),
+            PinResultSlot(child: _resultCard(l, pin, vec, step: 3)),
           ],
           _settingsCard(l, step: 4),
           _aboutCard(l),

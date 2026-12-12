@@ -317,9 +317,8 @@ void main() {
       await _pump(tester, _request());
       final deny = _button(tester, 'btn_deny');
       final approve = _button(tester, 'btn_approve');
-      final render = tester.renderObject<RenderDecisionButtons>(
-          find.byWidgetPredicate(
-              (w) => w.runtimeType.toString() == '_DecisionButtons'));
+      final render = tester
+          .renderObject<RenderDecisionButtons>(find.byType(DecisionButtons));
       expect(render.stacked, isFalse);
       expect(deny.center.dy, moreOrLessEquals(approve.center.dy));
       expect(deny.right, lessThan(approve.left));
@@ -349,9 +348,8 @@ void main() {
         final taps = await _pump(tester, _request(),
             locale: locale, textScale: 2, ipTrust: true);
         expect(tester.takeException(), isNull, reason: 'no overflow');
-        final render = tester.renderObject<RenderDecisionButtons>(
-            find.byWidgetPredicate(
-                (w) => w.runtimeType.toString() == '_DecisionButtons'));
+        final render = tester
+            .renderObject<RenderDecisionButtons>(find.byType(DecisionButtons));
         expect(render.stacked, isTrue);
         final deny = _button(tester, 'btn_deny');
         final approve = _button(tester, 'btn_approve');

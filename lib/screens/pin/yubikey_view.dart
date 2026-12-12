@@ -14,6 +14,7 @@ import '../../widgets/control_id.dart';
 import '../../widgets/option_pills.dart';
 import 'pin24_engine.dart';
 import 'pin_session.dart';
+import 'pin_columns.dart';
 import 'pin_widgets.dart';
 import 'yubikey_engine.dart';
 
@@ -518,8 +519,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       identifier: 'yk_view',
       container: true,
       explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: PinColumns(
         children: [
           _introCard(l),
           _sourceCard(l),
@@ -527,7 +527,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
           _phasesCard(l),
           if (_s.source == YkSource.ledger) _ledgerCard(l),
           if (_needsMaster) _masterCard(l),
-          _resultCard(l, gate),
+          PinResultSlot(child: _resultCard(l, gate)),
           _notesCard(l),
         ],
       ),

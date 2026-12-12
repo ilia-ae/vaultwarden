@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart'
+    show HapticFeedback, SystemUiOverlayStyle;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'debug/duo_probe.dart';
 import 'demo_fixtures.dart';
 import 'glass.dart';
 import 'l10n/app_localizations.dart';
@@ -17,6 +19,8 @@ import 'providers/session_provider.dart';
 import 'widgets/unlock_shell.dart';
 import 'screens/requests_screen.dart';
 import 'screens/setup_screen.dart';
+import 'services/duo_geometry.dart';
+import 'services/link_service.dart';
 import 'services/settings_service.dart';
 import 'services/settings_sync.dart';
 import 'utils/external_picker.dart';
@@ -124,6 +128,24 @@ final pollIntervalProvider = StateProvider<int>(
       sanitizePollInterval(ref.watch(settingsServiceProvider).pollInterval),
 );
 
+/// Fresh biometrics before every Approve (plan DUO-69; on by default). Deny
+/// never asks. Persisted locally, never cloud-synced.
+final approveBiometricProvider = StateProvider<bool>(
+  (ref) => ref.watch(settingsServiceProvider).approveBiometric,
+);
+
+/// Wipe the PIN tools when the iPhone Duo is closed (DUO-56; off by
+/// default). Persisted locally, never cloud-synced.
+final wipePinOnFoldProvider = StateProvider<bool>(
+  (ref) => ref.watch(settingsServiceProvider).wipePinOnFold,
+);
+
+/// Lock the app when the iPhone Duo is closed, whatever the lock timeout
+/// (DUO-57; off by default). Persisted locally, never cloud-synced.
+final lockOnFoldProvider = StateProvider<bool>(
+  (ref) => ref.watch(settingsServiceProvider).lockOnFold,
+);
+
 /// True only inside the runtime demo's own ProviderContainer (see [App]).
 final runtimeDemoScopeProvider = Provider<bool>((_) => false);
 
@@ -162,6 +184,13 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   /// (F7). Settings and services are shared with the parent.
   ProviderContainer? _demoContainer;
 
+  /// Entries from outside the app (plan DUO-58), root App only.
+  StreamSubscription<ExternalEntry>? _links;
+
+  /// The Duo bridge whose reports [_stopPhoneClosed] listens to (DUO-57).
+  DuoGeometryService? _hingeSource;
+  VoidCallback? _stopPhoneClosed;
+
   @override
   void initState() {
     super.initState();
@@ -171,12 +200,15 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     } else {
       demoRuntime.addListener(_onRuntimeDemoChanged);
       if (demoRuntime.value) _openDemoContainer();
+      _links = ref.read(linkServiceProvider).entries.listen(_onExternalEntry);
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_links?.cancel());
+    _stopPhoneClosed?.call();
     if (!_inDemoScope) demoRuntime.removeListener(_onRuntimeDemoChanged);
     final demo = _demoContainer;
     _demoContainer = null;
@@ -235,6 +267,53 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         duration: const Duration(seconds: 8),
       ));
     });
+  }
+
+  /// Locks at once, whatever the lock timeout: the key leaves memory, so
+  /// only a fresh biometric unlock opens the app again, and every route
+  /// above home closes ([_closeRoutesOnLock]). Only for a real signed-in
+  /// session; the demo never locks.
+  void _lockNow() {
+    if (demoActive) return;
+    if (ref.read(sessionProvider).valueOrNull == null) return;
+    // A resume must not count a pause from before: this lock is final.
+    _pausedAt = null;
+    ref.read(sessionProvider.notifier).lock();
+    ref.read(isLockedProvider.notifier).state = true;
+  }
+
+  /// DUO-58: the app was entered from outside (its widget, Live Activity,
+  /// control). That always needs a fresh Touch ID, whatever the lock
+  /// timeout (even "never"): an entry from outside may come from iPhone
+  /// Mirroring on a Mac. It never acts on a request; `pending` only asks
+  /// the requests screen to show Vault › Pending once it is unlocked.
+  ///
+  /// Runs inside the native call, before the scene's `resumed` arrives.
+  void _onExternalEntry(ExternalEntry entry) {
+    if (demoActive) return;
+    _lockNow();
+    if (entry.target == ExternalEntryTarget.pending) {
+      ref.read(openPendingRequestedProvider.notifier).state = true;
+    }
+  }
+
+  /// Follows [duo]'s reports for the "lock when the phone is closed"
+  /// setting (DUO-57).
+  void _watchPhoneClosed(DuoGeometryService duo) {
+    if (identical(duo, _hingeSource)) return;
+    _stopPhoneClosed?.call();
+    _hingeSource = duo;
+    _stopPhoneClosed = listenForPhoneClosed(duo.state, _onPhoneClosed);
+  }
+
+  /// DUO-57: the user closed the iPhone Duo. With the setting on, that is
+  /// a lock — `sessionProvider.lock()`, not just the veil — regardless of
+  /// the lock timeout. Off: nothing changes here.
+  void _onPhoneClosed() {
+    if (!mounted || demoActive || !ref.read(lockOnFoldProvider)) return;
+    if (ref.read(sessionProvider).valueOrNull == null) return;
+    HapticFeedback.mediumImpact();
+    _lockNow();
   }
 
   @override
@@ -342,6 +421,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         lockTimeoutProvider, (_, next) => settings.setLockTimeout(next));
     ref.listen<int>(
         pollIntervalProvider, (_, next) => settings.setPollInterval(next));
+    ref.listen<bool>(approveBiometricProvider,
+        (_, next) => settings.setApproveBiometric(next));
+    ref.listen<bool>(
+        wipePinOnFoldProvider, (_, next) => settings.setWipePinOnFold(next));
+    ref.listen<bool>(
+        lockOnFoldProvider, (_, next) => settings.setLockOnFold(next));
 
     // Activate two-way cloud sync (no-op until a user signs in).
     if (firebaseReady) {
@@ -352,6 +437,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(localeProvider);
     final isLocked = ref.watch(isLockedProvider);
+    // The iPhone Duo bridge (null reports everywhere but iOS 27.1+).
+    final duo = ref.watch(duoGeometryServiceProvider);
+    if (!_inDemoScope) _watchPhoneClosed(duo);
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -362,8 +450,13 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       supportedLocales: AppLocalizations.supportedLocales,
       locale: locale,
       builder: (context, child) {
-        // Status bar style and scene background, see [AppFrame].
-        final content = AppFrame(child: child!);
+        // Status bar style, scene background, adaptive layout and the
+        // Duo's fold, see [AppFrame]. The DUO_PROBE diagnostics build adds
+        // its recorder and overlay above every route.
+        final content = AppFrame(
+          duoGeometry: duo.geometry,
+          child: kDuoProbe ? DuoProbeHost(service: duo, child: child!) : child!,
+        );
         // Ribbon rebuilds live when a tester flips the runtime demo toggle.
         return ValueListenableBuilder<bool>(
           valueListenable: demoRuntime,
@@ -432,8 +525,9 @@ ThemeData appTheme(Brightness brightness) => ThemeData(
     );
 
 /// What [MaterialApp.builder] puts around every route: the window's
-/// [AdaptiveLayout] ([AdaptiveScope]; the Duo bridge's [duoGeometry] once
-/// it exists), dialog size limits for the window ([dialogConstraintsFor]),
+/// [AdaptiveLayout] ([AdaptiveScope], with the Duo bridge's [duoGeometry]),
+/// the Duo's fold in [MediaQueryData.displayFeatures] ([DuoDisplayFeatures],
+/// so dialogs and sheets keep off it), dialog size limits for the window ([dialogConstraintsFor]),
 /// a status bar that matches the theme on every screen — setup,
 /// lock and requests alike (an AppBar applies the same style via
 /// [appTheme]'s appBarTheme, since its own region wins over this one) — and
@@ -441,12 +535,22 @@ ThemeData appTheme(Brightness brightness) => ThemeData(
 class AppFrame extends StatelessWidget {
   const AppFrame({super.key, this.duoGeometry, required this.child});
 
-  /// The iPhone Duo bridge's reports (plan DUO-29); null = no bridge.
+  /// The iPhone Duo bridge's reports (plan DUO-29,
+  /// [DuoGeometryService.geometry]); null = no bridge.
   final ValueListenable<DuoGeometry?>? duoGeometry;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final geometry = duoGeometry;
+    if (geometry == null) return _frame(context);
+    return DuoDisplayFeatures(
+      geometry: geometry,
+      child: Builder(builder: _frame),
+    );
+  }
+
+  Widget _frame(BuildContext context) {
     final theme = Theme.of(context);
     return AdaptiveRoot(
       geometry: duoGeometry,
