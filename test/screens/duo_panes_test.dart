@@ -1300,4 +1300,87 @@ void main() {
       await _unmount(tester);
     });
   });
+
+  // Stage 5 polish: the Verify card uses the pane's height (the buttons in
+  // the thumb zone at its foot), the list rows show their time left at the
+  // trailing edge, and the top bar's title and tabs share the list pane's
+  // axis.
+  group('stage 5: Verify fills its pane, rows end with their countdown', () {
+    for (final locale in [_en, _ar]) {
+      for (final window in [_inner, _iPadLandscape]) {
+        testWidgets(
+            '${window.name} ${locale.languageCode}: buttons at the '
+            "pane's foot, off the fold", (tester) async {
+          _setWindow(tester, window);
+          await _pumpScreen(tester, locale: locale);
+          final rtl = locale == _ar;
+          final (first, second) = _regions(window);
+          final pane = _paneSafe(window, rtl ? first : second);
+          // The demo '+' floats over the Verify pane's foot; the card stops
+          // above it.
+          final fab = find.byType(FloatingActionButton).evaluate().isEmpty
+              ? 0.0
+              : 56 + 16 + 16;
+          final approve = tester.getRect(_sem('btn_approve'));
+          final deny = tester.getRect(_sem('btn_deny'));
+          final phrase = tester.getRect(byId('fingerprint_phrase'));
+          // Scroll padding 16, card margin 8 and padding 20 under them.
+          final foot = pane.bottom - fab - 16 - 8 - 20;
+          if (phrase.bottom + 20 + approve.height <= foot) {
+            expect(approve.bottom, moreOrLessEquals(foot, epsilon: 0.5));
+            expect(phrase.bottom, lessThan(approve.top - 20));
+          } else {
+            // Taller than the pane: the card scrolls, buttons after the
+            // phrase.
+            expect(approve.top, greaterThan(phrase.bottom));
+          }
+          expect(deny.bottom, moreOrLessEquals(approve.bottom, epsilon: 1));
+          final band = _band(window);
+          expect(approve.overlaps(band), isFalse);
+          expect(deny.overlaps(band), isFalse);
+          await _unmount(tester);
+        });
+      }
+
+      testWidgets(
+          'inner landscape ${locale.languageCode}: a row ends with a '
+          'small ring and its time', (tester) async {
+        _setWindow(tester, _inner);
+        await _pumpScreen(tester, locale: locale);
+        final row = tester.getRect(_sem('request_row_0'));
+        final ring = tester.getRect(find
+            .descendant(
+                of: _sem('request_row_0'),
+                matching: find.byKey(const ValueKey('request_row_ring')))
+            .first);
+        final time = tester.getRect(find
+            .descendant(of: _sem('request_row_0'), matching: find.text('4:00'))
+            .first);
+        expect(ring.width, 14);
+        if (locale == _ar) {
+          // Mirrored: at the left end, the ring after (right of) the time.
+          expect(time.left - row.left, lessThan(40));
+          expect(ring.left, greaterThan(time.right));
+        } else {
+          expect(row.right - time.right, lessThan(40));
+          expect(ring.right, lessThan(time.left));
+        }
+        await _unmount(tester);
+      });
+    }
+
+    testWidgets('inner landscape: title and tabs centred over the list pane',
+        (tester) async {
+      _setWindow(tester, _inner);
+      await _pumpScreen(tester);
+      final list = _paneSafe(_inner, _regions(_inner).$1);
+      final title = tester.getRect(find.text('Login requests'));
+      final vault = tester.getRect(byId('tab_vault'));
+      final pin = tester.getRect(byId('tab_pin'));
+      expect(title.center.dx, moreOrLessEquals(list.center.dx, epsilon: 1));
+      expect((vault.left + pin.right) / 2,
+          moreOrLessEquals(list.center.dx, epsilon: 1));
+      await _unmount(tester);
+    });
+  });
 }

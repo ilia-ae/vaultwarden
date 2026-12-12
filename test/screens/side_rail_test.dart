@@ -750,9 +750,9 @@ void main() {
             report: _report(window: window.size, fold: fold, hinge: hinge));
         final vault = _rect(tester, byId('tab_vault'));
         final pin = _rect(tester, byId('tab_pin'));
-        // The tabs flank the fold right at its frame.
-        expect(vault.right, 445.5);
-        expect(pin.left, 505.5);
+        // The tabs sit over the list pane, which ends at the fold's frame.
+        expect(pin.right, lessThanOrEqualTo(445.5));
+        expect((vault.left + pin.right) / 2, moreOrLessEquals(445.5 / 2));
         for (final f in [
           find.text('Approve'),
           find.text('Deny'),

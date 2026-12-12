@@ -22,6 +22,7 @@ import '../providers/session_provider.dart';
 import '../services/biometric_service.dart' show BiometricAlerts;
 import '../services/duo_geometry.dart';
 import '../services/link_service.dart';
+import '../services/live_activity_service.dart';
 import '../services/privacy_service.dart';
 import '../services/settings_sync.dart';
 import '../utils/error_formatter.dart';
@@ -39,6 +40,7 @@ import '../widgets/segmented_tabs.dart';
 import '../widgets/verify_pane.dart';
 import 'pin/pin_section.dart';
 import 'pin/pin_widgets.dart' show PinSwitchRow;
+import '../theme/type_scale.dart';
 
 /// What the Vault tab shows, switched by the segmented tabs at its top.
 enum VaultView { pending, history }
@@ -1288,6 +1290,7 @@ class _HistoryView extends ConsumerWidget {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: Text(AppLocalizations.of(context)!.clear),
@@ -1501,9 +1504,10 @@ class _HistoryView extends ConsumerWidget {
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                               fontFamily: 'monospace',
-                              fontSize: 11,
+                              fontSize: TypeScale.footnote,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            // Wraps, never cut: the whole phrase stays
+                            // readable at 2.0x text (DUO-35).
                           ),
                         ),
                       ],
@@ -1794,6 +1798,9 @@ class _SettingsSheet extends ConsumerWidget {
         // Security (DUO-69; DUO-56/57 only where there is a hinge)
         ..._securitySection(ref, l),
 
+        // Live Activity (iOS 16.1+ only)
+        ..._liveActivitySection(ref, theme, l),
+
         if (firebaseReady) _accountSection(context, ref, theme),
 
         const Divider(height: 32),
@@ -1897,6 +1904,44 @@ class _SettingsSheet extends ConsumerWidget {
             ],
           );
         },
+      ),
+    ];
+  }
+
+  // ── Live Activity ──
+
+  /// The shared "Login requests: N" Live Activity (plan DUO-61): on or off,
+  /// with what it shows. Only where the device supports it (iOS 16.1+).
+  List<Widget> _liveActivitySection(
+    WidgetRef ref,
+    ThemeData theme,
+    AppLocalizations l,
+  ) {
+    final supported =
+        ref.watch(liveActivitySupportedProvider).valueOrNull ?? false;
+    if (!supported) return const [];
+    return [
+      const SizedBox(height: 20),
+      SectionHeader(l.liveActivitySection),
+      const SizedBox(height: 4),
+      OptionPills<bool>(
+        options: [
+          (value: true, label: l.settingOn),
+          (value: false, label: l.settingOff),
+        ],
+        identifiers: const ['live_activity_on', 'live_activity_off'],
+        selected: ref.watch(liveActivitiesEnabledProvider),
+        onSelected: (v) =>
+            ref.read(liveActivitiesEnabledProvider.notifier).set(v),
+      ),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Text(
+          l.liveActivityCaption,
+          style: theme.textTheme.bodySmall
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
       ),
     ];
   }
@@ -2089,7 +2134,7 @@ class _SettingsSheet extends ConsumerWidget {
           Row(
             children: [
               Icon(Icons.cloud_done,
-                  size: 18, color: theme.colorScheme.primary),
+                  size: 18, color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

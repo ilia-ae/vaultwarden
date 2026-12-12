@@ -404,6 +404,10 @@ List<Widget> requestDecisionButtons({
             style: FilledButton.styleFrom(
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 28),
+              // The accent: filled buttons are neutral by default
+              // (appTheme), Approve alone is blue.
+              backgroundColor: cs.primary,
+              foregroundColor: cs.onPrimary,
             ),
             onPressed: canApprove ? onApprove : null,
             child: isLoading

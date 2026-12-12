@@ -85,6 +85,10 @@
   "themeDark": "داكن",
   "lockTimeoutSection": "مهلة القفل التلقائي",
   "autoRefreshSection": "فترة التحديث التلقائي",
+  "liveActivitySection": "شاشة القفل وDynamic Island",
+  "liveActivityCaption": "يعرض فقط عدد طلبات تسجيل الدخول المنتظرة والوقت المتبقي. التحقق من العبارة واتخاذ القرار داخل التطبيق فقط.",
+  "settingOn": "تشغيل",
+  "settingOff": "إيقاف",
   "timeoutImmediately": "فورًا",
   "timeoutFifteenSeconds": "15 ثانية",
   "timeoutOneMinute": "دقيقة واحدة",
@@ -187,6 +191,7 @@
   "lockKeyMissing": "لم يُعثر على مفتاح التشفير لهذا الحساب على هذا الجهاز. انقر «إعادة المحاولة»، أو سجّل الخروج وأعد الإعداد.",
 
   "serverSection": "الخادم",
+  "accountSection": "الحساب",
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "خادم خاص",

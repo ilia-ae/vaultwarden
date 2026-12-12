@@ -85,6 +85,10 @@
   "themeDark": "深色",
   "lockTimeoutSection": "自动锁定",
   "autoRefreshSection": "自动刷新间隔",
+  "liveActivitySection": "锁定屏幕和灵动岛",
+  "liveActivityCaption": "仅显示等待中的登录请求数量和剩余时间。核对短语和做出决定只能在应用内进行。",
+  "settingOn": "开启",
+  "settingOff": "关闭",
   "timeoutImmediately": "立即",
   "timeoutFifteenSeconds": "15 秒",
   "timeoutOneMinute": "1 分钟",
@@ -187,6 +191,7 @@
   "lockKeyMissing": "此设备上找不到该账户的加密密钥。请点按“重试”，或退出登录后重新设置。",
 
   "serverSection": "服务器",
+  "accountSection": "账户",
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "自托管",

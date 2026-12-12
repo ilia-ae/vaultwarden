@@ -540,7 +540,8 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       children: [
         Row(
           children: [
-            Icon(Icons.vpn_key_outlined, color: theme.colorScheme.primary),
+            Icon(Icons.vpn_key_outlined,
+                color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(l.pinToolYubikey, style: theme.textTheme.titleLarge),

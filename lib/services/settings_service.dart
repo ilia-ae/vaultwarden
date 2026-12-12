@@ -20,6 +20,7 @@ class SettingsService {
   static const _kApproveBiometric = 'settings.approve_biometric';
   static const _kWipePinOnFold = 'settings.wipe_pin_on_fold';
   static const _kLockOnFold = 'settings.lock_on_fold';
+  static const _kLiveActivities = 'settings.live_activities';
 
   /// Loads the backing store. Call once during app startup.
   static Future<SettingsService> create() async =>
@@ -91,6 +92,13 @@ class SettingsService {
   bool get lockOnFold => _prefs.getBool(_kLockOnFold) ?? false;
 
   Future<void> setLockOnFold(bool on) => _prefs.setBool(_kLockOnFold, on);
+
+  // ── Live Activity (iOS 16.1+; on unless turned off) ──
+
+  bool get liveActivities => _prefs.getBool(_kLiveActivities) ?? true;
+
+  Future<void> setLiveActivities(bool enabled) =>
+      _prefs.setBool(_kLiveActivities, enabled);
 }
 
 /// Decodes a BCP-47 tag (produced by [Locale.toLanguageTag]) back into a

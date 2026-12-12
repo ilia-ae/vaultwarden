@@ -101,6 +101,10 @@
   "themeDark": "Тёмная",
   "lockTimeoutSection": "Автоблокировка",
   "autoRefreshSection": "Интервал обновления",
+  "liveActivitySection": "Экран блокировки и Dynamic Island",
+  "liveActivityCaption": "Показывает только число запросов на вход и оставшееся время. Сверка фразы и решение — только в приложении.",
+  "settingOn": "Вкл.",
+  "settingOff": "Выкл.",
 
   "timeoutImmediately": "Сразу",
   "timeoutFifteenSeconds": "15 секунд",
@@ -130,6 +134,7 @@
   "lockKeyMissing": "Ключ шифрования этого аккаунта не найден на устройстве. Нажмите «Повторить» или выйдите и настройте вход заново.",
 
   "serverSection": "Сервер",
+  "accountSection": "Аккаунт",
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "Свой сервер",

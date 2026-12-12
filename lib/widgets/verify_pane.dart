@@ -14,6 +14,7 @@ import '../utils/constants.dart' show kAuthRequestActionableWindow;
 import 'auth_request_card.dart';
 import 'device_icon.dart';
 import 'fingerprint_phrase.dart';
+import '../theme/type_scale.dart';
 
 // The two-pane request UI (plan DUO-21): [RequestRow] in the list pane,
 // [VerifyPane] (and, in the stacked layout, [VerifyDecisionBar]) in the
@@ -265,54 +266,84 @@ class RequestRow extends StatelessWidget {
                   borderColor:
                       selected ? cs.onSurface.withValues(alpha: 0.55) : null,
                   borderWidth: selected ? 1.5 : null,
-                  child: Row(
-                    children: [
-                      DeviceIcon(
-                        deviceName: request.requestDeviceType,
-                        typeValue: request.requestDeviceTypeValue,
-                        size: 32,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              request.requestDeviceType,
-                              style: theme.textTheme.titleSmall,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              request.requestIpAddress,
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: cs.onSurfaceVariant),
-                              textDirection: TextDirection.ltr,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          expired
-                              ? l.requestExpired
-                              : formatCountdown(remaining),
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: expired || urgent
-                                ? cs.error
-                                : cs.onSurfaceVariant,
-                            fontWeight:
-                                expired || urgent ? FontWeight.w600 : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final rowWidth = box.maxWidth;
+                      return Row(
+                        children: [
+                          DeviceIcon(
+                            deviceName: request.requestDeviceType,
+                            typeValue: request.requestDeviceTypeValue,
+                            size: 32,
                           ),
-                        ),
-                      ),
-                    ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  request.requestDeviceType,
+                                  style: theme.textTheme.titleSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  request.requestIpAddress,
+                                  style: theme.textTheme.bodySmall
+                                      ?.copyWith(color: cs.onSurfaceVariant),
+                                  textDirection: TextDirection.ltr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          // Time left at the row's trailing edge: a small
+                          // neutral ring and the m:ss, never wider than half the
+                          // row (large text wraps it instead of squeezing the
+                          // device name out).
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: rowWidth / 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CountdownRing(
+                                  key: const ValueKey('request_row_ring'),
+                                  size: 14,
+                                  fraction: expired
+                                      ? 0
+                                      : remaining.inMilliseconds /
+                                          kAuthRequestActionableWindow
+                                              .inMilliseconds,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    expired
+                                        ? l.requestExpired
+                                        : formatCountdown(remaining),
+                                    textAlign: TextAlign.end,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: expired || urgent
+                                          ? cs.error
+                                          : cs.onSurfaceVariant,
+                                      fontWeight: expired || urgent
+                                          ? FontWeight.w600
+                                          : null,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures()
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -426,6 +457,16 @@ class VerifyPane extends StatelessWidget {
                       // the viewport less the padding and the card's
                       // margin and padding above it and its padding below.
                       constraints.maxHeight - scrollPadding.top - 8 - 20 - 20,
+                      // Side by side, the card reaches down the whole pane,
+                      // so Deny and Approve sit at its foot, in the thumb's
+                      // reach, not mid-screen.
+                      fillHeight: !stacked &&
+                              showDecision &&
+                              constraints.maxHeight.isFinite
+                          // The card's margin is inside this height.
+                          ? math.max(0.0,
+                              constraints.maxHeight - scrollPadding.vertical)
+                          : 0,
                     ),
                   )
                 : _goneCard(context, gone!),
@@ -498,7 +539,7 @@ class VerifyPane extends StatelessWidget {
               child: Text(
                 r.requestDeviceType,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: 22,
+                  fontSize: TypeScale.title2,
                   fontWeight: FontWeight.w700,
                 ),
                 maxLines: 2,
@@ -520,13 +561,18 @@ class VerifyPane extends StatelessWidget {
     );
   }
 
+  /// The cards' margin in the pane.
+  static const EdgeInsets _cardMargin =
+      EdgeInsets.symmetric(horizontal: 20, vertical: 8);
+
   Widget _card(
     BuildContext context,
     AuthRequest r,
     DateTime now,
     double paneWidth,
-    double room,
-  ) {
+    double room, {
+    double fillHeight = 0,
+  }) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
@@ -641,7 +687,7 @@ class VerifyPane extends StatelessWidget {
       // Above the fold: denser tiles, the label only spoken.
       phrase = FingerprintPhrase.hero(
         phrase: fingerprint,
-        fontSize: 22,
+        fontSize: TypeScale.title2,
         dense: true,
         semanticsLabel: l.fingerprintLabel,
       );
@@ -658,7 +704,7 @@ class VerifyPane extends StatelessWidget {
           // 24 pt where the pane is roomy, 22 pt in the Duo's panes.
           FingerprintPhrase.hero(
             phrase: fingerprint,
-            fontSize: paneWidth >= 520 ? 24 : 22,
+            fontSize: paneWidth >= 520 ? 24 : TypeScale.title2,
           ),
         ],
       );
@@ -704,27 +750,35 @@ class VerifyPane extends StatelessWidget {
       identifier: 'verify_pane',
       container: true,
       explicitChildNodes: true,
-      child: ContentCard(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            info,
-            if (showDecision) ...[
-              const SizedBox(height: 20),
-              DecisionButtons(
-                children: requestDecisionButtons(
-                  l: l,
-                  cs: cs,
-                  isLoading: isLoading,
-                  canApprove: canApprove,
-                  onDeny: onDeny,
-                  onApprove: onApprove,
+      child: ConstrainedBox(
+        // At least [fillHeight] tall (0 = as tall as the content): the
+        // column then spreads its two parts, the request on top and the
+        // buttons at the foot. Taller content scrolls as before.
+        constraints: BoxConstraints(minHeight: fillHeight),
+        child: ContentCard(
+          margin: _cardMargin,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              info,
+              if (showDecision)
+                Padding(
+                  padding: const EdgeInsets.only(top: 20),
+                  child: DecisionButtons(
+                    children: requestDecisionButtons(
+                      l: l,
+                      cs: cs,
+                      isLoading: isLoading,
+                      canApprove: canApprove,
+                      onDeny: onDeny,
+                      onApprove: onApprove,
+                    ),
+                  ),
                 ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -739,7 +793,7 @@ class VerifyPane extends StatelessWidget {
       identifier: 'verify_gone',
       container: true,
       child: ContentCard(
-        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        margin: _cardMargin,
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

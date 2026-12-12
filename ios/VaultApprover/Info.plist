@@ -47,6 +47,14 @@
 				</array>
 			</dict>
 		</dict>
+		<key>NSSupportsLiveActivities</key>
+		<true/>
+		<!-- No Flutter deep links (DUO-58/60): no URL, including a widget,
+		     Live Activity or control URL (vaultapprover://pending), becomes a
+		     Navigator route; SceneDelegate hands app URLs to LinkChannel.
+		     Plugins (Google Sign-In) still receive openURL. -->
+		<key>FlutterDeepLinkingEnabled</key>
+		<false/>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Authenticate to approve login requests</string>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
@@ -68,8 +76,6 @@
 			<string>UIInterfaceOrientationLandscapeLeft</string>
 			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
-		<key>FlutterDeepLinkingEnabled</key>
-		<false/>
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 		<key>UIStatusBarHidden</key>

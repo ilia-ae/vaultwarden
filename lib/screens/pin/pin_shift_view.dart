@@ -1785,7 +1785,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       children: [
         Row(
           children: [
-            Icon(Icons.swap_vert_rounded, color: theme.colorScheme.primary),
+            Icon(Icons.swap_vert_rounded,
+                color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(l.pinToolShift, style: theme.textTheme.titleLarge),

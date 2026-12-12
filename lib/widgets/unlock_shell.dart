@@ -218,7 +218,10 @@ class LockSkeleton extends StatelessWidget {
 
     // Where the real panes start: under the glass bar (status bar + 100 pt)
     // in a pane that has it, 8 pt under the fold otherwise.
-    Widget pane(Key key, List<Widget> children, {bool underBar = true}) =>
+    // [fill]: the one child takes the pane's whole height (the Verify card
+    // side by side, which reaches down to its buttons at the pane's foot).
+    Widget pane(Key key, List<Widget> children,
+            {bool underBar = true, bool fill = false}) =>
         Builder(
           builder: (context) {
             final inset = MediaQuery.paddingOf(context);
@@ -226,22 +229,30 @@ class LockSkeleton extends StatelessWidget {
                 ? inset.top + GlassTopBar.toolbarHeight + GlassTopBar.tabsHeight
                 : 0.0;
             return Padding(
-              padding: EdgeInsets.fromLTRB(
-                  inset.left, top + 8, inset.right, inset.bottom),
+              padding: EdgeInsets.fromLTRB(inset.left, top + 8, inset.right,
+                  inset.bottom + (fill ? 24 : 0)),
               child: CenteredColumn(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: 0,
-                    maxHeight: double.infinity,
-                    child: Column(
-                      key: key,
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: children,
-                    ),
-                  ),
+                  child: fill
+                      ? Column(
+                          key: key,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final c in children) Expanded(child: c),
+                          ],
+                        )
+                      : OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          child: Column(
+                            key: key,
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: children,
+                          ),
+                        ),
                 ),
               ),
             );
@@ -270,7 +281,7 @@ class LockSkeleton extends StatelessWidget {
       const SizedBox(height: 14),
       for (var i = 0; i < 3; i++) row(),
     ]);
-    final verify = pane(verifyKey, [
+    final verify = pane(fill: !stacked, verifyKey, [
       ContentCard(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -297,7 +308,7 @@ class LockSkeleton extends StatelessWidget {
               ],
             ),
             if (!stacked) ...[
-              const SizedBox(height: 20),
+              const Spacer(),
               decision,
             ],
           ],
@@ -570,7 +581,7 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
                 size: 64,
                 color: _keyMissing || _biometricUnavailable
                     ? theme.colorScheme.error
-                    : theme.colorScheme.primary,
+                    : theme.colorScheme.onSurfaceVariant,
               ),
               const SizedBox(height: 16),
               Text(

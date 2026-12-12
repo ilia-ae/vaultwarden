@@ -332,6 +332,11 @@ class _PinSecretFieldState extends State<PinSecretField> {
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
         ),
+        // Its own shape; neutral like the theme's focusedBorder (appTheme).
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: theme.colorScheme.onSurface, width: 2),
+        ),
         filled: true,
         fillColor:
             theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),

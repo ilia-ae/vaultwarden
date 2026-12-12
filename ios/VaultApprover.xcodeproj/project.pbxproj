@@ -7,18 +7,36 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0091CFF353F1AB3A1234F118 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4AB8B20D1788F4BE90A96069 /* Localizable.xcstrings */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
+		172D442625F1FAD87E6FD3EA /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 430DE95CF30AB70E8885BDF2 /* AppShortcuts.strings */; };
+		1F72661790E46C692F75BE6E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 705AD308A5A201E6F74DE721 /* Localizable.xcstrings */; };
+		25358087593FCD44E1C7CDB9 /* LiveActivityChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D0576F56C2D1C90387DDCF8 /* LiveActivityChannel.swift */; };
 		331C808B294A63AB00263BE5 /* VaultApproverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* VaultApproverTests.swift */; };
+		346DA2526E55509A96A7C194 /* LauncherWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23EBE6D9768310669D0CC6C8 /* LauncherWidget.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		3F8E1277F9BBC3D3713E0CA5 /* Pods_VaultApprover.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0E950702378DDAA1B15B307C /* Pods_VaultApprover.framework */; };
+		47D838A1332ADE7AC3F9F1D8 /* VaultApproverWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 750D4641E7F2497A6AA2E07B /* VaultApproverWidgetsBundle.swift */; };
+		4CD85C22EE33511980F7149F /* WidgetStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E44A27A3B4654BAB085710 /* WidgetStyle.swift */; };
+		4E35B2A1BA9794A6196A1346 /* OpenPendingIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9978081F10815C33BD09204A /* OpenPendingIntent.swift */; };
+		544B4AE1E0C73BC038BF8C0A /* PendingRequestsLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C706DF63D62141C8678ED6 /* PendingRequestsLiveActivity.swift */; };
+		56AE46B4F8FFEAD5EF608EB6 /* VaultApproverWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0642DE2E21C0BBDDE3B01FB7 /* VaultApproverWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		6B8FC25186F73716054DE9C2 /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = D01A864364EFDE1F316A28FA /* Controls.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		7884E86A2EC3CD0000C636F2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7884E8692EC3CD0000C636F2 /* PrivacyInfo.xcprivacy */; };
 		7FE788F6BD42172F72B59B54 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 2EF58F67086405A2BBB3D11E /* GoogleService-Info.plist */; };
+		86C96E79ACB22909B9237638 /* LiveActivityPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2E9266E49F3E1BA8EF58D2 /* LiveActivityPayloadTests.swift */; };
+		87688098F50F4014B65B2C56 /* AuthRequestActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5126C577EB5F8379BCBC8478 /* AuthRequestActivityAttributes.swift */; };
+		8CE2E81B54E3D68367B7AA74 /* VaultApproverShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCFFC4CB0AE5D5F6E35FF857 /* VaultApproverShortcuts.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
+		D0A15C0E2F0C000200A1C0DE /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = D0A15C0E2F0C000100A1C0DE /* AppIcon.icon */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A3976B8C5FA01DEA265F8FE4 /* Pods_VaultApproverTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F316ACB4AF7CA6A9D633338C /* Pods_VaultApproverTests.framework */; };
+		B07D494BB4898ECF739FDB8B /* OpenPendingIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9978081F10815C33BD09204A /* OpenPendingIntent.swift */; };
+		B7E92B597CB3B4A118687201 /* AuthRequestActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5126C577EB5F8379BCBC8478 /* AuthRequestActivityAttributes.swift */; };
+		D4184B301B2BDF6FC70764A2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8BF38699C6C4C20A007BF883 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -28,6 +46,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = VaultApprover;
+		};
+		6C72DFD0C4AECCB7C902317F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C435C634465109AD2C7CB8DE;
+			remoteInfo = VaultApproverWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -42,39 +67,79 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D73D5156C5C1AC4FB7A37F2A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				56AE46B4F8FFEAD5EF608EB6 /* VaultApproverWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		000A6D34D3A269095F47F843 /* zh */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = zh; path = zh.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		0642DE2E21C0BBDDE3B01FB7 /* VaultApproverWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VaultApproverWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		08C706DF63D62141C8678ED6 /* PendingRequestsLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PendingRequestsLiveActivity.swift; sourceTree = "<group>"; };
 		0E950702378DDAA1B15B307C /* Pods_VaultApprover.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_VaultApprover.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		197FF638A42C2B147F514947 /* VaultApproverWidgets.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = VaultApproverWidgets.xcconfig; sourceTree = "<group>"; };
+		23EBE6D9768310669D0CC6C8 /* LauncherWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LauncherWidget.swift; sourceTree = "<group>"; };
 		2EF58F67086405A2BBB3D11E /* GoogleService-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* VaultApproverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultApproverTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* VaultApproverTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VaultApproverTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
+		4AB8B20D1788F4BE90A96069 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		5126C577EB5F8379BCBC8478 /* AuthRequestActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthRequestActivityAttributes.swift; sourceTree = "<group>"; };
+		5D0576F56C2D1C90387DDCF8 /* LiveActivityChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityChannel.swift; sourceTree = "<group>"; };
 		6C6421EF61714EBFEE65EE7D /* Pods-VaultApproverTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApproverTests.release.xcconfig"; path = "Target Support Files/Pods-VaultApproverTests/Pods-VaultApproverTests.release.xcconfig"; sourceTree = "<group>"; };
+		705AD308A5A201E6F74DE721 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		72960ADC175A2ADF3502B4FB /* ru */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* VaultApprover-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "VaultApprover-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		750D4641E7F2497A6AA2E07B /* VaultApproverWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultApproverWidgetsBundle.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7884E8692EC3CD0000C636F2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+		8105A81E09BA201195688C8B /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
+		8BF38699C6C4C20A007BF883 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		8D7276373F7FFC433EC8D589 /* ar */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		9696D2E4747B43CBD4927D55 /* Pods-VaultApproverTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApproverTests.debug.xcconfig"; path = "Target Support Files/Pods-VaultApproverTests/Pods-VaultApproverTests.debug.xcconfig"; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* VaultApprover.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VaultApprover.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FB1CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D0A15C0E2F0C000100A1C0DE /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = AppIcon.icon; path = ../assets/icon/AppIcon.icon; sourceTree = SOURCE_ROOT; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9978081F10815C33BD09204A /* OpenPendingIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OpenPendingIntent.swift; sourceTree = "<group>"; };
+		A787B27C2867660D0B0FA758 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		AC2E9266E49F3E1BA8EF58D2 /* LiveActivityPayloadTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityPayloadTests.swift; sourceTree = "<group>"; };
+		B6E44A27A3B4654BAB085710 /* WidgetStyle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetStyle.swift; sourceTree = "<group>"; };
 		B82170EEFE17A3426A40BF94 /* Pods-VaultApprover.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApprover.profile.xcconfig"; path = "Target Support Files/Pods-VaultApprover/Pods-VaultApprover.profile.xcconfig"; sourceTree = "<group>"; };
+		BCFFC4CB0AE5D5F6E35FF857 /* VaultApproverShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VaultApproverShortcuts.swift; sourceTree = "<group>"; };
+		D01A864364EFDE1F316A28FA /* Controls.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
 		DF83BA65D3B1F045FEA91D40 /* Pods-VaultApprover.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApprover.debug.xcconfig"; path = "Target Support Files/Pods-VaultApprover/Pods-VaultApprover.debug.xcconfig"; sourceTree = "<group>"; };
 		E86B282DE596E811792AD1E7 /* Pods-VaultApproverTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApproverTests.profile.xcconfig"; path = "Target Support Files/Pods-VaultApproverTests/Pods-VaultApproverTests.profile.xcconfig"; sourceTree = "<group>"; };
 		EC3B0AC2180D25BB95371D5D /* Pods-VaultApprover.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-VaultApprover.release.xcconfig"; path = "Target Support Files/Pods-VaultApprover/Pods-VaultApprover.release.xcconfig"; sourceTree = "<group>"; };
 		F27183B227B171C868AA1724 /* VaultApprover.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = VaultApprover.entitlements; sourceTree = "<group>"; };
 		F316ACB4AF7CA6A9D633338C /* Pods_VaultApproverTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_VaultApproverTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F5D37D77E8B8B6E8C43C7843 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3A63457239A8731EA913E0ED /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EB1CF9000F007C117D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -94,10 +159,20 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0016C030755A42104DADF1A7 /* Intents */ = {
+			isa = PBXGroup;
+			children = (
+				BCFFC4CB0AE5D5F6E35FF857 /* VaultApproverShortcuts.swift */,
+			);
+			name = Intents;
+			path = Intents;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* VaultApproverTests */ = {
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* VaultApproverTests.swift */,
+				AC2E9266E49F3E1BA8EF58D2 /* LiveActivityPayloadTests.swift */,
 			);
 			path = VaultApproverTests;
 			sourceTree = "<group>";
@@ -124,6 +199,34 @@
 			path = Pods;
 			sourceTree = "<group>";
 		};
+		77EF9CFAAA78B48DB53AD1E9 /* VaultApproverWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				8743F7095601F04A9B5E31C0 /* Shared */,
+				750D4641E7F2497A6AA2E07B /* VaultApproverWidgetsBundle.swift */,
+				08C706DF63D62141C8678ED6 /* PendingRequestsLiveActivity.swift */,
+				23EBE6D9768310669D0CC6C8 /* LauncherWidget.swift */,
+				D01A864364EFDE1F316A28FA /* Controls.swift */,
+				B6E44A27A3B4654BAB085710 /* WidgetStyle.swift */,
+				8BF38699C6C4C20A007BF883 /* Assets.xcassets */,
+				4AB8B20D1788F4BE90A96069 /* Localizable.xcstrings */,
+				F5D37D77E8B8B6E8C43C7843 /* Info.plist */,
+				197FF638A42C2B147F514947 /* VaultApproverWidgets.xcconfig */,
+			);
+			name = VaultApproverWidgets;
+			path = VaultApproverWidgets;
+			sourceTree = "<group>";
+		};
+		8743F7095601F04A9B5E31C0 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				5126C577EB5F8379BCBC8478 /* AuthRequestActivityAttributes.swift */,
+				9978081F10815C33BD09204A /* OpenPendingIntent.swift */,
+			);
+			name = Shared;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		9740EEB11CF90186004384FC /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
@@ -140,6 +243,7 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* VaultApprover */,
+				77EF9CFAAA78B48DB53AD1E9 /* VaultApproverWidgets */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* VaultApproverTests */,
 				5D0C75D933BE1C27282BA0AE /* Pods */,
@@ -152,6 +256,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* VaultApprover.app */,
 				331C8081294A63A400263BE5 /* VaultApproverTests.xctest */,
+				0642DE2E21C0BBDDE3B01FB7 /* VaultApproverWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -161,6 +266,7 @@
 			children = (
 				97C146FA1CF9000F007C117D /* Main.storyboard */,
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
+				D0A15C0E2F0C000100A1C0DE /* AppIcon.icon */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -171,6 +277,10 @@
 				7884E8692EC3CD0000C636F2 /* PrivacyInfo.xcprivacy */,
 				2EF58F67086405A2BBB3D11E /* GoogleService-Info.plist */,
 				F27183B227B171C868AA1724 /* VaultApprover.entitlements */,
+				0016C030755A42104DADF1A7 /* Intents */,
+				5D0576F56C2D1C90387DDCF8 /* LiveActivityChannel.swift */,
+				705AD308A5A201E6F74DE721 /* Localizable.xcstrings */,
+				430DE95CF30AB70E8885BDF2 /* AppShortcuts.strings */,
 			);
 			path = VaultApprover;
 			sourceTree = "<group>";
@@ -207,6 +317,7 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				D73D5156C5C1AC4FB7A37F2A /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				275B99228D65FB95F51BCA66 /* [CP] Embed Pods Frameworks */,
 				9697DAB1F5EA917A803BD2C0 /* [CP] Copy Pods Resources */,
@@ -214,11 +325,29 @@
 			buildRules = (
 			);
 			dependencies = (
+				46B335E871DFFCC6A971E943 /* PBXTargetDependency */,
 			);
 			name = VaultApprover;
 			productName = VaultApprover;
 			productReference = 97C146EE1CF9000F007C117D /* VaultApprover.app */;
 			productType = "com.apple.product-type.application";
+		};
+		C435C634465109AD2C7CB8DE /* VaultApproverWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 092CA461F16BAA542F94A5ED /* Build configuration list for PBXNativeTarget "VaultApproverWidgets" */;
+			buildPhases = (
+				C33B1C79F9E4F25B289FED2E /* Sources */,
+				3A63457239A8731EA913E0ED /* Frameworks */,
+				4130BF86832E0C26C1AA7995 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VaultApproverWidgets;
+			productName = VaultApproverWidgets;
+			productReference = 0642DE2E21C0BBDDE3B01FB7 /* VaultApproverWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -238,6 +367,9 @@
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
 					};
+					C435C634465109AD2C7CB8DE = {
+						CreatedOnToolsVersion = 27.2;
+					};
 				};
 			};
 			buildConfigurationList = 97C146E91CF9000F007C117D /* Build configuration list for PBXProject "VaultApprover" */;
@@ -247,6 +379,10 @@
 			knownRegions = (
 				en,
 				Base,
+				ar,
+				ru,
+				zh,
+				"zh-Hans",
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
@@ -255,6 +391,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* VaultApprover */,
 				331C8080294A63A400263BE5 /* VaultApproverTests */,
+				C435C634465109AD2C7CB8DE /* VaultApproverWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -267,6 +404,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4130BF86832E0C26C1AA7995 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4184B301B2BDF6FC70764A2 /* Assets.xcassets in Resources */,
+				0091CFF353F1AB3A1234F118 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EC1CF9000F007C117D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -274,9 +420,12 @@
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
+				D0A15C0E2F0C000200A1C0DE /* AppIcon.icon in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				7884E86A2EC3CD0000C636F2 /* PrivacyInfo.xcprivacy in Resources */,
 				7FE788F6BD42172F72B59B54 /* GoogleService-Info.plist in Resources */,
+				1F72661790E46C692F75BE6E /* Localizable.xcstrings in Resources */,
+				172D442625F1FAD87E6FD3EA /* AppShortcuts.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -400,6 +549,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				331C808B294A63AB00263BE5 /* VaultApproverTests.swift in Sources */,
+				86C96E79ACB22909B9237638 /* LiveActivityPayloadTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -410,6 +560,24 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
+				25358087593FCD44E1C7CDB9 /* LiveActivityChannel.swift in Sources */,
+				8CE2E81B54E3D68367B7AA74 /* VaultApproverShortcuts.swift in Sources */,
+				B7E92B597CB3B4A118687201 /* AuthRequestActivityAttributes.swift in Sources */,
+				B07D494BB4898ECF739FDB8B /* OpenPendingIntent.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C33B1C79F9E4F25B289FED2E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				47D838A1332ADE7AC3F9F1D8 /* VaultApproverWidgetsBundle.swift in Sources */,
+				544B4AE1E0C73BC038BF8C0A /* PendingRequestsLiveActivity.swift in Sources */,
+				346DA2526E55509A96A7C194 /* LauncherWidget.swift in Sources */,
+				6B8FC25186F73716054DE9C2 /* Controls.swift in Sources */,
+				4CD85C22EE33511980F7149F /* WidgetStyle.swift in Sources */,
+				87688098F50F4014B65B2C56 /* AuthRequestActivityAttributes.swift in Sources */,
+				4E35B2A1BA9794A6196A1346 /* OpenPendingIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,9 +589,27 @@
 			target = 97C146ED1CF9000F007C117D /* VaultApprover */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
 		};
+		46B335E871DFFCC6A971E943 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = VaultApproverWidgets;
+			target = C435C634465109AD2C7CB8DE /* VaultApproverWidgets */;
+			targetProxy = 6C72DFD0C4AECCB7C902317F /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
+		430DE95CF30AB70E8885BDF2 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A787B27C2867660D0B0FA758 /* en */,
+				8D7276373F7FFC433EC8D589 /* ar */,
+				72960ADC175A2ADF3502B4FB /* ru */,
+				000A6D34D3A269095F47F843 /* zh */,
+				8105A81E09BA201195688C8B /* zh-Hans */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
 		97C146FA1CF9000F007C117D /* Main.storyboard */ = {
 			isa = PBXVariantGroup;
 			children = (
@@ -569,6 +755,99 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VaultApprover.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/VaultApprover";
 			};
 			name = Profile;
+		};
+		6D84464A1036919B53BF5BAD /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 197FF638A42C2B147F514947 /* VaultApproverWidgets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = ActivityBackground;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = AH92S359RP;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VaultApproverWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vaultapprover.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = WIDGET_EXTENSION;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
+		78607870B516FAD7169334A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 197FF638A42C2B147F514947 /* VaultApproverWidgets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = ActivityBackground;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = AH92S359RP;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VaultApproverWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vaultapprover.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG WIDGET_EXTENSION";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		86D2EAA8F2A3DD05F0CF0507 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 197FF638A42C2B147F514947 /* VaultApproverWidgets.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = ActivityBackground;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = AH92S359RP;
+				ENABLE_BITCODE = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = VaultApproverWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.vaultapprover.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = WIDGET_EXTENSION;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
 		};
 		97C147031CF9000F007C117D /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -735,6 +1014,16 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		092CA461F16BAA542F94A5ED /* Build configuration list for PBXNativeTarget "VaultApproverWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				86D2EAA8F2A3DD05F0CF0507 /* Release */,
+				78607870B516FAD7169334A8 /* Debug */,
+				6D84464A1036919B53BF5BAD /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "VaultApproverTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

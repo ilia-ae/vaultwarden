@@ -13,6 +13,10 @@ import UniformTypeIdentifiers
   private var duoChannel: DuoChannel?
   /// Entries from outside the app (see `LinkChannel`), same reason.
   private var linkChannel: LinkChannel?
+  /// Live Activity channel (see `LiveActivityChannel`, iOS 16.1+) of the
+  /// current implicit engine, kept for the same reason. `AnyObject` because
+  /// a stored property cannot be limited to an OS version.
+  private var liveActivityChannel: AnyObject?
 
   override func application(
     _ application: UIApplication,
@@ -41,6 +45,10 @@ import UniformTypeIdentifiers
     linkChannel?.detach()
     linkChannel = LinkChannel(messenger: messenger)
     LinkChannel.current = linkChannel
+    if #available(iOS 16.1, *) {
+      (liveActivityChannel as? LiveActivityChannel)?.detach()
+      liveActivityChannel = LiveActivityChannel(messenger: messenger)
+    }
   }
 }
 

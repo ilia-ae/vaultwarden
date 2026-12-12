@@ -9,7 +9,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../debug/duo_probe.dart' show DuoProbe, kDuoProbe;
 import '../glass.dart';
 import '../layout/adaptive.dart';
-import '../layout/panes.dart' show paneRegions, seamBand;
+import '../layout/panes.dart' show paneRegions;
+import '../theme/type_scale.dart';
 
 /// Glass navigation bar: screen-centered title, right-side actions and the
 /// screen's primary tabs (text labels with an accent underline, see
@@ -25,15 +26,24 @@ import '../layout/panes.dart' show paneRegions, seamBand;
 /// The tabs form a group at most [maxTabsWidth] wide, centred, on any bar
 /// wider than [kCompactPhoneMaxWidth] (the iPhone Duo's displays, iPad,
 /// landscape): the labels stay close together instead of drifting to the
-/// screen's far edges. Phones in portrait keep the full-width row. With two
-/// panes side by side ([LayoutTier.splitVertical]) the two tabs sit on
-/// either side of the fold, never on it, and the title is centred over the
-/// reading-start pane (the list's: left, right in RTL) instead of across
-/// the fold.
+/// screen's far edges. Phones in portrait keep the full-width row.
+///
+/// With two panes side by side ([LayoutTier.splitVertical]) the title AND
+/// the tab group are centred over the reading-start pane — the list's:
+/// left, right in RTL ([titlePane]) — and the actions stay at the trailing
+/// edge, over the Verify pane. One axis for the title, the tabs and the
+/// list column under them (its segmented control and cards), so the list
+/// pane reads as the navigation column and Verify as the detail, as in an
+/// iOS split view. Not the window's centre: that is the fold, and a 28 pt
+/// title there would be split by the crease (and tab cells there would put
+/// tap targets on it).
 ///
 /// [navigationOnRail]: the screen shows its tabs and actions on a
 /// `GlassSideRail` (the iPhone Duo's vertical bar, plan DUO-31), so the bar
 /// keeps only its title row, the title [railTitleInset] from either side.
+///
+/// A screen without tabs (Setup) passes none: the bar is its title row
+/// only, and an empty [title] leaves just the actions on the glass.
 ///
 /// Under Reduce Transparency or Increase Contrast the glass is opaque
 /// ([ChromeSurface], DUO-33).
@@ -41,15 +51,17 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassTopBar({
     super.key,
     required this.title,
-    required this.controller,
-    required this.tabs,
+    this.controller,
+    this.tabs = const [],
     this.tabIdentifiers,
     this.actions,
     this.navigationOnRail = false,
-  });
+  }) : assert(tabs.length == 0 || controller != null, 'tabs need a controller');
 
   final String title;
-  final TabController controller;
+
+  /// Drives [tabs]; required when there are any.
+  final TabController? controller;
   final List<String> tabs;
 
   /// Optional Semantics identifiers per tab (screenshot flows rely on them).
@@ -58,6 +70,9 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Tabs and actions are on the side rail: a title-only bar.
   final bool navigationOnRail;
+
+  /// Whether the bar has its tab row.
+  bool get _hasTabs => !navigationOnRail && tabs.isNotEmpty;
 
   static const double toolbarHeight = 52;
 
@@ -78,8 +93,8 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   static const Key underlineKey = ValueKey<String>('GlassTopBar.underline');
 
   @override
-  Size get preferredSize => Size.fromHeight(
-      navigationOnRail ? toolbarHeight : toolbarHeight + tabsHeight);
+  Size get preferredSize =>
+      Size.fromHeight(_hasTabs ? toolbarHeight + tabsHeight : toolbarHeight);
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +146,7 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                             title,
                             maxLines: 1,
                             style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 28,
+                              fontSize: TypeScale.title1,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.5,
                             ),
@@ -150,14 +165,14 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                 ],
               ),
             ),
-            if (!navigationOnRail)
+            if (_hasTabs)
               SizedBox(
                 height: tabsHeight,
                 child: _TextTabs(
-                  controller: controller,
+                  controller: controller!,
                   labels: tabs,
                   identifiers: tabIdentifiers,
-                  seamBand: _seamBand(context),
+                  pane: titlePane(context),
                 ),
               ),
           ],
@@ -184,20 +199,6 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
       (pane.left - padding.left).clamp(0.0, width),
       (pane.right - padding.left).clamp(0.0, width),
     );
-  }
-
-  /// The fold's no-control band ([seamBand]: the measured fold exactly,
-  /// DUO-32, or the estimate's clearance) in the tab row's coordinates
-  /// (inside the bar's safe area) when two panes sit side by side; null
-  /// otherwise.
-  static (double, double)? _seamBand(BuildContext context) {
-    final layout = AdaptiveScope.of(context);
-    if (layout.tier != LayoutTier.splitVertical || layout.seam == null) {
-      return null;
-    }
-    final left = MediaQuery.paddingOf(context).left;
-    final (start, end) = seamBand(layout);
-    return (start - left, end - left);
   }
 }
 
@@ -303,19 +304,19 @@ class _TextTabs extends StatelessWidget {
     required this.controller,
     required this.labels,
     this.identifiers,
-    this.seamBand,
+    this.pane,
   });
 
   final TabController controller;
   final List<String> labels;
   final List<String>? identifiers;
 
-  /// The fold's no-control band (row coordinates, [GlassTopBar._seamBand]):
-  /// two tabs flank it, one on each side, instead of forming one centred
-  /// group.
-  final (double, double)? seamBand;
+  /// The list pane's extent (row coordinates, [GlassTopBar.titlePane]) when
+  /// two panes sit side by side: the group is centred over it, at most
+  /// [GlassTopBar.maxTabsWidth] wide and [_margin] inside its edges.
+  final (double, double)? pane;
 
-  static const double _labelSize = 15;
+  static const double _labelSize = TypeScale.subhead;
   static const double _margin = 16;
   static const double _hPad = 12;
   static const double _underlineHeight = 3;
@@ -346,97 +347,25 @@ class _TextTabs extends StatelessWidget {
           height: 1.2,
         ));
     return LayoutBuilder(builder: (context, outer) {
-      final band = seamBand;
-      if (band != null && n == 2 && outer.hasBoundedWidth) {
-        final cell = math.min(
-          GlassTopBar.maxTabsWidth / 2,
-          math.min(band.$1 - _margin, outer.maxWidth - band.$2 - _margin),
+      final span = pane;
+      if (span != null && outer.hasBoundedWidth) {
+        final (start, end) = span;
+        final group = math.min(
+            GlassTopBar.maxTabsWidth, math.max(0.0, end - start - 2 * _margin));
+        final left = (start + end - group) / 2;
+        return Padding(
+          padding: EdgeInsets.only(
+            left: left,
+            right: math.max(0.0, outer.maxWidth - left - group),
+          ),
+          child: _row(context, n, animation, style, cs),
         );
-        // Room for real tabs on both sides of the fold.
-        if (cell >= 48) {
-          return _flankingRow(context, outer, band, cell, animation, style, cs);
-        }
       }
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: _sideMargin(outer.maxWidth)),
         child: _row(context, n, animation, style, cs),
       );
     });
-  }
-
-  /// Two tabs flanking the fold's [band]: cells [cell] wide, ending (and
-  /// starting) at its edges. The first tab is on the reading side's start:
-  /// the left, or the right in RTL.
-  Widget _flankingRow(
-    BuildContext context,
-    BoxConstraints outer,
-    (double, double) band,
-    double cell,
-    Animation<double> animation,
-    TextStyle style,
-    ColorScheme cs,
-  ) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final height = outer.maxHeight;
-    final leftCell = Rect.fromLTRB(band.$1 - cell, 0, band.$1, height);
-    final rightCell = Rect.fromLTRB(band.$2, 0, band.$2 + cell, height);
-    final cells = rtl ? [rightCell, leftCell] : [leftCell, rightCell];
-    final box = Size(
-      math.max(cell - 2 * _hPad, 1),
-      math.max(height - _labelBottom, 1),
-    );
-    final widths = [
-      for (final label in labels) _labelWidth(context, label, style, box),
-    ];
-    return Stack(
-      children: [
-        ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) => Semantics(
-            container: true,
-            role: SemanticsRole.tabBar,
-            explicitChildNodes: true,
-            child: Stack(
-              children: [
-                for (var i = 0; i < 2; i++)
-                  Positioned.fromRect(
-                    rect: cells[i],
-                    child: _tab(context, i, style, cs),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        AnimatedBuilder(
-          animation: animation,
-          builder: (context, _) {
-            final value = animation.value.clamp(0.0, 1.0);
-            final width = lerpDouble(
-              math.max(widths[0], _minUnderline),
-              math.max(widths[1], _minUnderline),
-              value,
-            )!;
-            final centre =
-                lerpDouble(cells[0].center.dx, cells[1].center.dx, value)!;
-            return Positioned(
-              key: GlassTopBar.underlineKey,
-              left: centre - width / 2,
-              bottom: _underlineBottom,
-              width: width,
-              height: _underlineHeight,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: cs.primary,
-                    shape: const StadiumBorder(),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
   }
 
   /// Side margin of the tab row: [_margin] on a phone in portrait; on a

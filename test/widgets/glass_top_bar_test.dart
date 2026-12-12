@@ -95,7 +95,7 @@ Future<void> _pump(
 Finder _underline() => find.byKey(GlassTopBar.underlineKey);
 
 TabController _controller(WidgetTester tester) =>
-    tester.widget<GlassTopBar>(find.byType(GlassTopBar)).controller;
+    tester.widget<GlassTopBar>(find.byType(GlassTopBar)).controller!;
 
 /// The painted label of a tab.
 Rect _label(WidgetTester tester, String text) =>

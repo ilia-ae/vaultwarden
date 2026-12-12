@@ -21,10 +21,13 @@ import 'screens/requests_screen.dart';
 import 'screens/setup_screen.dart';
 import 'services/duo_geometry.dart';
 import 'services/link_service.dart';
+import 'services/live_activity_service.dart';
 import 'services/settings_service.dart';
 import 'services/settings_sync.dart';
+import 'theme/app_colors.dart';
 import 'utils/external_picker.dart';
 import 'widgets/app_background.dart';
+import 'widgets/brand_mark.dart';
 
 /// True once Firebase.initializeApp succeeded (set in main). Gates all cloud
 /// sync — when false, FirebaseAuth/Firestore are never touched.
@@ -385,6 +388,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // The shared Live Activity (iOS 16.1+, plan DUO-61) follows the real
+    // session from here; the demo container shares this instance.
+    ref.watch(liveActivityControllerProvider);
+
     // Runtime tester demo: the whole app runs in the demo's own container.
     final demo = _demoContainer;
     if (demo != null) {
@@ -476,6 +483,8 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       themeMode: themeMode,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
+      highContrastTheme: appTheme(Brightness.light, highContrast: true),
+      highContrastDarkTheme: appTheme(Brightness.dark, highContrast: true),
       home: sessionAsync.when(
         data: (session) {
           FlutterNativeSplash.remove();
@@ -510,19 +519,63 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 /// The app's theme for [brightness]. One definition for the light and dark
 /// variants (and for widget tests that need the real dialog, snack bar and
 /// app bar styling).
-ThemeData appTheme(Brightness brightness) => ThemeData(
-      useMaterial3: true,
-      colorSchemeSeed: Colors.blue,
-      brightness: brightness,
-      // The AppBackground scene shows through every screen.
-      scaffoldBackgroundColor: Colors.transparent,
-      snackBarTheme: _appSnackBarTheme,
-      // A transparent AppBar would otherwise pick light icons (it reads
-      // its see-through colour as dark): white on the light scene.
-      appBarTheme: AppBarTheme(
-        systemOverlayStyle: systemOverlayStyleFor(brightness),
+///
+/// The accent is the system blue ([appColorScheme], plan DUO-34);
+/// [highContrast] picks its Increase Contrast variant (MaterialApp's
+/// high-contrast themes).
+///
+/// The accent rule: the blue is only for the active top tab's underline
+/// (and the side rail's indicator, which does the same job) and Approve,
+/// which sets it itself ([requestDecisionButtons]). Material would put
+/// `primary` on every text, outlined and filled button, on a focused
+/// field's border and label and on spinners, so those defaults are neutral
+/// here. Blue text would also miss 4.5:1 on the dialog surface (#007AFF on
+/// #E6E8EE is 3.28:1, #0A84FF on #272A2F is 3.95:1).
+ThemeData appTheme(Brightness brightness, {bool highContrast = false}) {
+  final cs = appColorScheme(brightness, highContrast: highContrast);
+  final focusedSide = BorderSide(color: cs.onSurface, width: 2);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: cs,
+    // The AppBackground scene shows through every screen.
+    scaffoldBackgroundColor: Colors.transparent,
+    snackBarTheme: _appSnackBarTheme,
+    // A transparent AppBar would otherwise pick light icons (it reads
+    // its see-through colour as dark): white on the light scene.
+    appBarTheme: AppBarTheme(
+      systemOverlayStyle: systemOverlayStyleFor(brightness),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: cs.onSurface),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(foregroundColor: cs.onSurface),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: cs.onSurface,
+        foregroundColor: cs.surface,
       ),
-    );
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: cs.onSurfaceVariant,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      // Every app field is outlined with the default radius; a field with
+      // its own shape sets its own focusedBorder (PinTextField).
+      focusedBorder: OutlineInputBorder(borderSide: focusedSide),
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.error)
+              ? cs.error
+              : states.contains(WidgetState.focused)
+                  ? cs.onSurface
+                  : cs.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
 
 /// What [MaterialApp.builder] puts around every route: the window's
 /// [AdaptiveLayout] ([AdaptiveScope], with the Duo bridge's [duoGeometry]),
@@ -603,13 +656,12 @@ class AppLoadingScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  'assets/icon/vault_approver_1024.png',
-                  width: 120,
-                  height: 120,
-                ),
+                const BrandMark(size: 120),
                 const SizedBox(height: 32),
-                const CircularProgressIndicator(),
+                // Neutral: the accent is kept for Approve.
+                CircularProgressIndicator(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ],
             ),
           ),

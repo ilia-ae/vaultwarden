@@ -462,7 +462,7 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
             Text(
               _info!,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ],

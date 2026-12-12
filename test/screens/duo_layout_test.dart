@@ -644,11 +644,14 @@ void main() {
           expect(vault.width, lessThanOrEqualTo(160));
           expect(pin.width, lessThanOrEqualTo(160));
           if (layout.tier == LayoutTier.splitVertical) {
-            // Two panes side by side: the tabs flank the fold, off it.
+            // Two panes side by side: the tabs (and the title) are centred
+            // over the list pane, off the fold.
             final seam = layout.seam!.center.dx;
-            expect((vault.left + pin.right) / 2, moreOrLessEquals(seam));
-            expect(vault.right, lessThanOrEqualTo(seam - kSeamClearance));
-            expect(pin.left, greaterThanOrEqualTo(seam + kSeamClearance));
+            final listPane =
+                paneRegions(layout, window.size).$1.intersect(safe);
+            expect((vault.left + pin.right) / 2,
+                moreOrLessEquals(listPane.center.dx));
+            expect(pin.right, lessThanOrEqualTo(seam - kSeamClearance));
           } else {
             expect(
                 (vault.left + pin.right) / 2, moreOrLessEquals(safe.center.dx));
@@ -665,8 +668,9 @@ void main() {
       });
     }
 
-    testWidgets('RTL, Duo inner landscape: the tabs mirror, still off the fold',
-        (tester) async {
+    testWidgets(
+        'RTL, Duo inner landscape: the tabs mirror over the list pane, off '
+        'the fold', (tester) async {
       _setWindow(tester, _duoInnerLandscape);
       await _pump(tester, const RequestsScreen(), locale: const Locale('ar'));
       final vault = tester.getRect(byId('tab_vault'));
@@ -674,14 +678,17 @@ void main() {
       expect(vault.left, greaterThanOrEqualTo(pin.right),
           reason: 'first tab on the right');
       expect(vault.width, lessThanOrEqualTo(160));
-      final seam =
-          computeLayout(_duoInnerLandscape.size, _duoInnerLandscape.padding)
-              .seam!
-              .center
-              .dx;
-      expect((pin.left + vault.right) / 2, moreOrLessEquals(seam));
-      expect(pin.right, lessThanOrEqualTo(seam - kSeamClearance));
-      expect(vault.left, greaterThanOrEqualTo(seam + kSeamClearance));
+      final layout =
+          computeLayout(_duoInnerLandscape.size, _duoInnerLandscape.padding);
+      final seam = layout.seam!.center.dx;
+      // RTL: the list pane is the right one; the group is centred on its
+      // part inside the safe area (where its column of cards is).
+      final listPane = paneRegions(layout, _duoInnerLandscape.size)
+          .$2
+          .intersect(_safe(_duoInnerLandscape));
+      expect(
+          (pin.left + vault.right) / 2, moreOrLessEquals(listPane.center.dx));
+      expect(pin.left, greaterThanOrEqualTo(seam + kSeamClearance));
       final underline = tester.getRect(find.byKey(GlassTopBar.underlineKey));
       expect(underline.center.dx, moreOrLessEquals(vault.center.dx));
       await _unmount(tester);

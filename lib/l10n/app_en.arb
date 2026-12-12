@@ -172,6 +172,22 @@
   "themeDark": "Dark",
   "lockTimeoutSection": "Lock timeout",
   "autoRefreshSection": "Auto-refresh interval",
+  "liveActivitySection": "Lock Screen & Dynamic Island",
+  "@liveActivitySection": {
+    "description": "Settings: section of the iOS Live Activity switch (Lock Screen and Dynamic Island)."
+  },
+  "liveActivityCaption": "Shows only how many login requests wait and the time left. Checking the phrase and deciding happen only in the app.",
+  "@liveActivityCaption": {
+    "description": "Settings: what the Live Activity shows (never the phrase, email or device)."
+  },
+  "settingOn": "On",
+  "@settingOn": {
+    "description": "Option pill: a setting is on."
+  },
+  "settingOff": "Off",
+  "@settingOff": {
+    "description": "Option pill: a setting is off."
+  },
 
   "timeoutImmediately": "Immediately",
   "timeoutFifteenSeconds": "15 seconds",
@@ -201,6 +217,8 @@
   "lockKeyMissing": "The encryption key for this account wasn't found on this device. Tap Retry, or log out and set up again.",
 
   "serverSection": "Server",
+  "accountSection": "Account",
+  "@accountSection": {"description": "Heading of the setup screen's card with the email and master password fields."},
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "Self-hosted",

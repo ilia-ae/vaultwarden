@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import '../theme/type_scale.dart';
 
 /// The fingerprint phrase, word by word in neutral chips (the accent colour
 /// is kept for the Approve button).
 ///
-/// The default look is the request card's (12 pt chips, unchanged on
-/// phones). [FingerprintPhrase.hero] is the Verify pane's: the phrase is
+/// The default look is the request card's (Footnote chips,
+/// [TypeScale.footnote]). [FingerprintPhrase.hero] is the Verify pane's: the phrase is
 /// the hero there — opaque monospaced tiles at [fontSize] (22–24 pt), never
 /// glass, scaled by the text scaler like any text, always in the phrase's
 /// own left-to-right order (the other device shows it that way, in every
@@ -46,26 +47,34 @@ class FingerprintPhrase extends StatelessWidget {
     final size = fontSize;
     if (size != null) return _tiles(context, theme, words, size);
 
-    return Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: words.map((word) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            word,
-            style: TextStyle(
-              fontSize: 12,
-              fontFamily: 'monospace',
-              color: theme.colorScheme.onSurface,
+    // The words keep the phrase's own left-to-right order in every language
+    // (the other device shows it that way, as the Verify tiles do); in a
+    // right-to-left layout the chips still line up on the start side.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        alignment: rtl ? WrapAlignment.end : WrapAlignment.start,
+        children: words.map((word) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(4),
             ),
-          ),
-        );
-      }).toList(),
+            child: Text(
+              word,
+              style: TextStyle(
+                fontSize: TypeScale.footnote,
+                fontFamily: 'monospace',
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 

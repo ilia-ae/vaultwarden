@@ -14,8 +14,10 @@ import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
 import '../services/vault_api.dart';
 import '../utils/error_formatter.dart';
+import '../widgets/brand_mark.dart';
 import '../widgets/client_cert_section.dart';
 import '../widgets/control_id.dart';
+import '../widgets/glass_top_bar.dart';
 import '../widgets/login_dialogs.dart';
 import '../widgets/server_selector.dart';
 
@@ -689,90 +691,109 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       ServerRegion.eu => ServerEnvironment.eu,
       ServerRegion.selfHosted => null,
     };
+    // The server choice in one opaque card; the certificate card (self-
+    // hosted only) follows it as a card of its own.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l.serverSection,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ServerSelector(
-          region: _region,
-          enabled: !_isLoading,
-          onChanged: (r) => setState(() {
-            _region = r;
-            _certHighlight = false;
-          }),
-        ),
-        const SizedBox(height: 16),
-        if (cloud != null)
-          Row(
+        ContentCard(
+          padding: _cardPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                Icons.cloud_outlined,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
+              _sectionLabel(theme, l.serverSection),
+              const SizedBox(height: 12),
+              ServerSelector(
+                region: _region,
+                enabled: !_isLoading,
+                onChanged: (r) => setState(() {
+                  _region = r;
+                  _certHighlight = false;
+                }),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l.serverCloudCaption(Uri.parse(cloud.baseUrl).host),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              const SizedBox(height: 16),
+              if (cloud != null)
+                Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_outlined,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.serverCloudCaption(Uri.parse(cloud.baseUrl).host),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                Semantics(
+                  identifier: 'input_server_url',
+                  child: TextFormField(
+                    controller: _serverUrlController,
+                    decoration: InputDecoration(
+                      labelText: l.serverUrlLabel,
+                      hintText: l.serverUrlHint,
+                      prefixIcon: const Icon(Icons.dns_outlined),
+                      border: const OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.url,
+                    // An address reads left to right in every language (in Arabic
+                    // "https://" came out as "//:https").
+                    textDirection: TextDirection.ltr,
+                    autocorrect: false,
+                    enabled: !_isLoading,
+                    onEditingComplete: () {
+                      setState(() => _certUrl = _serverUrlController.text);
+                      FocusScope.of(context).nextFocus();
+                    },
+                    validator: (v) {
+                      final value = v?.trim() ?? '';
+                      if (value.isEmpty || value == 'https://') {
+                        return l.serverUrlRequired;
+                      }
+                      try {
+                        ServerEnvironment.normalizeBaseUrl(value);
+                      } on FormatException {
+                        return l.serverUrlInvalid;
+                      }
+                      return null;
+                    },
                   ),
                 ),
-              ),
+              ],
             ],
-          )
-        else ...[
-          Semantics(
-            identifier: 'input_server_url',
-            child: TextFormField(
-              controller: _serverUrlController,
-              decoration: InputDecoration(
-                labelText: l.serverUrlLabel,
-                hintText: l.serverUrlHint,
-                prefixIcon: const Icon(Icons.dns_outlined),
-                border: const OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enabled: !_isLoading,
-              onEditingComplete: () {
-                setState(() => _certUrl = _serverUrlController.text);
-                FocusScope.of(context).nextFocus();
-              },
-              validator: (v) {
-                final value = v?.trim() ?? '';
-                if (value.isEmpty || value == 'https://') {
-                  return l.serverUrlRequired;
-                }
-                try {
-                  ServerEnvironment.normalizeBaseUrl(value);
-                } on FormatException {
-                  return l.serverUrlInvalid;
-                }
-                return null;
-              },
-            ),
           ),
-          // Not in demo builds: importing would write the real keychain.
-          if (!demoActive) ...[
-            const SizedBox(height: 12),
-            ClientCertificateSection(
-              serverUrl: _certUrl,
-              enabled: !_isLoading,
-              highlight: _certHighlight,
-              onChanged: () => setState(() => _certHighlight = false),
-            ),
-          ],
+        ),
+        // Not in demo builds: importing would write the real keychain.
+        if (cloud == null && !demoActive) ...[
+          const SizedBox(height: 12),
+          ClientCertificateSection(
+            serverUrl: _certUrl,
+            enabled: !_isLoading,
+            highlight: _certHighlight,
+            onChanged: () => setState(() => _certHighlight = false),
+          ),
         ],
       ],
     );
   }
+
+  /// The inner padding of the form's cards.
+  static const EdgeInsets _cardPadding = EdgeInsets.fromLTRB(16, 14, 16, 16);
+
+  /// A card's heading ("Server", "Account").
+  Widget _sectionLabel(ThemeData theme, String text) => Text(
+        text,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -784,10 +805,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
-      appBar: AppBar(
+      // The app's own glass bar (plan DUO-38), as on every other screen:
+      // no title (the form says what this is), the language and theme
+      // controls at the trailing edge. The form scrolls under it.
+      extendBodyBehindAppBar: true,
+      appBar: GlassTopBar(
+        title: '',
         actions: [_buildLanguageMenu(), _buildThemeToggle()],
-        backgroundColor: Colors.transparent,
-        elevation: 0,
       ),
       body: SafeArea(
         child: Column(
@@ -804,11 +828,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(
-                            Icons.shield_outlined,
-                            size: 64,
-                            color: theme.colorScheme.primary,
-                          ),
+                          const Center(child: BrandMark(size: 72)),
                           const SizedBox(height: 16),
                           Text(
                             l.appTitle,
@@ -829,57 +849,69 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                           _buildServerSection(theme),
                           const SizedBox(height: 16),
 
-                          // Email
-                          TextFormField(
-                            controller: _emailController,
-                            decoration: InputDecoration(
-                              labelText: l.emailLabel,
-                              prefixIcon: const Icon(Icons.email_outlined),
-                              border: const OutlineInputBorder(),
-                            ),
-                            keyboardType: TextInputType.emailAddress,
-                            autocorrect: false,
-                            enabled: !_isLoading,
-                            validator: (v) {
-                              if (v == null || v.trim().isEmpty) {
-                                return l.emailRequired;
-                              }
-                              if (!v.contains('@')) return l.emailInvalid;
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Master Password
-                          TextFormField(
-                            controller: _passwordController,
-                            decoration: InputDecoration(
-                              labelText: l.masterPasswordLabel,
-                              prefixIcon: const Icon(Icons.lock_outlined),
-                              border: const OutlineInputBorder(),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_off
-                                      : Icons.visibility,
+                          // Email and master password: one opaque card.
+                          ContentCard(
+                            padding: _cardPadding,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _sectionLabel(theme, l.accountSection),
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _emailController,
+                                  decoration: InputDecoration(
+                                    labelText: l.emailLabel,
+                                    prefixIcon:
+                                        const Icon(Icons.email_outlined),
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                  keyboardType: TextInputType.emailAddress,
+                                  textDirection: TextDirection.ltr,
+                                  autocorrect: false,
+                                  enabled: !_isLoading,
+                                  validator: (v) {
+                                    if (v == null || v.trim().isEmpty) {
+                                      return l.emailRequired;
+                                    }
+                                    if (!v.contains('@')) return l.emailInvalid;
+                                    return null;
+                                  },
                                 ),
-                                onPressed: () {
-                                  setState(() =>
-                                      _obscurePassword = !_obscurePassword);
-                                },
-                              ),
+                                const SizedBox(height: 16),
+
+                                // Master Password
+                                TextFormField(
+                                  controller: _passwordController,
+                                  decoration: InputDecoration(
+                                    labelText: l.masterPasswordLabel,
+                                    prefixIcon: const Icon(Icons.lock_outlined),
+                                    border: const OutlineInputBorder(),
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off
+                                            : Icons.visibility,
+                                      ),
+                                      onPressed: () {
+                                        setState(() => _obscurePassword =
+                                            !_obscurePassword);
+                                      },
+                                    ),
+                                  ),
+                                  obscureText: _obscurePassword,
+                                  enabled: !_isLoading,
+                                  onFieldSubmitted: (_) {
+                                    if (!_isLoading) _submit();
+                                  },
+                                  validator: (v) {
+                                    if (v == null || v.isEmpty) {
+                                      return l.masterPasswordRequired;
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ],
                             ),
-                            obscureText: _obscurePassword,
-                            enabled: !_isLoading,
-                            onFieldSubmitted: (_) {
-                              if (!_isLoading) _submit();
-                            },
-                            validator: (v) {
-                              if (v == null || v.isEmpty) {
-                                return l.masterPasswordRequired;
-                              }
-                              return null;
-                            },
                           ),
                         ],
                       ),

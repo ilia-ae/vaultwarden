@@ -776,7 +776,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       children: [
         Row(
           children: [
-            Icon(Icons.grid_view_rounded, color: theme.colorScheme.primary),
+            Icon(Icons.grid_view_rounded,
+                color: theme.colorScheme.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(l.pinToolPin24, style: theme.textTheme.titleLarge),

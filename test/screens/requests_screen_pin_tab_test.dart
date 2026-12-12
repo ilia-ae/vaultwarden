@@ -285,7 +285,13 @@ void main() {
           reason: 'on PIN');
       expect(underline().width,
           moreOrLessEquals(math.max(label(l.pinTab).width, 24)));
-      expect(tester.getCenter(byId('tab_pin')).dx > 500, !rtl);
+      // Both tabs sit over the list pane (left, right in RTL), PIN after
+      // Vault in reading order.
+      expect(tester.getCenter(byId('tab_pin')).dx < 500, !rtl);
+      expect(
+          tester.getCenter(byId('tab_pin')).dx >
+              tester.getCenter(byId('tab_vault')).dx,
+          !rtl);
       await tester.pumpWidget(const SizedBox());
     });
   }

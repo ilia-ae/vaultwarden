@@ -186,7 +186,7 @@ class _DonePill extends StatelessWidget {
                     AppLocalizations.of(context)!.keyboardDone,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

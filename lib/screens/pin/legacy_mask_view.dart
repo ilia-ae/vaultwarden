@@ -11,6 +11,7 @@ import '../../pin_tools/python_text.dart' show hasLoneSurrogate, pythonStrip;
 import 'pin_session.dart';
 import 'pin_columns.dart';
 import 'pin_widgets.dart';
+import '../../theme/type_scale.dart';
 
 /// Legacy mask (`pass_pin`): an 8-digit mask walked over a 20-character
 /// string (core in `lib/pin_tools/mask_pin.dart`). Shown only with "Show
@@ -202,7 +203,8 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Icon(Icons.history_toggle_off, color: theme.colorScheme.primary),
+            Icon(Icons.history_toggle_off,
+                color: theme.colorScheme.onSurfaceVariant),
             Text(l.pinToolLegacy, style: theme.textTheme.titleLarge),
             Semantics(
               identifier: 'legacy_mask_badge',
@@ -576,7 +578,7 @@ class _WalkGrid extends StatelessWidget {
         ? theme.colorScheme.onSurfaceVariant
         : PinColors.textFor(color, theme.brightness);
     final scaler = MediaQuery.textScalerOf(context);
-    final labelSize = scaler.scale(9);
+    final labelSize = scaler.scale(TypeScale.caption2);
     final charSize = scaler.scale(16);
     // Position, visits and character each on their own line, so nothing
     // overlaps at any text size.
@@ -600,11 +602,13 @@ class _WalkGrid extends StatelessWidget {
         children: [
           Text('${position + 1}',
               style: TextStyle(
-                  fontSize: 9, height: 1.2, color: theme.colorScheme.outline)),
+                  fontSize: TypeScale.caption2,
+                  height: 1.2,
+                  color: theme.colorScheme.outline)),
           Text(
             visits == null ? ' ' : '→${visits.join(',')}',
             style: TextStyle(
-              fontSize: 9,
+              fontSize: TypeScale.caption2,
               height: 1.2,
               color: labelColor,
               fontWeight: FontWeight.w700,

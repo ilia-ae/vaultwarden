@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/screens/requests_screen.dart';
 import 'package:vault_approver/services/client_cert_service.dart';
+import 'package:vault_approver/services/live_activity_service.dart';
 import 'package:vault_approver/widgets/auth_request_card.dart';
 import 'package:vault_approver/widgets/glass_top_bar.dart';
 import 'package:vault_approver/widgets/option_pills.dart';
@@ -255,6 +257,40 @@ void main() {
     await _finish(tester, h);
   });
 
+  testWidgets('settings: no Live Activity switch without a native side',
+      (tester) async {
+    final (h, _) = await _pump(tester);
+    await _openSettings(tester);
+    expect(find.text(_l.liveActivitySection), findsNothing);
+    expect(find.byType(OptionPills<bool>), findsNothing);
+    await _finish(tester, h);
+  });
+
+  testWidgets('settings: the Live Activity switch (iOS 16.1+), on by default',
+      (tester) async {
+    final (h, _) = await _pump(tester, overrides: [
+      liveActivitySupportedProvider.overrideWith((_) async => true),
+    ]);
+    await _openSettings(tester);
+    final sheet = find
+        .descendant(
+            of: find.byType(DraggableScrollableSheet),
+            matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(find.text(_l.liveActivityCaption), 200,
+        scrollable: sheet);
+    expect(find.widgetWithText(SectionHeader, _l.liveActivitySection),
+        findsOneWidget);
+    expect(find.bySemanticsIdentifier('live_activity_on'), findsOneWidget);
+    expect(h.container.read(liveActivitiesEnabledProvider), isTrue);
+
+    await tester.tap(find.bySemanticsIdentifier('live_activity_off'));
+    await tester.pump();
+    expect(h.container.read(liveActivitiesEnabledProvider), isFalse);
+    expect(h.container.read(settingsServiceProvider).liveActivities, isFalse);
+    await _finish(tester, h);
+  });
+
   testWidgets('settings: Log out clears the home indicator at the sheet end',
       (tester) async {
     final (h, _) = await _pump(tester);
@@ -295,8 +331,8 @@ void main() {
     final bar = tester.widget<GlassTopBar>(find.byType(GlassTopBar));
     expect(bar.tabs, [_l.vaultTab, _l.pinTab]);
     expect(bar.tabIdentifiers, ['tab_vault', 'tab_pin']);
-    expect(bar.controller.length, 2);
-    expect(bar.controller.index, 0, reason: 'Vault is the default tab');
+    expect(bar.controller!.length, 2);
+    expect(bar.controller!.index, 0, reason: 'Vault is the default tab');
     expect(bar.title, _l.authRequestsTitle);
     // The store screenshot flows tap tab_history: it is the History segment
     // now.
@@ -337,7 +373,7 @@ void main() {
     expect(find.text(_l.approved), findsOneWidget);
     expect(find.text(_l.clearAll), findsOneWidget);
     // Still the Vault tab: its title and refresh stay.
-    expect(bar.controller.index, 0);
+    expect(bar.controller!.index, 0);
     expect(find.text(_l.authRequestsTitle), findsOneWidget);
     expect(find.byIcon(Icons.refresh), findsOneWidget);
 
@@ -405,6 +441,40 @@ void main() {
         h.container.read(historyProvider).map((e) => e.requestId), ['newer']);
     expect(find.text('10.0.0.41'), findsNothing);
     expect(find.text('10.0.0.42'), findsOneWidget);
+    await _finish(tester, h);
+  });
+
+  testWidgets(
+      'history: the fingerprint phrase wraps at 2.0x, never cut '
+      '(DUO-35)', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    // The History card's other rows overflow at 2.0x with the test font
+    // (every glyph a 1 em square); that is not what this test is about.
+    final onError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      onError?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = onError);
+    final (h, _) = await _pump(tester);
+    const phrase = 'forest-river-stone-deer-moon';
+    await h.container.read(historyProvider.notifier).add(HistoryEntry(
+          requestId: 'fp',
+          deviceType: 'Chrome',
+          ipAddress: '10.0.0.43',
+          fingerprint: phrase,
+          approved: true,
+          respondedAt: DateTime.now(),
+          requestCreatedAt: DateTime.now().subtract(const Duration(seconds: 5)),
+        ));
+    await _tapId(tester, 'tab_history');
+    final text = tester.widget<Text>(find.text(phrase));
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    final paragraph = tester.renderObject<RenderParagraph>(find.text(phrase));
+    expect(paragraph.didExceedMaxLines, isFalse);
+    // Too wide for one line at 26 pt: it really wraps.
+    expect(paragraph.size.height, greaterThan(26 * 1.5));
     await _finish(tester, h);
   });
 

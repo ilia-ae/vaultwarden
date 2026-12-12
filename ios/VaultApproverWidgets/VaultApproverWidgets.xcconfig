@@ -1,0 +1,11 @@
+// Build settings of the VaultApproverWidgets extension (plan DUO-59).
+//
+// The extension's version must equal the app's, or App Store validation
+// rejects the upload. Flutter writes the app's version (pubspec.yaml) into
+// Generated.xcconfig on `flutter pub get` / `flutter build ios`, which the
+// app's own Debug/Release xcconfigs include too; the extension reads
+// FLUTTER_BUILD_NAME and FLUTTER_BUILD_NUMBER from the same file.
+//
+// Unlike the app's xcconfigs, this one does not include the CocoaPods
+// settings: the extension links no pods.
+#include "../Flutter/Generated.xcconfig"
