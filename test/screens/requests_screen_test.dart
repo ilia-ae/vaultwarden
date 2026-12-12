@@ -443,8 +443,10 @@ void main() {
     final (h, _) = await _pump(tester, view: _landscape);
     await tester.pump();
     final picker = _picker(tester);
-    expect(picker.left, 62 + 20, reason: 'island inset + gutter');
-    expect(picker.right, 874 - 62 - 20);
+    // The ≤ 560 pt content column, centred between the island insets.
+    const side = 62 + (874 - 2 * 62 - 560) / 2;
+    expect(picker.left, side + 20, reason: 'inset + centring + gutter');
+    expect(picker.right, 874 - side - 20);
     final pending = _placeholder(tester, _l.noPendingRequests);
     expect(pending.top, greaterThanOrEqualTo(picker.bottom + 16));
 

@@ -6,7 +6,7 @@
 // Modes:
 //   off    — production behavior (default)
 //   main   — logged in + unlocked + 1 pending request + 5 history entries
-//   lock   — logged in but locked (Face ID prompt visible)
+//   lock   — logged in but locked (biometric prompt visible)
 //   setup  — not logged in (SetupScreen visible)
 //   totp   — not logged in, TOTP dialog auto-shown over SetupScreen
 //

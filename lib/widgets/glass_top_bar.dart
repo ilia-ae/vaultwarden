@@ -7,16 +7,23 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../glass.dart';
+import '../layout/adaptive.dart' show kCompactPhoneMaxWidth;
 
 /// Glass navigation bar: screen-centered title, right-side actions and the
 /// screen's primary tabs (text labels with an accent underline, see
 /// [_TextTabs]).
 ///
-/// Title centering: the title lives in a full-width [Stack] layer with
-/// SYMMETRIC horizontal padding, so its center is the screen's center —
-/// never the leftover space between neighbours (the Row/Expanded drift
-/// bug). Actions float above it in a [Positioned]; on narrow screens the
+/// Title centering: the title gets the full width minus a SYMMETRIC inset,
+/// so its center is the screen's center — never the leftover space between
+/// neighbours (the Row/Expanded drift bug). The inset is the actions' own
+/// width (never under [minTitleInset]), so more or larger actions can never
+/// collide with it; actions sit at the trailing edge. On narrow screens the
 /// [FittedBox] shrinks the title before it can collide.
+///
+/// The tabs form a group at most [maxTabsWidth] wide, centred, on any bar
+/// wider than [kCompactPhoneMaxWidth] (the iPhone Duo's displays, iPad,
+/// landscape): the labels stay close together instead of drifting to the
+/// screen's far edges. Phones in portrait keep the full-width row.
 class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassTopBar({
     super.key,
@@ -40,6 +47,13 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   /// The tab row. Each tab takes the whole height of it (≥ 48 pt targets).
   static const double tabsHeight = 48;
 
+  /// The title's minimal side inset: the room two 48 pt actions and the
+  /// 4 pt edge gap take.
+  static const double minTitleInset = 104;
+
+  /// The tab group's widest extent on a wide bar (cells ≤ 160 pt for two).
+  static const double maxTabsWidth = 320;
+
   /// The active tab's underline (tests find it by this key).
   static const Key underlineKey = ValueKey<String>('GlassTopBar.underline');
 
@@ -56,11 +70,11 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
     // whole bar now takes its own pointers.
     return Listener(
       behavior: HitTestBehavior.opaque,
-      child: _bar(theme),
+      child: _bar(context, theme),
     );
   }
 
-  Widget _bar(ThemeData theme) {
+  Widget _bar(BuildContext context, ThemeData theme) {
     return GlassContainer(
       // Square shape: the bar bleeds edge-to-edge, no corner rounding.
       shape: const LiquidRoundedRectangle(borderRadius: 0),
@@ -77,23 +91,23 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
           children: [
             SizedBox(
               height: toolbarHeight,
-              child: Stack(
+              child: CustomMultiChildLayout(
+                delegate: _ToolbarLayout(
+                  textDirection: Directionality.of(context),
+                ),
                 children: [
-                  Positioned.fill(
-                    child: Padding(
-                      // Symmetric => optical center == screen center.
-                      padding: const EdgeInsets.symmetric(horizontal: 104),
-                      child: Align(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
-                            ),
+                  LayoutId(
+                    id: _ToolbarSlot.title,
+                    child: Align(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
                           ),
                         ),
                       ),
@@ -101,10 +115,8 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                   ),
                   if (actions != null)
                     // Directional: trailing edge — flips to the left in RTL.
-                    PositionedDirectional(
-                      end: 4,
-                      top: 0,
-                      bottom: 0,
+                    LayoutId(
+                      id: _ToolbarSlot.actions,
                       child: Row(
                           mainAxisSize: MainAxisSize.min, children: actions!),
                     ),
@@ -124,6 +136,46 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
   }
+}
+
+enum _ToolbarSlot { title, actions }
+
+/// The toolbar row: actions at the trailing edge (4 pt from it), the title
+/// in the full width minus the same inset on both sides — the actions'
+/// width plus that gap, at least [GlassTopBar.minTitleInset].
+class _ToolbarLayout extends MultiChildLayoutDelegate {
+  _ToolbarLayout({required this.textDirection});
+
+  final TextDirection textDirection;
+
+  static const double _endGap = 4;
+
+  @override
+  void performLayout(Size size) {
+    var inset = GlassTopBar.minTitleInset;
+    if (hasChild(_ToolbarSlot.actions)) {
+      final actions = layoutChild(
+        _ToolbarSlot.actions,
+        BoxConstraints(maxWidth: size.width, minHeight: size.height)
+            .tighten(height: size.height),
+      );
+      final x = textDirection == TextDirection.rtl
+          ? _endGap
+          : size.width - _endGap - actions.width;
+      positionChild(_ToolbarSlot.actions, Offset(x, 0));
+      inset = math.max(inset, actions.width + _endGap);
+    }
+    final titleWidth = math.max(0.0, size.width - 2 * inset);
+    layoutChild(
+      _ToolbarSlot.title,
+      BoxConstraints.tightFor(width: titleWidth, height: size.height),
+    );
+    positionChild(_ToolbarSlot.title, Offset((size.width - titleWidth) / 2, 0));
+  }
+
+  @override
+  bool shouldRelayout(_ToolbarLayout oldDelegate) =>
+      oldDelegate.textDirection != textDirection;
 }
 
 /// The screen's primary tabs: plain text labels on the bar's glass, the
@@ -180,69 +232,83 @@ class _TextTabs extends StatelessWidget {
           // A tight line box: the label sits close above its underline.
           height: 1.2,
         ));
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _margin),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final cell = constraints.maxWidth / n;
-          final box = Size(
-            math.max(cell - 2 * _hPad, 1),
-            math.max(constraints.maxHeight - _labelBottom, 1),
-          );
-          final widths = [
-            for (final label in labels) _labelWidth(context, label, style, box),
-          ];
-          return Stack(
-            children: [
-              ListenableBuilder(
-                // The selected state follows the index.
-                listenable: controller,
-                builder: (context, _) => Semantics(
-                  container: true,
-                  role: SemanticsRole.tabBar,
-                  explicitChildNodes: true,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < n; i++)
-                        Expanded(child: _tab(context, i, style, cs)),
-                    ],
-                  ),
+    return LayoutBuilder(
+      builder: (context, outer) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: _sideMargin(outer.maxWidth)),
+        child: _row(context, n, animation, style, cs),
+      ),
+    );
+  }
+
+  /// Side margin of the tab row: [_margin] on a phone in portrait; on a
+  /// wider bar the group is at most [GlassTopBar.maxTabsWidth], centred.
+  static double _sideMargin(double width) {
+    if (!width.isFinite || width <= kCompactPhoneMaxWidth) return _margin;
+    return math.max(_margin, (width - GlassTopBar.maxTabsWidth) / 2);
+  }
+
+  Widget _row(BuildContext context, int n, Animation<double> animation,
+      TextStyle style, ColorScheme cs) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cell = constraints.maxWidth / n;
+        final box = Size(
+          math.max(cell - 2 * _hPad, 1),
+          math.max(constraints.maxHeight - _labelBottom, 1),
+        );
+        final widths = [
+          for (final label in labels) _labelWidth(context, label, style, box),
+        ];
+        return Stack(
+          children: [
+            ListenableBuilder(
+              // The selected state follows the index.
+              listenable: controller,
+              builder: (context, _) => Semantics(
+                container: true,
+                role: SemanticsRole.tabBar,
+                explicitChildNodes: true,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < n; i++)
+                      Expanded(child: _tab(context, i, style, cs)),
+                  ],
                 ),
               ),
-              AnimatedBuilder(
-                animation: animation,
-                builder: (context, _) {
-                  final value = animation.value.clamp(0.0, n - 1.0);
-                  final from = value.floor();
-                  final to = math.min(from + 1, n - 1);
-                  final width = lerpDouble(
-                    math.max(widths[from], _minUnderline),
-                    math.max(widths[to], _minUnderline),
-                    value - from,
-                  )!;
-                  // Directional: in RTL the first tab sits on the right, and
-                  // the underline must follow it there.
-                  return PositionedDirectional(
-                    key: GlassTopBar.underlineKey,
-                    start: (value + 0.5) * cell - width / 2,
-                    bottom: _underlineBottom,
-                    width: width,
-                    height: _underlineHeight,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: cs.primary,
-                          shape: const StadiumBorder(),
-                        ),
+            ),
+            AnimatedBuilder(
+              animation: animation,
+              builder: (context, _) {
+                final value = animation.value.clamp(0.0, n - 1.0);
+                final from = value.floor();
+                final to = math.min(from + 1, n - 1);
+                final width = lerpDouble(
+                  math.max(widths[from], _minUnderline),
+                  math.max(widths[to], _minUnderline),
+                  value - from,
+                )!;
+                // Directional: in RTL the first tab sits on the right, and
+                // the underline must follow it there.
+                return PositionedDirectional(
+                  key: GlassTopBar.underlineKey,
+                  start: (value + 0.5) * cell - width / 2,
+                  bottom: _underlineBottom,
+                  width: width,
+                  height: _underlineHeight,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: cs.primary,
+                        shape: const StadiumBorder(),
                       ),
                     ),
-                  );
-                },
-              ),
-            ],
-          );
-        },
-      ),
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 

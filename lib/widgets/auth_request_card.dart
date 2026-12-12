@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../models/auth_request.dart';
+import 'control_id.dart';
 import 'device_icon.dart';
 import 'fingerprint_phrase.dart';
 
@@ -281,8 +282,10 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
           // overflow at 2x on a 320-pt phone). Approve is the only accent.
           _DecisionButtons(
             children: [
-              Semantics(
-                identifier: 'btn_deny',
+              // ControlId: the id lands on the button's own node (its
+              // frame, label and tap), not on a screen-sized iOS container.
+              ControlId(
+                'btn_deny',
                 child: Pressable(
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
@@ -296,8 +299,8 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
                   ),
                 ),
               ),
-              Semantics(
-                identifier: 'btn_approve',
+              ControlId(
+                'btn_approve',
                 child: Pressable(
                   child: FilledButton(
                     style: FilledButton.styleFrom(

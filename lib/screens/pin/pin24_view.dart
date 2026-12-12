@@ -29,6 +29,13 @@ const _debounceDelay = Duration(milliseconds: 250);
 /// Copied results leave the clipboard after this long.
 const _copyTtl = Duration(seconds: 60);
 
+/// The height of the nickname-backup chooser's list: half the window, but
+/// at least 240 pt (three rows stay visible on a short window: the iPhone
+/// Duo's outer display in landscape, 678 × 466) and at most 480 (iPad).
+/// Every iPhone in portrait gets exactly half its height, as before.
+double pin24ChooserMaxHeight(Size window) =>
+    (window.height * 0.5).clamp(240.0, 480.0);
+
 /// Ledger PIN 24: recovery-only reimplementation of the Ledger Passwords app
 /// (BIP39 seed + nickname → the PIN or password the device would type).
 ///
@@ -469,10 +476,13 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       builder: (context) => AlertDialog(
         title: Text(l.pin24ImportChooseTitle),
         content: SizedBox(
-          width: double.maxFinite,
+          // As wide as the dialog allows (a ListView has no intrinsic
+          // width): the window, cut down by the dialog's own constraints
+          // (≤ kDialogMaxWidth on a tall window, see AppFrame).
+          width: MediaQuery.sizeOf(context).width,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+              maxHeight: pin24ChooserMaxHeight(MediaQuery.sizeOf(context)),
             ),
             child: ListView.builder(
               shrinkWrap: true,

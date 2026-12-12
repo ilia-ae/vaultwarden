@@ -10,12 +10,13 @@ import '../app.dart';
 import '../demo_fixtures.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/adaptive.dart' show CenteredColumn;
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
 import '../utils/error_formatter.dart';
 
-/// The Face ID reveal: while locked, a full-screen frosted layer (sigma 44
-/// + scrim + lock UI) covers a content-shaped SKELETON — never real data,
+/// The biometric (Face ID / Touch ID) reveal: while locked, a full-screen
+/// frosted layer (sigma 44 + scrim + lock UI) covers a content-shaped SKELETON — never real data,
 /// so nothing sensitive enters memory before unlock. On success the real
 /// screen mounts UNDER the still-opaque blur (the swap is invisible at
 /// sigma 44) and the glass "evaporates" over ~700ms on a critically-damped
@@ -129,37 +130,50 @@ class LockSkeleton extends StatelessWidget {
         );
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: bar(180, 22, 11)),
-              const SizedBox(height: 28),
-              for (var i = 0; i < 3; i++) ...[
-                ContentCard(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+        // The same centred ≤ 560 pt column as the real lists, so the reveal
+        // after unlock lands where the skeleton was (wide windows only).
+        child: CenteredColumn(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            // A short window (landscape, the iPhone Duo's outer display)
+            // shows the top of the silhouette and lets the rest run off the
+            // bottom, like a list would — never a layout overflow.
+            child: OverflowBox(
+              alignment: Alignment.topCenter,
+              minHeight: 0,
+              maxHeight: double.infinity,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(child: bar(180, 22, 11)),
+                  const SizedBox(height: 28),
+                  for (var i = 0; i < 3; i++) ...[
+                    ContentCard(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          bar(36, 36, 18),
-                          const SizedBox(width: 12),
-                          bar(140, 16),
-                          const Spacer(),
-                          bar(48, 12),
+                          Row(
+                            children: [
+                              bar(36, 36, 18),
+                              const SizedBox(width: 12),
+                              bar(140, 16),
+                              const Spacer(),
+                              bar(48, 12),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          bar(double.infinity, 12),
+                          const SizedBox(height: 8),
+                          bar(200, 12),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      bar(double.infinity, 12),
-                      const SizedBox(height: 8),
-                      bar(200, 12),
-                    ],
-                  ),
-                ),
-              ],
-            ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -234,7 +248,7 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
     });
   }
 
-  /// No Face ID prompt for an account whose key is gone. [_keyMissing]
+  /// No biometric prompt for an account whose key is gone. [_keyMissing]
   /// follows every check both ways, so a stale "missing" never sticks.
   Future<void> _checkKeyThenUnlock() async {
     if (_checkingKey || _authenticating || !widget.active) return;
@@ -352,7 +366,9 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
       final userCancelled =
           msg.contains('UserCancelled') || msg.contains('PasscodeNotSet');
       if (mounted && !userCancelled) {
-        _shake.forward(from: 0); // Apple-style refusal
+        // Apple-style refusal; under Reduce Motion no shake (the snack bar
+        // below still says what happened).
+        if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
         final l = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l.unlockFailedMessage(formatError(e, l)))),
@@ -371,8 +387,10 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
       animation: _shake,
       builder: (context, child) {
         final s = _shake.value;
-        // 3 decaying oscillations, 8px amplitude.
-        final dx = 8 * math.sin(s * 3 * 2 * math.pi) * (1 - s);
+        // 3 decaying oscillations, 8px amplitude; none under Reduce Motion.
+        final dx = MediaQuery.disableAnimationsOf(context)
+            ? 0.0
+            : 8 * math.sin(s * 3 * 2 * math.pi) * (1 - s);
         return Transform.translate(offset: Offset(dx, 0), child: child);
       },
       child: Center(

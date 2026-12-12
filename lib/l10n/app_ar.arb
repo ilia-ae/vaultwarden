@@ -99,7 +99,7 @@
   "ipDenied": "IP مرفوض",
   "biometricRequiredTitle": "المصادقة الحيوية مطلوبة",
   "biometricRequiredMessage": "يحتاج التطبيق إلى Face ID أو Touch ID أو البصمة لحفظ مفاتيح التشفير بأمان. فعّل المصادقة الحيوية من إعدادات الجهاز.",
-  "biometricUnavailable": "المصادقة الحيوية غير متاحة. فعّل Face ID أو البصمة من إعدادات الجهاز.",
+  "biometricUnavailable": "المصادقة الحيوية غير متاحة. فعّل Face ID أو Touch ID أو البصمة من إعدادات الجهاز.",
   "biometricRetry": "إعادة المحاولة",
   "@themeTooltip": {
     "placeholders": {

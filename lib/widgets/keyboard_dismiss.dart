@@ -112,6 +112,14 @@ class _KeyboardDismissRegionState extends State<KeyboardDismissRegion>
     if (focus != null) FocusManager.instance.primaryFocus?.unfocus();
   }
 
+  /// The safe-area inset on the trailing side ([PositionedDirectional.end]).
+  static double _trailingInset(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context);
+    return Directionality.of(context) == TextDirection.rtl
+        ? padding.left
+        : padding.right;
+  }
+
   void _done() {
     HapticFeedback.selectionClick();
     _unfocusInside();
@@ -134,7 +142,9 @@ class _KeyboardDismissRegionState extends State<KeyboardDismissRegion>
           widget.child,
           if (showDone)
             PositionedDirectional(
-              end: 12,
+              // Clear of a side safe-area inset on the trailing edge (the
+              // Dynamic Island in landscape, the iPhone Duo's system strip).
+              end: 12 + _trailingInset(context),
               bottom: 8,
               child: _DonePill(onTap: _done),
             ),

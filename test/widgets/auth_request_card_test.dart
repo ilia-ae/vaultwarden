@@ -5,6 +5,8 @@ import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/widgets/auth_request_card.dart';
 
+import 'control_id_test.dart' show idsOnBareContainers, nodeWithId;
+
 final _l = lookupAppLocalizations(const Locale('en'));
 final _t0 = DateTime.utc(2026, 9, 27, 12);
 
@@ -376,4 +378,39 @@ void main() {
       });
     }
   });
+
+  // DUO-46: like the Setup and PIN controls, the decision ids sit on the
+  // buttons' own nodes (frame, label, tap), never on a screen-sized iOS
+  // container that XCUITest/Maestro would tap in the middle.
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets(
+        'btn_approve / btn_deny are the buttons themselves '
+        '(${locale.languageCode})', (tester) async {
+      final handle = tester.ensureSemantics();
+      _phone(tester, 402);
+      final taps = await _pump(tester, _request(), locale: locale);
+      final l = lookupAppLocalizations(locale);
+      expect(idsOnBareContainers(), isNot(contains('btn_approve')));
+      expect(idsOnBareContainers(), isNot(contains('btn_deny')));
+      for (final (id, label, button) in [
+        ('btn_approve', l.approve, find.byType(FilledButton)),
+        ('btn_deny', l.deny, find.byType(OutlinedButton)),
+      ]) {
+        final node = nodeWithId(id);
+        final data = node.getSemanticsData();
+        expect(data.label, label, reason: id);
+        expect(data.hasAction(SemanticsAction.tap), isTrue, reason: id);
+        expect(data.flagsCollection.isButton, isTrue, reason: id);
+        // Its own frame: the button's size, not the screen's.
+        expect(node.rect.size, tester.getSize(button), reason: id);
+        tester.semantics
+            .tap(find.semantics.byPredicate((n) => n.id == node.id));
+        await tester.pump();
+      }
+      expect(taps.approve, 1);
+      expect(taps.deny, 1);
+      handle.dispose();
+      await _dispose(tester);
+    });
+  }
 }

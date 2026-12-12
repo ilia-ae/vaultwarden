@@ -67,6 +67,11 @@ class _SceneState extends State<_Scene> {
   }
 }
 
+/// What the background glows' radii scale with: the window's short side
+/// (its width on a phone in portrait, so those are unchanged).
+@visibleForTesting
+double glowReach(Size size) => size.shortestSide;
+
 class _ScenePainter extends CustomPainter {
   _ScenePainter({required this.dark, required this.noise});
 
@@ -85,15 +90,18 @@ class _ScenePainter extends CustomPainter {
     canvas.drawRect(rect, Paint()..color = dark ? _darkBase : _lightBase);
 
     // Static radial glows. Opacity per spec: dark ~10-12% / ~8%,
-    // light ~5-6%.
+    // light ~5-6%. Their size follows the SHORT side: on a wide window
+    // (landscape, the iPhone Duo's inner display, iPad) they keep the same
+    // balance as on a phone in portrait instead of flooding the screen.
+    final reach = glowReach(size);
     _glow(canvas, rect,
         center: Offset(size.width * 0.08, size.height * 0.06),
-        radius: size.width * 0.70,
+        radius: reach * 0.70,
         color: _indigo,
         opacity: dark ? 0.11 : 0.06);
     _glow(canvas, rect,
         center: Offset(size.width * 0.92, size.height * 0.94),
-        radius: size.width * 0.60,
+        radius: reach * 0.60,
         color: _violet,
         opacity: dark ? 0.08 : 0.05);
 

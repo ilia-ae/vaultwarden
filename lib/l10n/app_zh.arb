@@ -99,7 +99,7 @@
   "ipDenied": "已拒绝 IP",
   "biometricRequiredTitle": "需要生物识别",
   "biometricRequiredMessage": "本应用需要 Face ID、Touch ID 或指纹识别来安全存储您的加密密钥。请在设备设置中启用生物识别。",
-  "biometricUnavailable": "生物识别不可用。请在设备设置中启用 Face ID 或指纹识别。",
+  "biometricUnavailable": "生物识别不可用。请在设备设置中启用 Face ID、Touch ID 或指纹识别。",
   "biometricRetry": "重试",
   "@themeTooltip": {
     "placeholders": {

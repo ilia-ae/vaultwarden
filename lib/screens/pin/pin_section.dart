@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../layout/adaptive.dart';
 import '../../services/privacy_service.dart';
 import '../../utils/external_picker.dart';
 import '../../widgets/keyboard_dismiss.dart';
@@ -350,57 +351,70 @@ class _PinSectionState extends ConsumerState<PinSection>
       ),
     );
 
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The same control, at the same spot, as Vault's
+        // Pending/History picker.
+        SegmentedTabs<PinTool>(
+          segments: tools,
+          identifiers: [for (final t in tools) 'pin_tool_${t.value.id}'],
+          selected: tool,
+          onSelected: _selectTool,
+        ),
+        // The picker's tap margin is part of the gap under its track.
+        if (notesBelow)
+          const SizedBox(height: 7 - SegmentedTabs.tapMargin)
+        else
+          notes,
+        switch (tool) {
+          PinTool.pinShift => const PinShiftView(),
+          PinTool.pin24 => const Pin24View(),
+          PinTool.yubikey => const YubikeyView(),
+          PinTool.legacyMask => const LegacyMaskView(),
+        },
+        if (notesBelow) notes,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: PinSwitchRow(
+            identifier: 'pin_show_legacy',
+            label: l.pinShowLegacy,
+            caption: l.pinShowLegacyHelp,
+            value: showLegacy,
+            onChanged: (v) => _setShowLegacy(prefs, v),
+          ),
+        ),
+      ],
+    );
+
     // iOS number pads have no return key: a tap outside the fields, a drag
     // of the list or the Done pill closes the keyboard (unfocus only — the
     // wipe rules above are unchanged).
     final content = KeyboardDismissRegion(
       child: Listener(
         onPointerDown: (_) => _session.touch(),
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          // Side insets keep the cards clear of the Dynamic Island / cutout
-          // in landscape; the 20 pt gutters sit on top of them.
-          padding: EdgeInsets.fromLTRB(
-            padding.left,
-            padding.top + 8,
-            padding.right,
-            padding.bottom + 40,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The same control, at the same spot, as Vault's
-              // Pending/History picker.
-              SegmentedTabs<PinTool>(
-                segments: tools,
-                identifiers: [for (final t in tools) 'pin_tool_${t.value.id}'],
-                selected: tool,
-                onSelected: _selectTool,
+        // The column is centred in the scroll view's own box (a pane is
+        // narrower than the window), so measure it rather than the window.
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final columnSides =
+                centeredColumnInsets(constraints.maxWidth, padding);
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              // Side insets keep the cards clear of the Dynamic Island /
+              // cutout in landscape; the 20 pt gutters sit on top of them.
+              // On a wide box the tools keep to the centred content column
+              // (≤ 560 pt, as the Vault lists); the scroll view stays full
+              // width.
+              padding: EdgeInsets.fromLTRB(
+                columnSides.left,
+                padding.top + 8,
+                columnSides.right,
+                padding.bottom + 40,
               ),
-              // The picker's tap margin is part of the gap under its track.
-              if (notesBelow)
-                const SizedBox(height: 7 - SegmentedTabs.tapMargin)
-              else
-                notes,
-              switch (tool) {
-                PinTool.pinShift => const PinShiftView(),
-                PinTool.pin24 => const Pin24View(),
-                PinTool.yubikey => const YubikeyView(),
-                PinTool.legacyMask => const LegacyMaskView(),
-              },
-              if (notesBelow) notes,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: PinSwitchRow(
-                  identifier: 'pin_show_legacy',
-                  label: l.pinShowLegacy,
-                  caption: l.pinShowLegacyHelp,
-                  value: showLegacy,
-                  onChanged: (v) => _setShowLegacy(prefs, v),
-                ),
-              ),
-            ],
-          ),
+              child: column,
+            );
+          },
         ),
       ),
     );

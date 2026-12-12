@@ -13,6 +13,7 @@ import '../app.dart';
 import '../demo_runtime.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/adaptive.dart';
 import '../models/server_environment.dart';
 import '../providers/auth_requests_provider.dart';
 import '../providers/session_provider.dart';
@@ -380,15 +381,33 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
 /// top clears the bar; left/right add the safe-area insets (the Dynamic
 /// Island / cutout in landscape) under the cards' own 16/20 pt gutters, and
 /// the bottom adds the home-indicator inset to [bottom].
-EdgeInsets _listPadding(BuildContext context, {required double bottom}) {
+///
+/// On a wide window (iPhone Duo inner display, iPad, landscape) the column
+/// is at most [kContentMaxWidth], centred in the safe area; the list itself
+/// stays full width, so it scrolls from anywhere. Up to 560 pt (every
+/// iPhone in portrait) this is exactly the safe-area insets.
+EdgeInsets _listPadding(
+  BuildContext context, {
+  required double width,
+  required double bottom,
+}) {
   final padding = MediaQuery.paddingOf(context);
+  final sides = _columnSides(context, width);
   return EdgeInsets.fromLTRB(
-    padding.left,
+    sides.left,
     padding.top + 8,
-    padding.right,
+    sides.right,
     padding.bottom + bottom,
   );
 }
+
+/// Left/right padding of a scroll view [width] pt wide (its own box, from
+/// a LayoutBuilder, not the window: in a pane the box is narrower) whose
+/// content is the centred [kContentMaxWidth] column, safe-area insets
+/// included. The insets are the [MediaQuery]'s: a pane that does not touch
+/// a window edge must remove that side's inset (MediaQuery.removePadding).
+EdgeInsets _columnSides(BuildContext context, double width) =>
+    centeredColumnInsets(width, MediaQuery.paddingOf(context));
 
 /// Room under the last card for the demo '+' FAB: its height (56), the
 /// margin the Scaffold keeps below it (16, on top of the home-indicator
@@ -440,7 +459,9 @@ class _CenteredPlaceholder extends StatelessWidget {
         // middle. Zero padding keeps the box at least the viewport height so
         // the child lands on the true screen centre. Side insets only: they
         // keep the text clear of the Dynamic Island / cutout in landscape.
-        padding: EdgeInsets.only(left: padding.left, right: padding.right),
+        // On a wide window the placeholder (and the picker above it) keep
+        // to the centred content column, like the lists.
+        padding: _columnSides(context, constraints.maxWidth),
         children: [
           _HeaderedCenter(
             // Same spot as the lists' first item (see [_listPadding]).
@@ -664,27 +685,30 @@ class _PendingView extends ConsumerWidget {
           // Body extends behind the glass bar; start the spinner below it.
           edgeOffset: MediaQuery.of(context).padding.top,
           onRefresh: () => ref.read(authRequestsProvider.notifier).refresh(),
-          child: ListView.builder(
-            padding: _listPadding(
-              context,
-              // The demo '+' FAB floats over the list: let the last card
-              // scroll clear of it (portrait and landscape).
-              bottom: demoActive ? _fabClearance : 16,
+          child: LayoutBuilder(
+            builder: (context, constraints) => ListView.builder(
+              padding: _listPadding(
+                context,
+                width: constraints.maxWidth,
+                // The demo '+' FAB floats over the list: let the last card
+                // scroll clear of it (portrait and landscape).
+                bottom: demoActive ? _fabClearance : 16,
+              ),
+              // The picker first, then the cards.
+              itemCount: requests.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) return _ListHeader(header, cardMargin: 8);
+                final request = requests[index - 1];
+                return AuthRequestCard(
+                  request: request,
+                  clock: ref.read(requestClockProvider),
+                  isLoading: loadingRequestId == request.id,
+                  ipTrust: _ipTrustStatus(request.requestIpAddress, history),
+                  onApprove: () => onApprove(request.id),
+                  onDeny: () => onDeny(request.id),
+                );
+              },
             ),
-            // The picker first, then the cards.
-            itemCount: requests.length + 1,
-            itemBuilder: (context, index) {
-              if (index == 0) return _ListHeader(header, cardMargin: 8);
-              final request = requests[index - 1];
-              return AuthRequestCard(
-                request: request,
-                clock: ref.read(requestClockProvider),
-                isLoading: loadingRequestId == request.id,
-                ipTrust: _ipTrustStatus(request.requestIpAddress, history),
-                onApprove: () => onApprove(request.id),
-                onDeny: () => onDeny(request.id),
-              );
-            },
           ),
         );
       },
@@ -763,171 +787,177 @@ class _HistoryView extends ConsumerWidget {
     }
 
     // The picker, history.length entries, a "Clear All" footer.
-    return ListView.builder(
-      padding: _listPadding(context, bottom: 32),
-      itemCount: history.length + 2,
-      itemBuilder: (context, item) {
-        if (item == 0) return _ListHeader(header, cardMargin: 6);
-        final index = item - 1;
-        // Last item = "Clear All" button
-        if (index == history.length) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
+    return LayoutBuilder(
+      builder: (context, constraints) => ListView.builder(
+        padding: _listPadding(context, width: constraints.maxWidth, bottom: 32),
+        itemCount: history.length + 2,
+        itemBuilder: (context, item) {
+          if (item == 0) return _ListHeader(header, cardMargin: 6);
+          final index = item - 1;
+          // Last item = "Clear All" button
+          if (index == history.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                ),
+                onPressed: () => _clearHistory(context, ref),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: Text(AppLocalizations.of(context)!.clearAll),
               ),
-              onPressed: () => _clearHistory(context, ref),
-              icon: const Icon(Icons.delete_outline, size: 18),
-              label: Text(AppLocalizations.of(context)!.clearAll),
-            ),
-          );
-        }
+            );
+          }
 
-        final entry = history[index];
-        final ago = _timeAgo(context, entry.respondedAt);
-        final responseSeconds = entry.responseTime.inSeconds;
-        final l = AppLocalizations.of(context)!;
-        final responseStr = responseSeconds < 60
-            ? l.responseTimeSeconds(responseSeconds)
-            : l.responseTimeMinutes(
-                entry.responseTime.inMinutes, responseSeconds % 60);
+          final entry = history[index];
+          final ago = _timeAgo(context, entry.respondedAt);
+          final responseSeconds = entry.responseTime.inSeconds;
+          final l = AppLocalizations.of(context)!;
+          final responseStr = responseSeconds < 60
+              ? l.responseTimeSeconds(responseSeconds)
+              : l.responseTimeMinutes(
+                  entry.responseTime.inMinutes, responseSeconds % 60);
 
-        return Dismissible(
-          key: ValueKey(entry.requestId + entry.respondedAt.toIso8601String()),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            decoration: ShapeDecoration(
-              color: theme.colorScheme.error,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(ContentCard.radius),
+          return Dismissible(
+            key:
+                ValueKey(entry.requestId + entry.respondedAt.toIso8601String()),
+            direction: DismissDirection.endToStart,
+            // Directional: the swipe runs end-to-start, so the delete icon is
+            // revealed at the END edge — the left in RTL.
+            background: Container(
+              alignment: AlignmentDirectional.centerEnd,
+              padding: const EdgeInsetsDirectional.only(end: 20),
+              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.error,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(ContentCard.radius),
+                ),
               ),
+              child: const Icon(Icons.delete, color: Colors.white),
             ),
-            child: const Icon(Icons.delete, color: Colors.white),
-          ),
-          onDismissed: (_) {
-            ref.read(historyProvider.notifier).removeAt(index);
-          },
-          child: ContentCard(
-            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      entry.approved ? Icons.check_circle : Icons.cancel,
-                      color: entry.approved
-                          ? Colors.green
-                          : theme.colorScheme.error,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      entry.approved
-                          ? AppLocalizations.of(context)!.approved
-                          : AppLocalizations.of(context)!.denied,
-                      style: theme.textTheme.titleSmall?.copyWith(
+            onDismissed: (_) {
+              ref.read(historyProvider.notifier).removeAt(index);
+            },
+            child: ContentCard(
+              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        entry.approved ? Icons.check_circle : Icons.cancel,
                         color: entry.approved
                             ? Colors.green
                             : theme.colorScheme.error,
+                        size: 24,
                       ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      ago,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Wraps instead of overflowing: a long IPv6 address moves to
-                // its own line (and is ellipsized only if even that is short).
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 4,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(deviceIconFor(entry.deviceType),
-                            size: 16,
-                            color: theme.colorScheme.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            entry.deviceType,
-                            style: theme.textTheme.bodyMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                      const SizedBox(width: 8),
+                      Text(
+                        entry.approved
+                            ? AppLocalizations.of(context)!.approved
+                            : AppLocalizations.of(context)!.denied,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: entry.approved
+                              ? Colors.green
+                              : theme.colorScheme.error,
                         ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.language,
-                            size: 16,
-                            color: theme.colorScheme.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            entry.ipAddress,
-                            style: theme.textTheme.bodyMedium,
-                            textDirection: TextDirection.ltr,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(Icons.timer_outlined,
-                        size: 16, color: theme.colorScheme.onSurfaceVariant),
-                    const SizedBox(width: 6),
-                    Text(
-                      AppLocalizations.of(context)!.respondedIn(responseStr),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                    ),
-                  ],
-                ),
-                if (entry.fingerprint != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(Icons.fingerprint,
-                          size: 16, color: theme.colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          entry.fingerprint!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontFamily: 'monospace',
-                            fontSize: 11,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                      const Spacer(),
+                      Text(
+                        ago,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  // Wraps instead of overflowing: a long IPv6 address moves to
+                  // its own line (and is ellipsized only if even that is short).
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 4,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(deviceIconFor(entry.deviceType),
+                              size: 16,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              entry.deviceType,
+                              style: theme.textTheme.bodyMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.language,
+                              size: 16,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              entry.ipAddress,
+                              style: theme.textTheme.bodyMedium,
+                              textDirection: TextDirection.ltr,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.timer_outlined,
+                          size: 16, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Text(
+                        AppLocalizations.of(context)!.respondedIn(responseStr),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (entry.fingerprint != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(Icons.fingerprint,
+                            size: 16,
+                            color: theme.colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            entry.fingerprint!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

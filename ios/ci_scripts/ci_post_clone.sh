@@ -3,9 +3,12 @@ set -e
 
 echo "=== ci_post_clone.sh ==="
 
-# Install Flutter (latest stable)
-echo "Installing Flutter (latest stable)..."
-git clone https://github.com/flutter/flutter.git -b stable --depth 1 "$HOME/flutter"
+# Install Flutter, pinned to the version the app is built and tested with
+# locally (iPhone Duo support needs >= 3.50.0; pubspec.yaml enforces the
+# floor). Bump this together with the local SDK, never float on `stable`.
+FLUTTER_VERSION="3.50.3"
+echo "Installing Flutter $FLUTTER_VERSION..."
+git clone https://github.com/flutter/flutter.git -b "$FLUTTER_VERSION" --depth 1 "$HOME/flutter"
 export PATH="$HOME/flutter/bin:$PATH"
 
 flutter --version

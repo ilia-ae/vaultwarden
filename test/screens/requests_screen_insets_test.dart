@@ -110,21 +110,26 @@ void main() {
     _landscape(tester);
     await _pump(tester);
     const width = 874.0;
+    // 750 pt between the island insets: the content column is capped at
+    // 560 pt (DUO-12) and centred there.
+    const side = 62 + (874 - 2 * 62 - 560) / 2;
 
     // The Vault picker spans exactly the cards' width, above the first card.
     final picker = _picker(tester, 'tab_pending', 'tab_history');
-    expect(picker.left, 62 + 20, reason: 'island inset + card gutter');
-    expect(picker.right, width - 62 - 20);
+    expect(picker.left, side + 20,
+        reason: 'island inset + column centring + card gutter');
+    expect(picker.right, width - side - 20);
     final card = _surface(tester, find.byType(AuthRequestCard).first);
-    expect(card.left, 62 + 20, reason: 'island inset + card gutter');
-    expect(card.right, width - 62 - 20);
+    expect(card.left, side + 20,
+        reason: 'island inset + column centring + card gutter');
+    expect(card.right, width - side - 20);
     expect(card.top - picker.bottom, 14, reason: 'as under the PIN picker');
 
     await _tab(tester, 'tab_history');
     expect(_picker(tester, 'tab_pending', 'tab_history'), picker);
     final entry = _surface(tester, find.byType(ContentCard).first);
-    expect(entry.left, 62 + 20);
-    expect(entry.right, width - 62 - 20);
+    expect(entry.left, side + 20);
+    expect(entry.right, width - side - 20);
     expect(entry.top - picker.bottom, 14);
 
     await _tab(tester, 'tab_pin');
@@ -132,8 +137,8 @@ void main() {
     final tools = _picker(tester, 'pin_tool_shift', 'pin_tool_yubikey');
     expect(tools, rectMoreOrLessEquals(picker));
     final pinCard = _surface(tester, find.byType(PinCard).first);
-    expect(pinCard.left, greaterThanOrEqualTo(62 + 20));
-    expect(pinCard.right, lessThanOrEqualTo(width - 62 - 20));
+    expect(pinCard.left, greaterThanOrEqualTo(side + 20));
+    expect(pinCard.right, lessThanOrEqualTo(width - side - 20));
 
     await tester.pumpWidget(const SizedBox());
   });

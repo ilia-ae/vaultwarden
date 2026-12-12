@@ -106,7 +106,10 @@ Future<int?> showTwoFactorProviderPicker(
         title: Text(l.twoFactorChooseTitle),
         contentPadding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
         content: SizedBox(
-          width: double.maxFinite,
+          // As wide as the dialog allows (a ListView has no intrinsic
+          // width): the window, cut down by the dialog's own constraints
+          // (≤ kDialogMaxWidth on a tall window, see AppFrame).
+          width: MediaQuery.sizeOf(context).width,
           child: ListView(
             shrinkWrap: true,
             children: [

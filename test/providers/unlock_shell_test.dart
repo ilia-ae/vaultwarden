@@ -122,6 +122,49 @@ void main() {
     h.dispose();
   });
 
+  // DUO-17: the refusal shake is motion — none under Reduce Motion (the
+  // failure snack bar still says what happened).
+  for (final reduceMotion in [false, true]) {
+    testWidgets(
+        'failed unlock ${reduceMotion ? 'does not shake under Reduce Motion' : 'shakes the lock UI'}',
+        (tester) async {
+      if (reduceMotion) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      }
+      final (h, bio) = await _harness();
+      await h.seedAccount();
+      await h.container.read(sessionProvider.future);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      await tester.pumpWidget(_shell(h.container, locked: true));
+      await tester.pump();
+      await tester.pump();
+      expect(bio.prompts, 1, reason: 'automatic prompt, refused');
+      var maxShift = 0.0;
+      // Fine steps: under Reduce Motion a normal AnimationController runs
+      // its 500 ms in ~25 ms, so a coarse sampling would miss a shake.
+      for (var i = 0; i < 250; i++) {
+        await tester.pump(const Duration(milliseconds: 2));
+        for (final t in tester.widgetList<Transform>(find.descendant(
+            of: find.byType(UnlockShell), matching: find.byType(Transform)))) {
+          final dx = t.transform.getTranslation().x.abs();
+          if (dx > maxShift) maxShift = dx;
+        }
+      }
+      if (reduceMotion) {
+        expect(maxShift, 0);
+      } else {
+        expect(maxShift, greaterThan(1));
+      }
+      expect(find.byType(SnackBar), findsOneWidget);
+      await tester.pumpAndSettle();
+      h.dispose();
+    });
+  }
+
   // lockKeyMissing on 1.1.0: the lock screen read the key at its first
   // frame back from the background — before iOS makes the keychain
   // available again — took the plugin's null for "missing" and offered

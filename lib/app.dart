@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'demo_fixtures.dart';
 import 'glass.dart';
 import 'l10n/app_localizations.dart';
+import 'layout/adaptive.dart';
 import 'models/settings_snapshot.dart';
 import 'models/user_session.dart';
 import 'providers/service_providers.dart';
@@ -360,14 +362,8 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       supportedLocales: AppLocalizations.supportedLocales,
       locale: locale,
       builder: (context, child) {
-        // Scene background under every screen (scaffolds are transparent),
-        // and a status bar that matches the theme on every screen — setup,
-        // lock and requests alike (an AppBar applies the same style via
-        // appBarTheme below, since its own region wins over this one).
-        final content = AnnotatedRegion<SystemUiOverlayStyle>(
-          value: systemOverlayStyleFor(Theme.of(context).brightness),
-          child: AppBackground(child: child!),
-        );
+        // Status bar style and scene background, see [AppFrame].
+        final content = AppFrame(child: child!);
         // Ribbon rebuilds live when a tester flips the runtime demo toggle.
         return ValueListenableBuilder<bool>(
           valueListenable: demoRuntime,
@@ -385,36 +381,15 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         );
       },
       themeMode: themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.blue,
-        brightness: Brightness.light,
-        // The AppBackground scene shows through every screen.
-        scaffoldBackgroundColor: Colors.transparent,
-        snackBarTheme: _appSnackBarTheme,
-        // A transparent AppBar would otherwise pick light icons (it reads
-        // its see-through colour as dark): white on the light scene.
-        appBarTheme: AppBarTheme(
-          systemOverlayStyle: systemOverlayStyleFor(Brightness.light),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.blue,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: Colors.transparent,
-        snackBarTheme: _appSnackBarTheme,
-        appBarTheme: AppBarTheme(
-          systemOverlayStyle: systemOverlayStyleFor(Brightness.dark),
-        ),
-      ),
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       home: sessionAsync.when(
         data: (session) {
           FlutterNativeSplash.remove();
           if (session == null) return const SetupScreen();
           // Locked: a data-free skeleton sits under the frosted veil; the
           // real screen mounts under FULL blur on unlock, then the veil
-          // evaporates (Face ID de-blur reveal).
+          // evaporates (biometric de-blur reveal: Face ID or Touch ID).
           return UnlockShell(
             locked: isLocked,
             child: isLocked ? const LockSkeleton() : const RequestsScreen(),
@@ -422,22 +397,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         },
         loading: () {
           FlutterNativeSplash.remove();
-          return Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image.asset(
-                    'assets/icon/vault_approver_1024.png',
-                    width: 120,
-                    height: 120,
-                  ),
-                  const SizedBox(height: 32),
-                  const CircularProgressIndicator(),
-                ],
-              ),
-            ),
-          );
+          return const AppLoadingScreen();
         },
         // R4: a keychain read error is not "logged out" — offer a retry
         // instead of the setup screen (where a demo round-trip or a new
@@ -452,6 +412,105 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// The app's theme for [brightness]. One definition for the light and dark
+/// variants (and for widget tests that need the real dialog, snack bar and
+/// app bar styling).
+ThemeData appTheme(Brightness brightness) => ThemeData(
+      useMaterial3: true,
+      colorSchemeSeed: Colors.blue,
+      brightness: brightness,
+      // The AppBackground scene shows through every screen.
+      scaffoldBackgroundColor: Colors.transparent,
+      snackBarTheme: _appSnackBarTheme,
+      // A transparent AppBar would otherwise pick light icons (it reads
+      // its see-through colour as dark): white on the light scene.
+      appBarTheme: AppBarTheme(
+        systemOverlayStyle: systemOverlayStyleFor(brightness),
+      ),
+    );
+
+/// What [MaterialApp.builder] puts around every route: the window's
+/// [AdaptiveLayout] ([AdaptiveScope]; the Duo bridge's [duoGeometry] once
+/// it exists), dialog size limits for the window ([dialogConstraintsFor]),
+/// a status bar that matches the theme on every screen — setup,
+/// lock and requests alike (an AppBar applies the same style via
+/// [appTheme]'s appBarTheme, since its own region wins over this one) — and
+/// the scene background under every screen (scaffolds are transparent).
+class AppFrame extends StatelessWidget {
+  const AppFrame({super.key, this.duoGeometry, required this.child});
+
+  /// The iPhone Duo bridge's reports (plan DUO-29); null = no bridge.
+  final ValueListenable<DuoGeometry?>? duoGeometry;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AdaptiveRoot(
+      geometry: duoGeometry,
+      child: Theme(
+        data: theme.copyWith(
+          dialogTheme: theme.dialogTheme.copyWith(
+            constraints: dialogConstraintsFor(MediaQuery.sizeOf(context)),
+            insetPadding: dialogInsetFor(MediaQuery.sizeOf(context)),
+          ),
+        ),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemOverlayStyleFor(theme.brightness),
+          child: AppBackground(child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// The space a dialog keeps from the window's edges: Material's default
+/// (40 × 24 pt), but only 12 pt above and below on a short window, where a
+/// list dialog (the PIN 24 nickname chooser on the Duo's outer display in
+/// landscape) needs every point of height to show three rows.
+EdgeInsets dialogInsetFor(Size size) => EdgeInsets.symmetric(
+      horizontal: 40,
+      vertical: size.height < kSplitMinHeight ? 12 : 24,
+    );
+
+/// Dialog size limits for a window of [size]. A tall window (iPhone Duo
+/// inner display, iPad) keeps dialogs readable: never wider than
+/// [kDialogMaxWidth]. A short one (landscape, the Duo's outer display in
+/// landscape) lets them use the width, which saves the height they lack.
+/// On a phone in portrait the inset padding already keeps dialogs narrower
+/// than the cap, so nothing changes there.
+BoxConstraints dialogConstraintsFor(Size size) => BoxConstraints(
+      minWidth: 280,
+      maxWidth:
+          size.height < kSplitMinHeight ? double.infinity : kDialogMaxWidth,
+    );
+
+/// Shown while the session is read from the keychain at launch.
+class AppLoadingScreen extends StatelessWidget {
+  const AppLoadingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/icon/vault_approver_1024.png',
+                  width: 120,
+                  height: 120,
+                ),
+                const SizedBox(height: 32),
+                const CircularProgressIndicator(),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 /// Shown when the session could not be read from the keychain (device
@@ -496,48 +555,53 @@ class StorageErrorScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.lock_reset_outlined,
-                  size: 64,
-                  color: theme.colorScheme.error,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  l.storageErrorTitle,
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  l.storageErrorMessage,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+          // ≤ 560 pt on a wide window (iPhone Duo inner display, iPad); the
+          // cap never bites on a phone in portrait.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_reset_outlined,
+                    size: 64,
+                    color: theme.colorScheme.error,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 24),
-                Semantics(
-                  identifier: 'btn_storage_retry',
-                  child: FilledButton.icon(
-                    onPressed: onRetry,
-                    icon: const Icon(Icons.refresh),
-                    label: Text(l.retry),
+                  const SizedBox(height: 16),
+                  Text(
+                    l.storageErrorTitle,
+                    style: theme.textTheme.titleMedium,
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Semantics(
-                  identifier: 'btn_storage_logout',
-                  child: TextButton(
-                    onPressed: () => _confirmLogout(context),
-                    child: Text(l.logout),
+                  const SizedBox(height: 8),
+                  Text(
+                    l.storageErrorMessage,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  Semantics(
+                    identifier: 'btn_storage_retry',
+                    child: FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(l.retry),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    identifier: 'btn_storage_logout',
+                    child: TextButton(
+                      onPressed: () => _confirmLogout(context),
+                      child: Text(l.logout),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
