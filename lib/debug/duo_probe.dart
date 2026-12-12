@@ -10,12 +10,20 @@ import '../layout/adaptive.dart';
 import '../services/duo_geometry.dart';
 import '../widgets/control_id.dart';
 
-export '../services/duo_geometry.dart' show kDuoProbe;
+export '../services/duo_geometry.dart'
+    show duoProbeEnabled, initDuoProbe, kDuoProbe;
 
-/// The iPhone Duo diagnostics probe (plan DUO-04), built into the app but
-/// compiled in only with `--dart-define=DUO_PROBE=1` on a debug or profile
-/// build ([kDuoProbe]). Every use sits behind that constant, so a normal
-/// build tree-shakes all of this away and behaves exactly as before.
+/// The iPhone Duo diagnostics probe (plan DUO-04), built into the app and
+/// switched on at run time ([duoProbeEnabled]): with
+/// `--dart-define=DUO_PROBE=1` on a debug or profile build ([kDuoProbe]),
+/// or in a release build installed from TestFlight (asked once before
+/// `runApp`, [initDuoProbe]). Every use sits behind that switch, so an App
+/// Store install, Android and tests (by default) behave exactly as without
+/// the probe: no probe widget, no gesture, no scene events.
+///
+/// It records geometry and lifecycle only, never app data: no text the
+/// user typed or sees, no keys, tokens, PINs or server names; taps are
+/// recorded only by position and only in the safe-area insets.
 ///
 /// It records, with timestamps, every change of:
 /// - the window's [MediaQuery]: size, padding, viewPadding, viewInsets,
@@ -134,9 +142,10 @@ abstract final class DuoProbe {
   /// Whether the overlay is shown.
   static final ValueNotifier<bool> visible = ValueNotifier<bool>(false);
 
-  /// Shows or hides the overlay; nothing without [kDuoProbe].
+  /// Shows or hides the overlay; nothing while the probe is off
+  /// ([duoProbeEnabled]).
   static void toggle() {
-    if (!kDuoProbe) return;
+    if (!duoProbeEnabled.value) return;
     visible.value = !visible.value;
   }
 }
@@ -211,7 +220,7 @@ MediaQueryData _engineMetrics(BuildContext context) =>
 const int kDuoProbeToggleFingers = 3;
 
 /// Records the probe's log and shows its overlay above [child] (the app's
-/// navigator). Only built when [kDuoProbe] is on.
+/// navigator). Only built while the probe is on ([duoProbeEnabled]).
 class DuoProbeHost extends StatefulWidget {
   const DuoProbeHost({
     super.key,

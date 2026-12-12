@@ -198,6 +198,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    duoProbeEnabled.addListener(_onDuoProbeChanged);
     if (_inDemoScope) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showDemoNotice());
     } else {
@@ -210,6 +211,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    duoProbeEnabled.removeListener(_onDuoProbeChanged);
     unawaited(_links?.cancel());
     _stopPhoneClosed?.call();
     if (!_inDemoScope) demoRuntime.removeListener(_onRuntimeDemoChanged);
@@ -226,6 +228,16 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       parent: ProviderScope.containerOf(context, listen: false),
       overrides: runtimeDemoOverrides(),
     );
+  }
+
+  /// The diagnostics probe is decided before `runApp` ([initDuoProbe]), so
+  /// this normally never fires. If it does, the probe's host comes or goes
+  /// around the routes; the navigator keeps its state ([_navigatorKey] is a
+  /// global key) and a probe turned off leaves no overlay behind.
+  void _onDuoProbeChanged() {
+    if (!mounted) return;
+    if (!duoProbeEnabled.value) DuoProbe.visible.value = false;
+    setState(() {});
   }
 
   void _onRuntimeDemoChanged() {
@@ -458,11 +470,14 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       locale: locale,
       builder: (context, child) {
         // Status bar style, scene background, adaptive layout and the
-        // Duo's fold, see [AppFrame]. The DUO_PROBE diagnostics build adds
-        // its recorder and overlay above every route.
+        // Duo's fold, see [AppFrame]. The diagnostics probe (DUO_PROBE
+        // build or TestFlight, [duoProbeEnabled]) adds its recorder and
+        // overlay above every route.
         final content = AppFrame(
           duoGeometry: duo.geometry,
-          child: kDuoProbe ? DuoProbeHost(service: duo, child: child!) : child!,
+          child: duoProbeEnabled.value
+              ? DuoProbeHost(service: duo, child: child!)
+              : child!,
         );
         // Ribbon rebuilds live when a tester flips the runtime demo toggle.
         return ValueListenableBuilder<bool>(

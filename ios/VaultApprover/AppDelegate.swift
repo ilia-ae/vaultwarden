@@ -408,8 +408,14 @@ final class PrivacyChannel: NSObject, FlutterStreamHandler {
 ///   (the Duo APIs exist from 27.1 on). Then pushes `state` with a new report
 ///   whenever it changes, and with `sceneEvents` every scene lifecycle
 ///   callback `SceneDelegate` forwards as `scene {event, time, state}`.
+/// - `sceneEvents {enabled}`: forward scene callbacks or not (the
+///   diagnostics probe was turned on or off while started).
 /// - `stop`: no more pushes.
 /// - `state` → the current report (or nil).
+/// - `isTestFlight` → whether this is a TestFlight install (a sandbox App
+///   Store receipt), on every iOS version the app runs on, not only 27.1+.
+///   Dart turns the diagnostics probe on in a release build that says yes;
+///   an App Store install never does.
 ///
 /// A report (iOS 27.1+): `seq` (counter), `hinge` (`UIHinge.Status`:
 /// unknown / closed / partiallyOpen / fullyOpen, or `none` without a hinge;
@@ -478,15 +484,33 @@ final class DuoChannel: NSObject {
       result(nil)
     case "state":
       result(stampedReport(force: true))
+    case "sceneEvents":
+      let args = call.arguments as? [String: Any]
+      forwardSceneEvents = started && ((args?["enabled"] as? Bool) ?? false)
+      result(nil)
+    case "isTestFlight":
+      result(DuoChannel.isTestFlightInstall)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
+  // MARK: Install source
+
+  /// A TestFlight install: its App Store receipt is the sandbox one. An App
+  /// Store install's is `receipt`, so it is never taken for TestFlight. (A
+  /// build installed from Xcode also has a sandbox receipt; Dart asks only
+  /// in a release build.)
+  static var isTestFlightInstall: Bool {
+    (Bundle.main as AppStoreReceiptLocating).appStoreReceiptURL?.lastPathComponent
+      == "sandboxReceipt"
+  }
+
   // MARK: Scene events (from SceneDelegate)
 
   /// A scene lifecycle callback: re-reads the geometry when the scene comes
-  /// back, and forwards the event to the DUO_PROBE build.
+  /// back, and forwards the event while Dart's diagnostics probe is on
+  /// (`start {sceneEvents}`, then `sceneEvents {enabled}`).
   func sceneEvent(_ name: String, scene: UIScene) {
     guard started else { return }
     if name == "didBecomeActive" || name == "willEnterForeground" {
@@ -702,6 +726,19 @@ final class DuoChannel: NSObject {
     }
   }
 }
+
+/// `Bundle.appStoreReceiptURL`, deprecated since iOS 18 in favour of
+/// StoreKit 2's `AppTransaction` (async, and it may ask the App Store). The
+/// receipt's location is still the simplest synchronous answer to "is this
+/// TestFlight" on every iOS the app supports (15+), and it is only read,
+/// never validated. Read through this protocol, so the one deliberate use
+/// of the deprecated property stays warning-free also once the deployment
+/// target reaches iOS 18 (a direct read warns from there on).
+private protocol AppStoreReceiptLocating {
+  var appStoreReceiptURL: URL? { get }
+}
+
+extension Bundle: AppStoreReceiptLocating {}
 
 /// An invisible, untouchable view that fills the Flutter view and tells
 /// `DuoChannel` when anything its report depends on may have changed: the

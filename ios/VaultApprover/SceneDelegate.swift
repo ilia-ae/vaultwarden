@@ -41,8 +41,9 @@ class SceneDelegate: FlutterSceneDelegate {
 
     // Every scene lifecycle callback goes to `DuoChannel` first (before
     // Flutter's own handling, so the native order is kept): it re-reads the
-    // fold when the scene comes back, and the DUO_PROBE diagnostics build
-    // logs these next to Flutter's AppLifecycleState (plan DUO-04).
+    // fold when the scene comes back, and the diagnostics probe (DUO_PROBE
+    // debug build or TestFlight) logs these next to Flutter's
+    // AppLifecycleState (plan DUO-04).
 
     override func sceneDidEnterBackground(_ scene: UIScene) {
         DuoChannel.current?.sceneEvent("didEnterBackground", scene: scene)

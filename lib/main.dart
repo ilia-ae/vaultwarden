@@ -10,6 +10,7 @@ import 'demo_fixtures.dart';
 import 'firebase_options.dart';
 import 'providers/service_providers.dart';
 import 'providers/session_provider.dart';
+import 'services/duo_geometry.dart' show initDuoProbe;
 import 'services/encrypted_shift_vector_store.dart';
 import 'services/secure_storage_service.dart';
 import 'services/settings_service.dart';
@@ -47,6 +48,11 @@ Future<void> main() async {
 
   // Pre-warm Liquid Glass shaders (prevents a white flash on first glass paint).
   await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
+
+  // The iPhone Duo diagnostics probe: on in the DUO_PROBE debug build and in
+  // TestFlight installs, never from the App Store. Decided before runApp so
+  // the widget tree never changes under a running app.
+  await initDuoProbe();
 
   runApp(
     LiquidGlassWidgets.wrap(

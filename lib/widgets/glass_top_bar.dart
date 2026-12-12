@@ -6,7 +6,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../debug/duo_probe.dart' show DuoProbe, kDuoProbe;
+import '../debug/duo_probe.dart' show DuoProbe, duoProbeEnabled;
 import '../glass.dart';
 import '../layout/adaptive.dart';
 import '../layout/panes.dart' show paneRegions;
@@ -202,11 +202,12 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// The DUO_PROBE diagnostics build ([kDuoProbe]) shows or hides its
-/// overlay on a long press of the title (besides the three-finger touch
-/// that works on every screen, see `DuoProbeHost`); every other build gets
-/// [title] as it is.
-Widget _probeToggle(Widget title) => kDuoProbe
+/// While the diagnostics probe is on ([duoProbeEnabled]: the DUO_PROBE
+/// build or a TestFlight install, decided before `runApp`) a long press of
+/// the title shows or hides its overlay (besides the three-finger touch
+/// that works on every screen, see `DuoProbeHost`); otherwise [title] is
+/// returned as it is.
+Widget _probeToggle(Widget title) => duoProbeEnabled.value
     ? GestureDetector(onLongPress: DuoProbe.toggle, child: title)
     : title;
 

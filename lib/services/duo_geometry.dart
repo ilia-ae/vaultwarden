@@ -342,7 +342,8 @@ String _rect(Rect r) =>
     '${_n(r.left)},${_n(r.top)} ${_n(r.width)}×${_n(r.height)}';
 
 /// A UIKit scene lifecycle callback the native side forwarded
-/// (`SceneDelegate`), for the DUO_PROBE diagnostics build only.
+/// (`SceneDelegate`), only while the diagnostics probe is on
+/// ([duoProbeEnabled]).
 @immutable
 class DuoSceneEvent {
   const DuoSceneEvent({
@@ -455,7 +456,11 @@ class DuoDisplayFeatures extends StatelessWidget {
 ///   change (UIKit has no change notification for reserved regions, so it
 ///   re-reads them on every hinge, trait and layout change), and, with
 ///   `sceneEvents`, every scene lifecycle callback as `scene`.
+/// - Dart → native `sceneEvents {enabled: bool}`: scene events on or off
+///   while started ([setSceneEvents]).
 /// - Dart → native `stop`.
+/// - Dart → native `isTestFlight` → bool, on every iOS version
+///   ([isTestFlight]).
 /// - native → Dart `state {seq, hinge, division, occlusion, verticalBarEdge,
 ///   layoutDirection, reduceTransparency, window, screen, sizeClass,
 ///   orientation}` (see [DuoState.fromMap]).
@@ -471,16 +476,44 @@ class DuoDisplayFeatures extends StatelessWidget {
 /// pass `supported: false`) and send native calls with
 /// `TestDefaultBinaryMessenger.handlePlatformMessage`.
 class DuoGeometryService {
-  DuoGeometryService({bool? supported, this.sceneEvents = false})
-      : _supported = supported ??
-            (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+  DuoGeometryService({bool? supported, bool sceneEvents = false})
+      : _sceneEvents = sceneEvents,
+        _supported = supported ?? _onIOS;
 
   static const channelName = 'com.vaultapprover.app/duo';
   static const MethodChannel _channel = MethodChannel(channelName);
 
-  /// Whether to ask the native side for scene lifecycle events
-  /// ([sceneEventStream]); only the DUO_PROBE build does.
-  final bool sceneEvents;
+  static bool get _onIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Asks the native side whether this is a TestFlight install (`true` only
+  /// for an iOS app with a sandbox App Store receipt: TestFlight, or a build
+  /// installed from Xcode; never an App Store install). False off iOS
+  /// ([supported], by default: on iOS), without a native side
+  /// ([MissingPluginException]), on any error and after [timeout]. Never
+  /// throws.
+  static Future<bool> isTestFlight({
+    bool? supported,
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    if (!(supported ?? _onIOS)) return false;
+    try {
+      final reply = await _channel
+          .invokeMethod<Object?>('isTestFlight')
+          .timeout(timeout, onTimeout: () => false);
+      return reply == true;
+    } catch (_) {
+      // MissingPluginException (no native side), PlatformException, or no
+      // binding yet.
+      return false;
+    }
+  }
+
+  /// Whether the native side forwards scene lifecycle events
+  /// ([sceneEventStream]); only while the diagnostics probe is on
+  /// ([duoProbeEnabled]), see [setSceneEvents].
+  bool get sceneEvents => _sceneEvents;
+  bool _sceneEvents;
 
   final bool _supported;
   bool _started = false;
@@ -530,6 +563,18 @@ class DuoGeometryService {
     } catch (_) {
       // PlatformException, an unexpected reply, or no binding yet.
     }
+  }
+
+  /// Turns the forwarding of scene lifecycle events on or off; a started
+  /// native side hears about it at once (`sceneEvents {enabled}`), a later
+  /// [start] asks for the new value.
+  void setSceneEvents(bool on) {
+    if (_disposed || _sceneEvents == on) return;
+    _sceneEvents = on;
+    if (!_started || !_ownsHandler) return;
+    unawaited(_channel.invokeMethod<void>('sceneEvents', <String, Object>{
+      'enabled': on
+    }).then<void>((_) {}, onError: (Object _) {}));
   }
 
   /// Stops the native reports and forgets the last one ([state] → null).
@@ -629,8 +674,8 @@ VoidCallback listenForPhoneClosed(
 
 /// The iPhone Duo diagnostics probe (plan DUO-04, `lib/debug/duo_probe.dart`)
 /// is compiled in: `--dart-define=DUO_PROBE=1` (or `=true`) on a debug or
-/// profile build. Never in a release build. A compile-time constant, so
-/// without the define every probe branch is tree-shaken away.
+/// profile build. Never in a release build: there only a TestFlight install
+/// turns the probe on, at run time ([duoProbeEnabled]).
 ///
 /// (`bool.fromEnvironment` would read `DUO_PROBE=1` as false: it accepts
 /// only `true`.)
@@ -638,11 +683,43 @@ const bool kDuoProbe =
     !kReleaseMode && (_probeDefine == '1' || _probeDefine == 'true');
 const String _probeDefine = String.fromEnvironment('DUO_PROBE');
 
+/// Whether the diagnostics probe is on in this run: in the DUO_PROBE build
+/// ([kDuoProbe]) and in a release build installed from TestFlight, decided
+/// once before `runApp` ([initDuoProbe]). Off in App Store installs, on
+/// Android and, by default, in tests; then the app is exactly as without
+/// the probe (no probe widget, no gesture, no scene events).
+///
+/// The App, the top bar's title, [DuoProbe.toggle] and the Duo bridge's
+/// scene events follow it; tests that turn it on must turn it off again.
+final ValueNotifier<bool> duoProbeEnabled = ValueNotifier<bool>(kDuoProbe);
+
+/// Decides [duoProbeEnabled] (call once, before `runApp`): on in the
+/// DUO_PROBE build, or in a [releaseBuild] whose native side reports a
+/// TestFlight install ([DuoGeometryService.isTestFlight]). A debug or
+/// profile build never asks: a build run from Xcode also carries a sandbox
+/// receipt, and there the define stays the only switch. Returns the value.
+Future<bool> initDuoProbe({
+  bool releaseBuild = kReleaseMode,
+  bool? supported,
+}) async {
+  final enabled = kDuoProbe ||
+      (releaseBuild &&
+          await DuoGeometryService.isTestFlight(supported: supported));
+  duoProbeEnabled.value = enabled;
+  return enabled;
+}
+
 /// The app's [DuoGeometryService], started on creation (on iOS) and disposed
-/// with its container. Scene events are forwarded only to the probe build.
+/// with its container. Scene events are forwarded only while the probe is
+/// on ([duoProbeEnabled]).
 final duoGeometryServiceProvider = Provider<DuoGeometryService>((ref) {
-  final service = DuoGeometryService(sceneEvents: kDuoProbe);
+  final service = DuoGeometryService(sceneEvents: duoProbeEnabled.value);
+  void followProbe() => service.setSceneEvents(duoProbeEnabled.value);
+  duoProbeEnabled.addListener(followProbe);
   unawaited(service.start());
-  ref.onDispose(service.dispose);
+  ref.onDispose(() {
+    duoProbeEnabled.removeListener(followProbe);
+    service.dispose();
+  });
   return service;
 });
