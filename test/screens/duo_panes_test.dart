@@ -1175,6 +1175,25 @@ void main() {
               expect(
                   inputsSide.contains(tester.getCenter(byId('pin_tool_$tool'))),
                   isTrue);
+              // Supporting cards fill the result pane under the result, so
+              // it is not left mostly empty (owner feedback 2026-12-15).
+              expect(
+                  find
+                      .descendant(
+                          of: byId('pin_results'),
+                          matching: find.byType(PinCard))
+                      .evaluate()
+                      .length,
+                  greaterThan(1),
+                  reason: tool);
+              if (tool == 'shift') {
+                expect(
+                    find.descendant(
+                        of: byId('pin_results'),
+                        matching: byId('pin_shift_encode')),
+                    findsOneWidget,
+                    reason: 'PIN Shift settings live under the result');
+              }
             }
           });
           expect(overflows, isEmpty);

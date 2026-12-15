@@ -187,7 +187,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
               input: input,
             ),
           ),
-          _aboutCard(l),
+          PinSideSlot(child: _aboutCard(l)),
         ],
       ),
     );

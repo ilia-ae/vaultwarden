@@ -54,9 +54,20 @@ final settingsServiceProvider = Provider<SettingsService>(
 );
 
 /// Theme mode: system (default), light, or dark. Persisted locally.
+/// A demo build's `DEMO_THEME` (store screenshots) wins for that run.
 final themeModeProvider = StateProvider<ThemeMode>(
-  (ref) => ref.watch(settingsServiceProvider).themeMode,
+  (ref) =>
+      themeModeForDemo(demoTheme) ??
+      ref.watch(settingsServiceProvider).themeMode,
 );
+
+/// The [ThemeMode] for a demo build's `DEMO_THEME`, or null.
+ThemeMode? themeModeForDemo(DemoTheme? theme) => switch (theme) {
+      DemoTheme.light => ThemeMode.light,
+      DemoTheme.dark => ThemeMode.dark,
+      DemoTheme.system => ThemeMode.system,
+      null => null,
+    };
 
 /// The screenshot pipeline passes --dart-define=DEMO_BANNER=off so store
 /// screenshots stay clean; every other demo build shows the ribbon.

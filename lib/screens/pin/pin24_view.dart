@@ -758,8 +758,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         _nicknameCard(l),
         _modeCard(l),
         PinResultSlot(child: _outputCard(l)),
-        _threatModelCard(l),
-        _cleanupCard(l),
+        PinSideSlot(child: _threatModelCard(l)),
+        PinSideSlot(child: _cleanupCard(l)),
       ],
     );
   }

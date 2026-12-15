@@ -529,7 +529,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
           if (_s.source == YkSource.ledger) _ledgerCard(l),
           if (_needsMaster) _masterCard(l),
           PinResultSlot(child: _resultCard(l, gate)),
-          _notesCard(l),
+          PinSideSlot(child: _notesCard(l)),
         ],
       ),
     );

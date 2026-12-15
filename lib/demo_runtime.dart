@@ -57,3 +57,26 @@ DemoStartTab? demoStartTabFor(String define, {required bool demo}) {
 /// This build's `DEMO_TAB`, see [demoStartTabFor].
 DemoStartTab? get demoStartTab =>
     demoStartTabFor(_demoTabDefine, demo: isDemoMode);
+
+/// The theme a demo build starts in (store screenshots are captured light
+/// or dark without touching the app's saved preference).
+enum DemoTheme { light, dark, system }
+
+/// `--dart-define=DEMO_THEME=light|dark|system`.
+const String _demoThemeDefine = String.fromEnvironment('DEMO_THEME');
+
+/// The [DemoTheme] named by [define] (case-insensitive), only in a
+/// compile-time demo build ([demo], `DEMO_MODE` ≠ off): null for a
+/// production build, an empty or unknown value. It wins over a saved theme
+/// for that run and is not saved; the tester's runtime demo never reads it.
+DemoTheme? demoThemeFor(String define, {required bool demo}) {
+  if (!demo) return null;
+  final name = define.trim().toLowerCase();
+  for (final theme in DemoTheme.values) {
+    if (theme.name == name) return theme;
+  }
+  return null;
+}
+
+/// This build's `DEMO_THEME`, see [demoThemeFor].
+DemoTheme? get demoTheme => demoThemeFor(_demoThemeDefine, demo: isDemoMode);

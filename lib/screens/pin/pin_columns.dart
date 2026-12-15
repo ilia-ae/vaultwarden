@@ -19,6 +19,19 @@ class PinResultSlot extends StatelessWidget {
 /// Set by the PIN section in the two-pane tiers: what goes above and below
 /// a tool's inputs in the inputs pane (the tool picker and notes, the
 /// legacy-tools switch).
+/// Marks a supporting card (settings, notes, explanations) that belongs in
+/// the results pane on two-pane windows, under the [PinResultSlot] cards, so
+/// the second pane is not left mostly empty. On compact windows it stays in
+/// place in the single column. Transparent otherwise.
+class PinSideSlot extends StatelessWidget {
+  const PinSideSlot({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 class PinPaneScope extends InheritedWidget {
   const PinPaneScope({
     super.key,
@@ -66,7 +79,7 @@ class PinColumns extends StatelessWidget {
       [
         scope.header,
         for (final c in children)
-          if (c is! PinResultSlot) c,
+          if (c is! PinResultSlot && c is! PinSideSlot) c,
         scope.footer,
       ],
     );
@@ -75,6 +88,8 @@ class PinColumns extends StatelessWidget {
       [
         for (final c in children)
           if (c is PinResultSlot) c,
+        for (final c in children)
+          if (c is PinSideSlot) c,
       ],
     );
     final layout = scope.layout;
