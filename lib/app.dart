@@ -24,28 +24,17 @@ import 'services/link_service.dart';
 import 'services/live_activity_service.dart';
 import 'services/settings_service.dart';
 import 'services/settings_sync.dart';
+import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'utils/external_picker.dart';
 import 'widgets/app_background.dart';
 import 'widgets/brand_mark.dart';
 
+export 'theme/app_theme.dart' show appTheme;
+
 /// True once Firebase.initializeApp succeeded (set in main). Gates all cloud
 /// sync — when false, FirebaseAuth/Firestore are never touched.
 bool firebaseReady = false;
-
-/// Floating, rounded, dark translucent SnackBar — same in light and dark so the
-/// default Material 3 light bar never jars against the dark theme.
-SnackBarThemeData _snackBarTheme(AppTokens t) => SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(t.shapes.snackBar)),
-      ),
-      backgroundColor: t.palette.snackBar,
-      contentTextStyle:
-          TextStyle(color: t.palette.onSnackBar, fontSize: t.text.body),
-      elevation: t.elevation.snackBar,
-      insetPadding: t.density.snackBarInset,
-    );
 
 /// Local settings store. Overridden in main() with a loaded instance; the
 /// settings providers below read their initial values from it, and the App
@@ -565,85 +554,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-/// The app's theme for [brightness] in [style]. One definition for the light
-/// and dark variants (and for widget tests that need the real dialog, snack
-/// bar and app bar styling), built from the style's tokens ([tokensFor]),
-/// which it carries as a theme extension ([AppTokens.of]).
-///
-/// The accent is the style's ([AppPalette.accent]; Night Glass: the system
-/// blue, plan DUO-34);
-/// [highContrast] picks its Increase Contrast variant (MaterialApp's
-/// high-contrast themes).
-///
-/// The accent rule: the blue is only for the active top tab's underline
-/// (and the side rail's indicator, which does the same job) and Approve,
-/// which sets it itself ([requestDecisionButtons]). Material would put
-/// `primary` on every text, outlined and filled button, on a focused
-/// field's border and label and on spinners, so those defaults are neutral
-/// here. Blue text would also miss 4.5:1 on the dialog surface (#007AFF on
-/// #E6E8EE is 3.28:1, #0A84FF on #272A2F is 3.95:1).
-ThemeData appTheme(
-  Brightness brightness, {
-  bool highContrast = false,
-  AppStyle style = AppStyle.nightGlass,
-}) {
-  final tokens = tokensFor(style, brightness, highContrast: highContrast);
-  final cs = tokens.colorScheme;
-  final focusedSide = BorderSide(color: cs.onSurface, width: 2);
-  // Pill: Material's own stadium (null); rect: the style's corner.
-  final buttonShape = tokens.shapes.buttonBorder(tokens.components.buttons);
-  return ThemeData(
-    useMaterial3: true,
-    colorScheme: cs,
-    // The AppBackground scene shows through every screen.
-    scaffoldBackgroundColor: Colors.transparent,
-    fontFamily: tokens.text.uiFamily,
-    extensions: [tokens],
-    snackBarTheme: _snackBarTheme(tokens),
-    // A transparent AppBar would otherwise pick light icons (it reads
-    // its see-through colour as dark): white on the light scene.
-    appBarTheme: AppBarTheme(
-      systemOverlayStyle: systemOverlayStyleFor(brightness),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: cs.onSurface,
-        shape: buttonShape,
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: cs.onSurface,
-        shape: buttonShape,
-      ),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: cs.onSurface,
-        foregroundColor: cs.surface,
-        shape: buttonShape,
-      ),
-    ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: cs.onSurfaceVariant,
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      // Every app field is outlined with the default radius; a field with
-      // its own shape sets its own focusedBorder (PinTextField).
-      focusedBorder: OutlineInputBorder(borderSide: focusedSide),
-      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => TextStyle(
-          color: states.contains(WidgetState.error)
-              ? cs.error
-              : states.contains(WidgetState.focused)
-                  ? cs.onSurface
-                  : cs.onSurfaceVariant,
-        ),
-      ),
-    ),
-  );
 }
 
 /// What [MaterialApp.builder] puts around every route: the window's

@@ -213,10 +213,16 @@ class ChromeSurface extends StatelessWidget {
       );
     }
     final contrast = MediaQuery.highContrastOf(context);
+    // A flat style ([AppChrome.glass] off) draws its own hairline edge;
+    // Increase Contrast makes any edge a visible one.
+    final flatEdge = t.chrome.glass ? null : t.chrome.flatEdge;
     final edge = contrast
         ? BorderSide(
             color: chromeEdgeColor(Theme.of(context).colorScheme, t.chrome))
-        : BorderSide.none;
+        : flatEdge != null
+            ? BorderSide(color: flatEdge)
+            : BorderSide.none;
+    final hasEdge = contrast || flatEdge != null;
     ShapeBorder outline(BorderSide side) => switch (shape) {
           LiquidRoundedSuperellipse(:final borderRadius) =>
             RoundedSuperellipseBorder(
@@ -227,6 +233,11 @@ class ChromeSurface extends StatelessWidget {
           _ => Border(bottom: side),
         };
     final plain = outline(BorderSide.none);
+    // A flat style's floating surfaces (rounded: the rail, the panel) keep
+    // their lift ([AppChrome.flatShadows]); the edge-to-edge bar has none.
+    final shadows = t.chrome.glass || plain is Border
+        ? const <BoxShadow>[]
+        : t.chrome.flatShadows;
     // The edge is painted over the surface, not inside it: a border would
     // pad the child and squeeze the fixed-height bar.
     Widget surface = DecoratedBox(
@@ -234,22 +245,28 @@ class ChromeSurface extends StatelessWidget {
           ShapeDecoration(color: solidChromeColor(settings), shape: plain),
       child: child,
     );
-    if (contrast) {
+    if (hasEdge) {
       surface = DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(shape: outline(edge)),
         child: surface,
       );
     }
-    if (clipBehavior == Clip.none) return surface;
+    Widget lifted(Widget clipped) => shadows.isEmpty
+        ? clipped
+        : DecoratedBox(
+            decoration: ShapeDecoration(shape: plain, shadows: shadows),
+            child: clipped,
+          );
+    if (clipBehavior == Clip.none) return lifted(surface);
     if (plain is Border) {
       return ClipRect(clipBehavior: clipBehavior, child: surface);
     }
-    return ClipPath(
+    return lifted(ClipPath(
       clipper: ShapeBorderClipper(
           shape: plain, textDirection: Directionality.maybeOf(context)),
       clipBehavior: clipBehavior,
       child: surface,
-    );
+    ));
   }
 }

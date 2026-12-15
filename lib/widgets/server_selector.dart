@@ -105,11 +105,12 @@ class _RegionPill extends StatelessWidget {
                 color: selected
                     ? OptionPill.selectedFill(AppTokens.of(context))
                     : Colors.transparent,
-                shape: StadiumBorder(
-                  side: selected
-                      ? BorderSide.none
-                      : OptionPill.unselectedSide(cs),
-                ),
+                shape: AppTokens.of(context).shapes.capsule(
+                      AppTokens.of(context).components.buttons,
+                      side: selected
+                          ? BorderSide.none
+                          : OptionPill.unselectedSide(cs),
+                    ),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,

@@ -1511,7 +1511,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     } else {
       body = _passwordResult(l, out);
     }
-    return PinCard(title: l.pin24SectionOutput, children: body);
+    return PinCard(title: l.pin24SectionOutput, result: true, children: body);
   }
 
   String _errorText(AppLocalizations l, _Pin24Output out) =>
@@ -1567,26 +1567,29 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         },
       ),
       if (_revealPin)
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHighest
-                  .withValues(alpha: 0.5),
-              borderRadius:
-                  BorderRadius.circular(AppTokens.of(context).shapes.cell),
-            ),
-            child: Semantics(
-              identifier: 'pin24_pin_text',
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(pin,
-                    softWrap: false,
-                    style: pinMono(context, size: pinType(context).title3)),
+        // Resolved in place (the card may be inverse, [InverseResult]).
+        Builder(
+          builder: (context) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest
+                    .withValues(alpha: 0.5),
+                borderRadius:
+                    BorderRadius.circular(AppTokens.of(context).shapes.cell),
+              ),
+              child: Semantics(
+                identifier: 'pin24_pin_text',
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(pin,
+                      softWrap: false,
+                      style: pinMono(context, size: pinType(context).title3)),
+                ),
               ),
             ),
           ),
@@ -1613,27 +1616,29 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         },
       ),
       if (_showFull) ...[
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHighest
-                  .withValues(alpha: 0.5),
-              borderRadius:
-                  BorderRadius.circular(AppTokens.of(context).shapes.cell),
-            ),
-            child: Semantics(
-              identifier: 'pin24_full_password',
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(withVisibleSpaces(full),
-                    softWrap: false,
-                    style: pinMono(context, size: pinType(context).headline)),
+        Builder(
+          builder: (context) => Directionality(
+            textDirection: TextDirection.ltr,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest
+                    .withValues(alpha: 0.5),
+                borderRadius:
+                    BorderRadius.circular(AppTokens.of(context).shapes.cell),
+              ),
+              child: Semantics(
+                identifier: 'pin24_full_password',
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(withVisibleSpaces(full),
+                      softWrap: false,
+                      style: pinMono(context, size: pinType(context).headline)),
+                ),
               ),
             ),
           ),
@@ -1674,18 +1679,20 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         textDirection: TextDirection.ltr,
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(
-            withVisibleSpaces(chunked(password, 4).join(' ')),
-            softWrap: false,
-            maxLines: 1,
-            style: pinMono(
-              context,
-              size: pinType(context).emphasis,
-              weight: pinType(context).bold,
-              color: AppTokens.of(context).palette.pinOkText,
-              letterSpacing: pinType(context).digitTracking,
-            ),
-          ),
+          // Resolved in place (the card may be inverse, [InverseResult]).
+          child: Builder(
+              builder: (context) => Text(
+                    withVisibleSpaces(chunked(password, 4).join(' ')),
+                    softWrap: false,
+                    maxLines: 1,
+                    style: pinMono(
+                      context,
+                      size: pinType(context).emphasis,
+                      weight: pinType(context).bold,
+                      color: AppTokens.of(context).palette.pinOkText,
+                      letterSpacing: pinType(context).digitTracking,
+                    ),
+                  )),
         ),
       ),
     );
@@ -1698,28 +1705,30 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
           onCopy: () => _copy(password),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  for (final chunk in chunked(password, 4))
-                    Text(
-                      withVisibleSpaces(chunk),
-                      softWrap: false,
-                      style: pinMono(
-                        context,
-                        size: pinType(context).title2,
-                        weight: pinType(context).bold,
-                        color: AppTokens.of(context).palette.pinOkText,
-                        letterSpacing: pinType(context).digitTrackingWide,
+            child: Builder(
+                builder: (context) => Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 14,
+                        runSpacing: 6,
+                        children: [
+                          for (final chunk in chunked(password, 4))
+                            Text(
+                              withVisibleSpaces(chunk),
+                              softWrap: false,
+                              style: pinMono(
+                                context,
+                                size: pinType(context).title2,
+                                weight: pinType(context).bold,
+                                color: AppTokens.of(context).palette.pinOkText,
+                                letterSpacing:
+                                    pinType(context).digitTrackingWide,
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
-                ],
-              ),
-            ),
+                    )),
           ),
         ),
       ),

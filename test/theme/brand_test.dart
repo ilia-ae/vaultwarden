@@ -131,6 +131,8 @@ void main() {
         'auth_request_card.dart',
         'glass_side_rail.dart',
         'glass_top_bar.dart',
+        // The underline variant's active-tab indicator (Console, STY-05).
+        'segmented_tabs.dart',
       ]);
     });
   });

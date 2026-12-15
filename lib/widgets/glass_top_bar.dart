@@ -144,13 +144,10 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            title,
+                            tokens.text.barTitleText(title),
                             maxLines: 1,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: tokens.text.title1,
-                              fontWeight: tokens.text.bold,
-                              letterSpacing: tokens.text.titleTracking,
-                            ),
+                            style: tokens.text
+                                .barTitleStyle(theme.textTheme.titleLarge),
                           ),
                         ),
                       ),
@@ -334,16 +331,23 @@ class _TextTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final type = AppTokens.of(context).text;
-    final n = labels.length;
     final animation = controller.animation!;
     // One weight for every state: selecting a tab never reflows its label,
     // so the underline measured below always matches it.
-    final style = DefaultTextStyle.of(context).style.merge(TextStyle(
+    final plain = DefaultTextStyle.of(context).style.merge(TextStyle(
           fontSize: type.subhead,
           fontWeight: type.semibold,
           // A tight line box: the label sits close above its underline.
           height: 1.2,
         ));
+    // A style with monospaced-capital labels sets its tabs that way, a
+    // size down.
+    final caps = type.labelStyle == LabelStyle.monoCaps;
+    final style =
+        caps ? type.label(plain.copyWith(fontSize: type.footnote))! : plain;
+    final labels = caps
+        ? [for (final label in this.labels) type.labelText(label)]
+        : this.labels;
     return LayoutBuilder(builder: (context, outer) {
       final span = pane;
       if (span != null && outer.hasBoundedWidth) {
@@ -356,12 +360,12 @@ class _TextTabs extends StatelessWidget {
             left: left,
             right: math.max(0.0, outer.maxWidth - left - group),
           ),
-          child: _row(context, n, animation, style, cs),
+          child: _row(context, labels, animation, style, cs),
         );
       }
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: _sideMargin(outer.maxWidth)),
-        child: _row(context, n, animation, style, cs),
+        child: _row(context, labels, animation, style, cs),
       );
     });
   }
@@ -373,8 +377,9 @@ class _TextTabs extends StatelessWidget {
     return math.max(_margin, (width - GlassTopBar.maxTabsWidth) / 2);
   }
 
-  Widget _row(BuildContext context, int n, Animation<double> animation,
-      TextStyle style, ColorScheme cs) {
+  Widget _row(BuildContext context, List<String> labels,
+      Animation<double> animation, TextStyle style, ColorScheme cs) {
+    final n = labels.length;
     return LayoutBuilder(
       builder: (context, constraints) {
         final cell = constraints.maxWidth / n;
@@ -397,7 +402,7 @@ class _TextTabs extends StatelessWidget {
                 child: Row(
                   children: [
                     for (var i = 0; i < n; i++)
-                      Expanded(child: _tab(context, i, style, cs)),
+                      Expanded(child: _tab(context, i, labels[i], style, cs)),
                   ],
                 ),
               ),
@@ -438,7 +443,8 @@ class _TextTabs extends StatelessWidget {
     );
   }
 
-  Widget _tab(BuildContext context, int i, TextStyle style, ColorScheme cs) {
+  Widget _tab(BuildContext context, int i, String label, TextStyle style,
+      ColorScheme cs) {
     final ids = identifiers;
     final animation = controller.animation!;
     return Semantics(
@@ -473,7 +479,7 @@ class _TextTabs extends StatelessWidget {
                   // bar instead of clipping it.
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    labels[i],
+                    label,
                     maxLines: 1,
                     softWrap: false,
                     style: style.copyWith(

@@ -177,10 +177,15 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
     final theme = Theme.of(context);
     final t = AppTokens.of(context);
     final cs = theme.colorScheme;
-    final base = DefaultTextStyle.of(context).style.merge(
+    // A style with monospaced-capital labels sets its tabs that way too,
+    // a size down (mockup B).
+    final caps = t.text.labelStyle == LabelStyle.monoCaps;
+    final plain = DefaultTextStyle.of(context).style.merge(
           (theme.textTheme.labelLarge ?? TextStyle(fontSize: t.text.body))
               .copyWith(fontWeight: t.text.medium),
         );
+    final base =
+        caps ? t.text.label(plain.copyWith(fontSize: t.text.caption1))! : plain;
     // Measured at the selected (heavier) weight, so selecting a segment
     // never reflows its label.
     final measureStyle = base.copyWith(fontWeight: t.text.semibold);
@@ -195,7 +200,10 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
               (constraints.maxWidth - 2 * SegmentedTabs.inset) / n;
           final available =
               math.max(segmentWidth - 2 * SegmentedTabs._hPad, 1.0);
-          final texts = [for (var i = 0; i < n; i++) _display(i)];
+          final texts = [
+            for (var i = 0; i < n; i++)
+              caps ? t.text.labelText(_display(i)) : _display(i),
+          ];
           // Labels a little too long for one line all shrink together
           // (like UISegmentedControl) rather than one of them wrapping.
           final shrink = _LabelFit.uniformShrink(
@@ -274,8 +282,9 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                         child: DecoratedBox(
                           key: SegmentedTabs.thumbKey,
                           decoration: underline
+                              // The active tab's indicator: the accent.
                               ? ShapeDecoration(
-                                  color: cs.onSurface,
+                                  color: cs.primary,
                                   shape: t.shapes.rounded(t.shapes.indicator),
                                 )
                               : _decoration(
@@ -331,7 +340,9 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
     required bool selected,
   }) {
     final ids = widget.identifiers;
-    final label = widget.segments[index].label;
+    final label = type.labelStyle == LabelStyle.monoCaps
+        ? type.labelText(widget.segments[index].label)
+        : widget.segments[index].label;
     final count = _count(index);
     return Semantics(
       container: true,

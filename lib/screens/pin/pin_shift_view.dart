@@ -1537,6 +1537,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     ]);
     final chosen = _usingSaved ? _selected : null;
     return PinCard(
+      result: true,
       title: _stepTitle(
           step,
           chosen == null
@@ -1672,51 +1673,54 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     String? semantics,
     bool sticky = false,
     bool showLabel = true,
-  }) {
-    final theme = Theme.of(context);
-    final dense = PinViewport.denseOf(context);
-    final spoken = semantics ?? '$label: ${value.split('').join(' ')}';
-    final row = Semantics(
-      identifier: identifier,
-      container: true,
-      label: spoken,
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showLabel) ...[
-              Text(label, style: theme.textTheme.labelLarge),
-              SizedBox(height: dense ? 4 : 6),
-            ],
-            // The source page's 56×72 / 32 px cells, scaled for a phone.
-            PinDigitCells(
+  }) =>
+      // Resolved where it sits: the result card may be an inverse one
+      // ([InverseResult]).
+      Builder(builder: (context) {
+        final dense = PinViewport.denseOf(context);
+        final spoken = semantics ?? '$label: ${value.split('').join(' ')}';
+        final row = Semantics(
+          identifier: identifier,
+          container: true,
+          label: spoken,
+          child: ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showLabel) ...[
+                  Text(label, style: Theme.of(context).textTheme.labelLarge),
+                  SizedBox(height: dense ? 4 : 6),
+                ],
+                // The source page's 56×72 / 32 px cells, scaled for a phone.
+                PinDigitCells(
+                  value: value,
+                  tone: tone,
+                  cellWidth: 48,
+                  cellHeight: dense ? 52 : 64,
+                  fontSize: dense
+                      ? pinType(context).title1
+                      : pinType(context).display,
+                ),
+              ],
+            ),
+          ),
+        );
+        if (!sticky) return row;
+        return PinStickyResult(
+          strip: PinResultStrip(
+            label: label,
+            semanticsLabel: spoken,
+            child: PinDigitCells(
               value: value,
               tone: tone,
-              cellWidth: 48,
-              cellHeight: dense ? 52 : 64,
-              fontSize:
-                  dense ? pinType(context).title1 : pinType(context).display,
+              cellWidth: 34,
+              cellHeight: 40,
+              fontSize: pinType(context).title2,
             ),
-          ],
-        ),
-      ),
-    );
-    if (!sticky) return row;
-    return PinStickyResult(
-      strip: PinResultStrip(
-        label: label,
-        semanticsLabel: spoken,
-        child: PinDigitCells(
-          value: value,
-          tone: tone,
-          cellWidth: 34,
-          cellHeight: 40,
-          fontSize: pinType(context).title2,
-        ),
-      ),
-      child: row,
-    );
-  }
+          ),
+          child: row,
+        );
+      });
 
   /// The per-digit table. With [maskVector] (a saved vector) its column and
   /// the formula show a fixed mask instead of the vector's digits.
@@ -1725,57 +1729,62 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     String pin,
     String vector, {
     required bool maskVector,
-  }) {
-    final theme = Theme.of(context);
-    final p = AppTokens.of(context).palette;
-    final rows = shiftBreakdown(pin, vector, decode: _decode);
-    final sign = _decode ? '−' : '+';
-    Widget cell(String text, {bool header = false, Color? color}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-          child: Text(
-            text,
-            style: header
-                ? theme.textTheme.labelMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-                : pinMono(context,
-                    size: pinType(context).footnote, color: color),
-          ),
-        );
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder(
-            horizontalInside: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+  }) =>
+      // Its colours resolve where it sits: the result card may be an
+      // inverse one ([InverseResult]).
+      Builder(builder: (context) {
+        final theme = Theme.of(context);
+        final p = AppTokens.of(context).palette;
+        final rows = shiftBreakdown(pin, vector, decode: _decode);
+        final sign = _decode ? '−' : '+';
+        Widget cell(String text, {bool header = false, Color? color}) =>
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+              child: Text(
+                text,
+                style: header
+                    ? theme.textTheme.labelMedium
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                    : pinMono(context,
+                        size: pinType(context).footnote, color: color),
+              ),
+            );
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              border: TableBorder(
+                horizontalInside: BorderSide(
+                  color:
+                      theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              children: [
+                TableRow(children: [
+                  cell('#', header: true),
+                  cell(l.pinShiftColInput, header: true),
+                  cell(l.pinShiftColVector, header: true),
+                  cell(l.pinShiftColFormula, header: true),
+                  cell(l.pinShiftColOutput, header: true),
+                ]),
+                for (final r in rows)
+                  TableRow(children: [
+                    cell('${r.position}'),
+                    cell('${r.input}', color: p.pinText(_inputTone)),
+                    cell(maskVector ? _mask : '${r.vector}',
+                        color: p.pinText(_vectorTone)),
+                    cell(maskVector
+                        ? '(${r.input} $sign $_mask) mod 10'
+                        : r.formula),
+                    cell('${r.output}', color: p.pinText(_outputTone)),
+                  ]),
+              ],
             ),
           ),
-          children: [
-            TableRow(children: [
-              cell('#', header: true),
-              cell(l.pinShiftColInput, header: true),
-              cell(l.pinShiftColVector, header: true),
-              cell(l.pinShiftColFormula, header: true),
-              cell(l.pinShiftColOutput, header: true),
-            ]),
-            for (final r in rows)
-              TableRow(children: [
-                cell('${r.position}'),
-                cell('${r.input}', color: p.pinText(_inputTone)),
-                cell(maskVector ? _mask : '${r.vector}',
-                    color: p.pinText(_vectorTone)),
-                cell(maskVector
-                    ? '(${r.input} $sign $_mask) mod 10'
-                    : r.formula),
-                cell('${r.output}', color: p.pinText(_outputTone)),
-              ]),
-          ],
-        ),
-      ),
-    );
-  }
+        );
+      });
 
   // ── Settings ──
 

@@ -301,7 +301,7 @@ class RequestRow extends StatelessWidget {
         );
         final trust = ipTrust;
         final Widget content = table
-            ? _tableRow(context, t, theme, address, time)
+            ? _tableRow(context, t, theme, l, address, trust, time)
             : _cardRow(context, t, theme, l, address, trust, time);
         return MergeSemantics(
           child: Semantics(
@@ -339,7 +339,9 @@ class RequestRow extends StatelessWidget {
           t.shapes.tile,
           side: selected
               ? BorderSide(
-                  color: cs.onSurface.withValues(alpha: 0.55), width: 1.5)
+                  color: t.palette.selectedFrame ??
+                      cs.onSurface.withValues(alpha: 0.55),
+                  width: 1.5)
               : BorderSide(
                   color: contrast
                       ? t.palette.hairlineHighContrast
@@ -404,10 +406,30 @@ class RequestRow extends StatelessWidget {
     BuildContext context,
     AppTokens t,
     ThemeData theme,
+    AppLocalizations l,
     Widget address,
+    bool? trust,
     Widget time,
   ) {
     final cs = theme.colorScheme;
+    // The address column: the address, and under it what the app knows
+    // of it ("known" / "denied", mockup B), in the label face.
+    if (trust != null) {
+      address = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          address,
+          Text(
+            t.text.labelText(trust ? l.ipTrusted : l.ipDenied),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.text.label(theme.textTheme.labelSmall?.copyWith(
+              color: trust ? t.palette.successText : cs.error,
+            )),
+          ),
+        ],
+      );
+    }
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: gutter),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -417,6 +439,15 @@ class RequestRow extends StatelessWidget {
             : null,
         border: Border(bottom: BorderSide(color: t.palette.hairline)),
       ),
+      // The selected row: a bar along its start edge (mockup B), in the
+      // text colour — the accent is kept for Approve and the active tab —
+      // drawn over the row so the content does not move.
+      foregroundDecoration: selected
+          ? BoxDecoration(
+              border: BorderDirectional(
+                  start: BorderSide(color: cs.onSurface, width: 3)),
+            )
+          : null,
       child: Row(
         children: [
           Expanded(
@@ -1084,9 +1115,11 @@ class VerifyPane extends StatelessWidget {
                 children: [
                   DecisionButtons(
                     flex: const [1, 1.4],
+                    stack: tokens.components.stackDecision,
                     children: requestDecisionButtons(
                       l: l,
                       cs: cs,
+                      tonalDeny: tokens.components.stackDecision,
                       isLoading: isLoading,
                       canApprove: canApprove,
                       onDeny: onDeny,
@@ -1112,9 +1145,14 @@ class VerifyPane extends StatelessWidget {
                 ],
               )
             : DecisionButtons(
+                stack: tokens.components.stackDecision,
                 children: requestDecisionButtons(
                   l: l,
                   cs: cs,
+                  tonalDeny: tokens.components.stackDecision,
+                  height: tokens.components.stackDecision
+                      ? tokens.density.paneButtonHeight
+                      : null,
                   isLoading: isLoading,
                   canApprove: canApprove,
                   onDeny: onDeny,
@@ -1267,6 +1305,7 @@ class VerifyDecisionBar extends StatelessWidget {
                 children: requestDecisionButtons(
                   l: l,
                   cs: cs,
+                  tonalDeny: AppTokens.of(context).components.stackDecision,
                   isLoading: isLoading,
                   canApprove: live.isActionableAt(now) &&
                       live.fingerprint != null &&

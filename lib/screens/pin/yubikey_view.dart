@@ -961,7 +961,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
         ),
       ),
     ]);
-    return PinCard(title: l.pinYkSectionResult, children: body);
+    return PinCard(title: l.pinYkSectionResult, result: true, children: body);
   }
 
   List<Widget> _values(AppLocalizations l, YkResponse result) {
@@ -1022,52 +1022,55 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     return out;
   }
 
-  Widget _keyBlock(AppLocalizations l, YkKeyResult k) {
-    final theme = Theme.of(context);
-    return Semantics(
-      identifier: 'yk_result_${k.serial}',
-      container: true,
-      explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+  Widget _keyBlock(AppLocalizations l, YkKeyResult k) =>
+      // Resolved where it sits: the result card may be an inverse one
+      // ([InverseResult]).
+      Builder(builder: (context) {
+        final theme = Theme.of(context);
+        return Semantics(
+          identifier: 'yk_result_${k.serial}',
+          container: true,
+          explicitChildNodes: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.key_outlined, size: 18),
-              const SizedBox(width: 8),
-              // One line, never broken inside the number.
-              Flexible(
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(k.serial,
-                        softWrap: false,
-                        style: pinMono(context,
-                            size: pinType(context).callout,
-                            weight: pinType(context).bold)),
+              Row(
+                children: [
+                  const Icon(Icons.key_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  // One line, never broken inside the number.
+                  Flexible(
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(k.serial,
+                            softWrap: false,
+                            style: pinMono(context,
+                                size: pinType(context).callout,
+                                weight: pinType(context).bold)),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
+              if (k.entryNames.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Semantics(
+                  identifier: 'yk_entries_${k.serial}',
+                  child: PinCaption(
+                      l.pinYkEntries(ltrIsolate(k.entryNames.join(' · ')))),
+                ),
+              ],
+              if (k.errorCode != null)
+                PinNotice(l.pinYkKeyError, kind: PinNoticeKind.error)
+              else
+                for (final f in k.values.keys) _valueRow(l, theme, k, f),
             ],
           ),
-          if (k.entryNames.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Semantics(
-              identifier: 'yk_entries_${k.serial}',
-              child: PinCaption(
-                  l.pinYkEntries(ltrIsolate(k.entryNames.join(' · ')))),
-            ),
-          ],
-          if (k.errorCode != null)
-            PinNotice(l.pinYkKeyError, kind: PinNoticeKind.error)
-          else
-            for (final f in k.values.keys) _valueRow(l, theme, k, f),
-        ],
-      ),
-    );
-  }
+        );
+      });
 
   String _originLabel(AppLocalizations l, YkOrigin? origin) => switch (origin) {
         YkOrigin.ledger => l.pinYkOriginLedger,
@@ -1126,161 +1129,164 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
   }
 
   Widget _valueRow(
-      AppLocalizations l, ThemeData theme, YkKeyResult k, String field) {
-    final id = '${k.serial}_$field';
-    final shown = _revealed.contains('${k.serial}/$field');
-    final value = k.values[field]!;
-    final fieldLabel = '$field ${ykFields[field]!.name}';
-    final problems = [
-      for (final p in k.valueProblems[field] ?? const <YkValueProblem>[])
-        _valueProblem(l, p),
-      for (final p in k.ledgerProblems[field] ?? const <YkLedgerProblem>[])
-        _ledgerProblem(l, p),
-    ];
-    final warnings =
-        _warnings(l, k.warnings[field] ?? const <YkLedgerWarning>[]);
-    final valueStyle = pinMono(
-      context,
-      size: pinType(context).headline,
-      color: problems.isEmpty ? null : theme.colorScheme.error,
-    );
-    return Semantics(
-      identifier: 'yk_row_$id',
-      container: true,
-      explicitChildNodes: true,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Name at the start, origin at the end, at least 8 apart (in
-            // RTL too); at large text the origin moves to its own line.
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 2,
+          AppLocalizations l, ThemeData theme, YkKeyResult k, String field) =>
+      // Resolved where it sits: the result card may be an inverse one
+      // ([InverseResult]).
+      Builder(builder: (context) {
+        final id = '${k.serial}_$field';
+        final shown = _revealed.contains('${k.serial}/$field');
+        final value = k.values[field]!;
+        final fieldLabel = '$field ${ykFields[field]!.name}';
+        final problems = [
+          for (final p in k.valueProblems[field] ?? const <YkValueProblem>[])
+            _valueProblem(l, p),
+          for (final p in k.ledgerProblems[field] ?? const <YkLedgerProblem>[])
+            _ledgerProblem(l, p),
+        ];
+        final warnings =
+            _warnings(l, k.warnings[field] ?? const <YkLedgerWarning>[]);
+        final valueStyle = pinMono(
+          context,
+          size: pinType(context).headline,
+          color: problems.isEmpty ? null : theme.colorScheme.error,
+        );
+        return Semantics(
+          identifier: 'yk_row_$id',
+          container: true,
+          explicitChildNodes: true,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    fieldLabel,
-                    style: pinMono(context,
-                        size: pinType(context).footnote,
-                        color: theme.colorScheme.onSurfaceVariant),
-                  ),
+                // Name at the start, origin at the end, at least 8 apart (in
+                // RTL too); at large text the origin moves to its own line.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        fieldLabel,
+                        style: pinMono(context,
+                            size: pinType(context).footnote,
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                    Text(
+                      _originLabel(l, k.origins[field]),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  _originLabel(l, k.origins[field]),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        identifier: 'yk_value_$id',
+                        label: shown ? null : l.pinYkValueHidden,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          // Groups of four: long values wrap between groups,
+                          // never inside one.
+                          child: shown
+                              ? Wrap(
+                                  spacing: 8,
+                                  runSpacing: 2,
+                                  children: [
+                                    for (final chunk in chunked(value, 4))
+                                      Text(withVisibleSpaces(chunk),
+                                          softWrap: false, style: valueStyle),
+                                  ],
+                                )
+                              : Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(_hiddenValue,
+                                        softWrap: false, style: valueStyle),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    Semantics(
+                      identifier: 'yk_reveal_$id',
+                      child: IconButton(
+                        tooltip: shown
+                            ? l.pinHideField(fieldLabel)
+                            : l.pinShowField(fieldLabel),
+                        icon: Icon(shown
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility),
+                        onPressed: () {
+                          _session.touch();
+                          setState(() {
+                            if (!_revealed.remove('${k.serial}/$field')) {
+                              _revealed.add('${k.serial}/$field');
+                            }
+                          });
+                        },
+                      ),
+                    ),
+                    Semantics(
+                      identifier: 'yk_copy_$id',
+                      child: IconButton(
+                        tooltip: l.pinCopyField(fieldLabel),
+                        icon: const Icon(Icons.copy, size: 20),
+                        // A value with a blocking problem must not reach a card
+                        // or a password manager.
+                        onPressed:
+                            problems.isEmpty ? () => _copyValue(value) : null,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    identifier: 'yk_value_$id',
-                    label: shown ? null : l.pinYkValueHidden,
+                if (shown && k.sha256Prefix[field] != null)
+                  Semantics(
+                    identifier: 'yk_sha_$id',
                     child: Directionality(
                       textDirection: TextDirection.ltr,
-                      // Groups of four: long values wrap between groups,
-                      // never inside one.
-                      child: shown
-                          ? Wrap(
-                              spacing: 8,
-                              runSpacing: 2,
-                              children: [
-                                for (final chunk in chunked(value, 4))
-                                  Text(withVisibleSpaces(chunk),
-                                      softWrap: false, style: valueStyle),
-                              ],
-                            )
-                          : Align(
-                              alignment: Alignment.centerLeft,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(_hiddenValue,
-                                    softWrap: false, style: valueStyle),
-                              ),
-                            ),
+                      child: Text(
+                        'sha256_6: ${k.sha256Prefix[field]}',
+                        style: pinMono(context,
+                            size: pinType(context).caption1,
+                            color: theme.colorScheme.onSurfaceVariant),
+                      ),
                     ),
                   ),
-                ),
-                Semantics(
-                  identifier: 'yk_reveal_$id',
-                  child: IconButton(
-                    tooltip: shown
-                        ? l.pinHideField(fieldLabel)
-                        : l.pinShowField(fieldLabel),
-                    icon: Icon(shown
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility),
-                    onPressed: () {
-                      _session.touch();
-                      setState(() {
-                        if (!_revealed.remove('${k.serial}/$field')) {
-                          _revealed.add('${k.serial}/$field');
-                        }
-                      });
-                    },
+                if (problems.isNotEmpty)
+                  Semantics(
+                    identifier: 'yk_problem_$id',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final p in problems)
+                          PinNotice(p, kind: PinNoticeKind.error),
+                      ],
+                    ),
                   ),
-                ),
-                Semantics(
-                  identifier: 'yk_copy_$id',
-                  child: IconButton(
-                    tooltip: l.pinCopyField(fieldLabel),
-                    icon: const Icon(Icons.copy, size: 20),
-                    // A value with a blocking problem must not reach a card
-                    // or a password manager.
-                    onPressed:
-                        problems.isEmpty ? () => _copyValue(value) : null,
+                if (warnings.isNotEmpty)
+                  Semantics(
+                    identifier: 'yk_warning_$id',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final w in warnings)
+                          PinNotice(w, kind: PinNoticeKind.warning),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
-            if (shown && k.sha256Prefix[field] != null)
-              Semantics(
-                identifier: 'yk_sha_$id',
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(
-                    'sha256_6: ${k.sha256Prefix[field]}',
-                    style: pinMono(context,
-                        size: pinType(context).caption1,
-                        color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ),
-              ),
-            if (problems.isNotEmpty)
-              Semantics(
-                identifier: 'yk_problem_$id',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final p in problems)
-                      PinNotice(p, kind: PinNoticeKind.error),
-                  ],
-                ),
-              ),
-            if (warnings.isNotEmpty)
-              Semantics(
-                identifier: 'yk_warning_$id',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final w in warnings)
-                      PinNotice(w, kind: PinNoticeKind.warning),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+          ),
+        );
+      });
 
   // ── Notes ──
 

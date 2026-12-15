@@ -198,9 +198,10 @@ class OptionPill extends StatelessWidget {
               color: selected
                   ? selectedFill(AppTokens.of(context))
                   : Colors.transparent,
-              shape: StadiumBorder(
-                side: selected ? BorderSide.none : unselectedSide(cs),
-              ),
+              shape: AppTokens.of(context).shapes.capsule(
+                    AppTokens.of(context).components.buttons,
+                    side: selected ? BorderSide.none : unselectedSide(cs),
+                  ),
             ),
             child: _content(theme, cs, AppTokens.of(context).text),
           ),

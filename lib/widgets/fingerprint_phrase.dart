@@ -130,51 +130,76 @@ class FingerprintPhrase extends StatelessWidget {
       color: cs.onSurfaceVariant,
     );
     final word = t.text.monoStyle(size: size, color: cs.onSurface);
-    return Column(
-      // Rows across the whole width, so their hairlines are.
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < words.length; i++)
-          Container(
-            key: tileKey(i),
-            padding: EdgeInsets.symmetric(vertical: hero ? 8 : 3),
-            decoration: BoxDecoration(
-              border: i == 0
-                  ? null
-                  : Border(top: BorderSide(color: t.palette.hairline)),
-            ),
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                    text: '${(i + 1).toString().padLeft(2, '0')} ',
-                    style: number),
-                TextSpan(text: words[i], style: word),
-              ]),
-              semanticsLabel: words[i],
-              textAlign: rtl ? TextAlign.end : TextAlign.start,
-            ),
-          ),
-      ],
+    Widget row(int i, {required bool first}) =>
+        _listRow(t, words, i, number, word, rtl, first: first);
+    Widget column(int from, int to) => Column(
+          // Rows across the whole width, so their hairlines are.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = from; i < to; i++) row(i, first: i == from),
+          ],
+        );
+    // Above the fold of the stacked layout (dense): two columns, still
+    // read down — 01–03, then 04–05.
+    if (hero && dense && words.length > 3) {
+      final split = (words.length + 1) ~/ 2;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: column(0, split)),
+          SizedBox(width: t.density.phraseTileGap * 3),
+          Expanded(child: column(split, words.length)),
+        ],
+      );
+    }
+    return column(0, words.length);
+  }
+
+  /// [_list]'s row [i]: its number and word, a hairline above unless it is
+  /// the [first] of its column.
+  Widget _listRow(AppTokens t, List<String> words, int i, TextStyle number,
+      TextStyle word, bool rtl,
+      {required bool first}) {
+    return Container(
+      key: tileKey(i),
+      padding: EdgeInsets.symmetric(vertical: hero && !dense ? 8 : 3),
+      decoration: BoxDecoration(
+        border:
+            first ? null : Border(top: BorderSide(color: t.palette.hairline)),
+      ),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(
+              text: '${(i + 1).toString().padLeft(2, '0')} ', style: number),
+          TextSpan(text: words[i], style: word),
+        ]),
+        semanticsLabel: words[i],
+        textAlign: rtl ? TextAlign.end : TextAlign.start,
+      ),
     );
   }
 
-  /// The words as one sentence.
+  /// The words as one sentence, in the mono face, in a tinted box.
   Widget _sentence(
       BuildContext context, AppTokens t, List<String> words, double size) {
     final cs = Theme.of(context).colorScheme;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return Text.rich(
-      TextSpan(children: [
-        for (var i = 0; i < words.length; i++)
-          TextSpan(text: i == 0 ? words[i] : ' ${words[i]}'),
-      ]),
-      key: tileKey(0),
-      textAlign: rtl ? TextAlign.end : TextAlign.start,
-      style: TextStyle(
-        fontSize: size,
-        height: 1.3,
-        fontWeight: t.text.semibold,
-        color: cs.onSurface,
+    return Container(
+      padding: hero ? t.density.paneTilePadding : t.density.noticePadding,
+      decoration: ShapeDecoration(
+        color: cs.surfaceContainerHighest,
+        shape: t.shapes.rounded(t.shapes.control),
+      ),
+      child: Text.rich(
+        TextSpan(children: [
+          for (var i = 0; i < words.length; i++)
+            TextSpan(text: i == 0 ? words[i] : ' ${words[i]}'),
+        ]),
+        key: tileKey(0),
+        textAlign: rtl ? TextAlign.end : TextAlign.start,
+        style: t.text
+            .monoStyle(size: size, color: cs.onSurface)
+            .copyWith(height: 1.35),
       ),
     );
   }

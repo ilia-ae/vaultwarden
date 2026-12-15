@@ -347,9 +347,14 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
         // full width when large text leaves no room for both (no
         // overflow at 2x on a 320-pt phone). Approve is the only accent.
         DecisionButtons(
+          stack: tokens.components.stackDecision,
           children: requestDecisionButtons(
             l: l,
             cs: cs,
+            tonalDeny: tokens.components.stackDecision,
+            height: tokens.components.stackDecision
+                ? tokens.density.paneButtonHeight
+                : null,
             isLoading: widget.isLoading,
             canApprove: canApprove,
             onDeny: () {
@@ -404,6 +409,7 @@ List<Widget> requestDecisionButtons({
   required VoidCallback onApprove,
   double? height,
   TextStyle? labelStyle,
+  bool tonalDeny = false,
 }) =>
     [
       // ControlId: the id lands on the button's own node (its
@@ -418,6 +424,9 @@ List<Widget> requestDecisionButtons({
               textStyle: labelStyle,
               // Neutral: the decision's accent belongs to Approve.
               foregroundColor: cs.onSurface,
+              // A soft filled capsule under Approve ([tonalDeny]).
+              backgroundColor: tonalDeny ? cs.surfaceContainerHighest : null,
+              side: tonalDeny ? BorderSide.none : null,
             ),
             onPressed: isLoading ? null : onDeny,
             child: Text(l.deny, textAlign: TextAlign.center),
@@ -465,7 +474,10 @@ class TrustStatus extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final tokens = AppTokens.of(context);
-    final color = trusted ? tokens.palette.success : theme.colorScheme.error;
+    // The text-safe green ([AppPalette.successText]): system green is
+    // 2.2:1 on a white card.
+    final color =
+        trusted ? tokens.palette.successText : theme.colorScheme.error;
     if (chip) {
       // The text-safe green (≥ 4.5:1 on the light pane too).
       final ok = trusted ? tokens.palette.pinOkText : color;
@@ -556,7 +568,17 @@ class RequestNotice extends StatelessWidget {
 /// order, so the reading and focus order never change. Mirrors in RTL. The
 /// buttons keep their own 48-pt minimum size in both layouts.
 class DecisionButtons extends MultiChildRenderObjectWidget {
-  const DecisionButtons({super.key, this.flex, required super.children});
+  const DecisionButtons({
+    super.key,
+    this.flex,
+    this.stack = false,
+    required super.children,
+  });
+
+  /// Always one under the other, full width, the LAST child (Approve) on
+  /// top ([AppComponents.stackDecision]); false = side by side while they
+  /// fit.
+  final bool stack;
 
   /// Side by side, the buttons share the whole width in these proportions
   /// (one per button; never narrower than their natural width) instead of
@@ -568,6 +590,7 @@ class DecisionButtons extends MultiChildRenderObjectWidget {
       RenderDecisionButtons(
         textDirection: Directionality.of(context),
         flex: flex,
+        stack: stack,
       );
 
   @override
@@ -577,7 +600,8 @@ class DecisionButtons extends MultiChildRenderObjectWidget {
   ) =>
       renderObject
         ..textDirection = Directionality.of(context)
-        ..flex = flex;
+        ..flex = flex
+        ..stack = stack;
 }
 
 class _DecisionButtonsParentData extends ContainerBoxParentData<RenderBox> {}
@@ -591,8 +615,17 @@ class RenderDecisionButtons extends RenderBox
   RenderDecisionButtons({
     required TextDirection textDirection,
     List<double>? flex,
+    bool stack = false,
   })  : _textDirection = textDirection,
-        _flex = flex;
+        _flex = flex,
+        _stack = stack;
+
+  bool _stack;
+  set stack(bool value) {
+    if (value == _stack) return;
+    _stack = value;
+    markNeedsLayout();
+  }
 
   List<double>? _flex;
   set flex(List<double>? value) {
@@ -659,7 +692,7 @@ class RenderDecisionButtons extends RenderBox
   double _intrinsicHeight(double width, double Function(RenderBox) of) {
     final buttons = _buttons;
     if (buttons.isEmpty) return 0;
-    if (_rowWidth <= width) return buttons.map(of).reduce(math.max);
+    if (!_stack && _rowWidth <= width) return buttons.map(of).reduce(math.max);
     return buttons.map(of).reduce((a, b) => a + b) +
         runSpacing * (buttons.length - 1);
   }
@@ -696,7 +729,8 @@ class RenderDecisionButtons extends RenderBox
     final rowWidth = _rowWidth;
     final rtl = _textDirection == TextDirection.rtl;
     final flex = _flex;
-    if (rowWidth <= maxWidth &&
+    if (!_stack &&
+        rowWidth <= maxWidth &&
         flex != null &&
         flex.length == buttons.length &&
         constraints.hasBoundedWidth) {
@@ -728,7 +762,7 @@ class RenderDecisionButtons extends RenderBox
       }
       return constraints.constrain(Size(maxWidth, height));
     }
-    if (rowWidth <= maxWidth) {
+    if (!_stack && rowWidth <= maxWidth) {
       if (!dry) _stacked = false;
       final loose = BoxConstraints(maxWidth: maxWidth);
       final sizes = [for (final b in buttons) lay(b, loose)];
@@ -748,7 +782,7 @@ class RenderDecisionButtons extends RenderBox
     if (!dry) _stacked = true;
     final full = BoxConstraints.tightFor(width: maxWidth);
     var y = 0.0;
-    for (final b in buttons) {
+    for (final b in _stack ? buttons.reversed : buttons) {
       final s = lay(b, full);
       place(b, Offset(0, y));
       y += s.height + runSpacing;

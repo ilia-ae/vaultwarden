@@ -475,7 +475,8 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
         ),
       ),
     ]);
-    return PinCard(title: l.pinLegacySectionOutput, children: body);
+    return PinCard(
+        title: l.pinLegacySectionOutput, result: true, children: body);
   }
 
   /// The output cells, pinned as a compact strip while out of view

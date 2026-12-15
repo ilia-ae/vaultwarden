@@ -24,17 +24,22 @@ import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/screens/requests_screen.dart';
+import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/services/duo_geometry.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/theme/app_tokens.dart';
 import 'package:vault_approver/widgets/fingerprint_phrase.dart';
+import 'package:vault_approver/widgets/login_dialogs.dart';
 import 'package:vault_approver/widgets/option_pills.dart';
 import 'package:vault_approver/widgets/segmented_tabs.dart';
+import 'package:vault_approver/widgets/unlock_shell.dart';
 import 'package:vault_approver/widgets/verify_pane.dart';
 
 import '../screens/pin/pin_harness.dart';
+import '../screens/screen_harness.dart'
+    show FakeBiometrics, FakeClientCertService;
 
 typedef _Window = ({String name, Size size, EdgeInsets padding});
 
@@ -83,6 +88,7 @@ Future<void> _pumpScreen(
   Locale locale = _en,
   Brightness brightness = Brightness.dark,
   List<Override> overrides = const [],
+  Widget home = const RequestsScreen(),
 }) async {
   mockPrivacyChannel(tester);
   final prefs = await SharedPreferences.getInstance();
@@ -103,7 +109,7 @@ Future<void> _pumpScreen(
       theme: appTheme(Brightness.light, style: style),
       darkTheme: appTheme(Brightness.dark, style: style),
       builder: (context, child) => AppFrame(child: child!),
-      home: const RequestsScreen(),
+      home: home,
     ),
   ));
   await tester.pump();
@@ -169,6 +175,28 @@ class _NoNetworkRequests extends AuthRequestsNotifier {
 
   @override
   void pause() {}
+}
+
+/// Opens the two-step login's provider picker (a dialog) on demand.
+class _TwoFactorOpener extends StatelessWidget {
+  const _TwoFactorOpener();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: Semantics(
+            identifier: 'open_two_factor',
+            child: TextButton(
+              onPressed: () => showTwoFactorProviderPicker(
+                context,
+                choices: TwoFactorProvider.choices([0, 1, 3, 7]),
+                obscuredEmail: 'd***@example.com',
+              ),
+              child: const Text('2FA'),
+            ),
+          ),
+        ),
+      );
 }
 
 void main() {
@@ -425,6 +453,45 @@ void main() {
     }
   });
 
+  group('every screen, every style, both brightnesses (STY-05/06)', () {
+    setUp(() {
+      setPinPrefs();
+      demoRuntime.value = true;
+      PackageInfo.setMockInitialValues(
+        appName: 'Vault Approver',
+        packageName: 'com.vaultapprover.app',
+        version: '1.0.5',
+        buildNumber: '35',
+        buildSignature: '',
+      );
+    });
+    tearDown(() => demoRuntime.value = false);
+
+    // Phone and the unfolded Duo at text ×1.0 and ×2.0 in English and
+    // Arabic; the folded Duo (with its bar) and the unfolded one upright
+    // at ×1.0.
+    final runs = <(_Window, double, Locale)>[
+      for (final window in [_phone, _inner])
+        for (final scale in const [1.0, 2.0])
+          for (final locale in const [_en, _ar]) (window, scale, locale),
+      for (final window in [_outerBar, _innerPortrait])
+        for (final locale in const [_en, _ar]) (window, 1.0, locale),
+    ];
+    for (final style in AppStyle.values) {
+      for (final brightness in Brightness.values) {
+        for (final (window, scale, locale) in runs) {
+          testWidgets(
+              '${style.name} ${brightness.name} ${window.name} ×$scale '
+              '${locale.languageCode}', (tester) async {
+            final where = await _everyScreen(
+                tester, style, brightness, window, scale, locale);
+            expect(where, isEmpty);
+          });
+        }
+      }
+    }
+  });
+
   group('Night Glass verify pane (STY-04)', () {
     setUp(() {
       setPinPrefs();
@@ -588,6 +655,108 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+}
+
+/// Every screen of the app in [style] and [brightness] at [window]: the
+/// failures (overflows, exceptions) by scene; empty = clean.
+Future<Map<String, List<String>>> _everyScreen(
+  WidgetTester tester,
+  AppStyle style,
+  Brightness brightness,
+  _Window window,
+  double scale,
+  Locale locale,
+) async {
+  _setWindow(tester, window, scale: scale);
+  final where = <String, List<String>>{};
+  Future<void> scene(String name, Future<void> Function() body) async {
+    final overflows = await _overflowsDuring(body);
+    final exception = tester.takeException();
+    if (exception != null) overflows.add('$exception');
+    if (overflows.isNotEmpty) where[name] = overflows;
+  }
+
+  // A new ProviderScope for each screen (its overrides differ).
+  Future<void> pump(Widget home, {List<Override> overrides = const []}) async =>
+      tester.pumpWidget(const SizedBox()).then((_) => _pumpScreen(tester, style,
+          locale: locale,
+          brightness: brightness,
+          home: home,
+          overrides: overrides));
+
+  final compact =
+      computeLayout(window.size, window.padding).tier == LayoutTier.compact;
+
+  // Pending / Verify, and a SnackBar over it.
+  await scene('pending', () => pump(const RequestsScreen()));
+  expect(
+      AppTokens.of(tester.element(find.byType(RequestsScreen))).style, style);
+  await scene('snack bar', () async {
+    final context = tester.element(find.byType(RequestsScreen));
+    final l = AppLocalizations.of(context)!;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(l.approveBiometricLockedOut)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+  // History cards at ×2.0 on a phone overflow with the test font since
+  // before the styles (compact baseline): not counted.
+  if (compact && scale > 1) {
+    await _overflowsDuring(() async {
+      await _tapId(tester, 'tab_history');
+      // A fresh screen, Pending selected: the history cards stay behind.
+      await pump(const RequestsScreen());
+    });
+  } else {
+    await scene('history', () => _tapId(tester, 'tab_history'));
+  }
+  // PIN tools: Shift, PIN 24, YubiKey; leaving YubiKey asks first.
+  await scene('pin shift', () => _tapId(tester, 'tab_pin'));
+  await scene('pin 24', () => _tapId(tester, 'pin_tool_pin24'));
+  await scene('yubikey', () => _tapId(tester, 'pin_tool_yubikey'));
+  await scene('pin confirm dialog', () async {
+    await _tapId(tester, 'pin_tool_shift');
+    if (byId('pin_tool_switch_confirm').evaluate().isNotEmpty) {
+      await _tapId(tester, 'pin_tool_switch_confirm');
+    }
+  });
+  await scene('settings', () async {
+    await _tapId(tester, 'tab_vault');
+    await _tapId(tester, 'btn_open_settings');
+  });
+
+  // Empty state.
+  await scene(
+      'empty',
+      () => pump(const RequestsScreen(), overrides: [
+            authRequestsProvider.overrideWith(_NoNetworkRequests.new),
+          ]));
+  // Lock veil.
+  await scene('lock',
+      () => pump(const UnlockShell(locked: true, child: LockSkeleton())));
+  // Error state and the logout dialog.
+  await scene('storage error', () async {
+    await pump(StorageErrorScreen(onRetry: () {}, onLogout: () async {}));
+    await _tapId(tester, 'btn_storage_logout');
+  });
+  // Two-step login's provider dialog.
+  await scene('2fa dialog', () async {
+    await pump(const _TwoFactorOpener());
+    await _tapId(tester, 'open_two_factor');
+  });
+  // Setup.
+  await scene(
+      'setup',
+      () => pump(const SetupScreen(), overrides: [
+            biometricServiceProvider.overrideWithValue(FakeBiometrics()),
+            clientCertServiceProvider
+                .overrideWithValue(FakeClientCertService()),
+          ]));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 1));
+  return where;
 }
 
 /// What the style's variants put on screen at [window].

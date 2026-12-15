@@ -639,34 +639,40 @@ class PinResultStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       label: semanticsLabel ?? label,
       child: ExcludeSemantics(
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: PinViewport.stripMaxTextScale,
-          child: _StripSurface(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                // Always one line: scaled down rather than wrapped, so the
-                // strip's height is known ([PinViewport.stripExtent]).
-                FittedBox(fit: BoxFit.scaleDown, child: child),
-              ],
-            ),
+          // Resolved where it sits: the strip (an overlay child) inherits
+          // the result card's theme, inverse in some styles
+          // ([InverseResult]).
+          child: Builder(
+            builder: (context) => _strip(Theme.of(context)),
           ),
         ),
       ),
     );
   }
+
+  Widget _strip(ThemeData theme) => _StripSurface(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 6),
+            // Always one line: scaled down rather than wrapped, so the
+            // strip's height is known ([PinViewport.stripExtent]).
+            FittedBox(fit: BoxFit.scaleDown, child: child),
+          ],
+        ),
+      );
 }

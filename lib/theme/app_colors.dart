@@ -67,17 +67,28 @@ Color onAccentFor(Brightness brightness, {bool highContrast = false}) =>
 /// palette sets — accent, text, surfaces, outlines, danger — put in. For
 /// Night Glass those roles are the seed's own tones (and the system blue
 /// accent), so the result is exactly the scheme the app always had.
-ColorScheme colorSchemeFor(AppPalette palette, Brightness brightness) =>
-    ColorScheme.fromSeed(seedColor: palette.seed, brightness: brightness)
-        .copyWith(
-      primary: palette.accent,
-      onPrimary: palette.onAccent,
-      surface: palette.surface,
-      onSurface: palette.textPrimary,
-      onSurfaceVariant: palette.textSecondary,
-      surfaceContainerHighest: palette.surfaceRaised,
-      outline: palette.outline,
-      outlineVariant: palette.outlineVariant,
-      error: palette.danger,
-      onError: palette.onDanger,
-    );
+ColorScheme colorSchemeFor(AppPalette palette, Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: palette.seed,
+    brightness: brightness,
+    dynamicSchemeVariant: palette.schemeVariant,
+  );
+  final container = palette.surfaceContainer;
+  return scheme.copyWith(
+    primary: palette.accent,
+    onPrimary: palette.onAccent,
+    surface: palette.surface,
+    onSurface: palette.textPrimary,
+    onSurfaceVariant: palette.textSecondary,
+    surfaceContainerHighest: palette.surfaceRaised,
+    outline: palette.outline,
+    outlineVariant: palette.outlineVariant,
+    error: palette.danger,
+    onError: palette.onDanger,
+    surfaceContainerLowest: container,
+    surfaceContainerLow: container,
+    surfaceContainer: container,
+    surfaceContainerHigh: container,
+    surfaceTint: container == null ? null : Colors.transparent,
+  );
+}

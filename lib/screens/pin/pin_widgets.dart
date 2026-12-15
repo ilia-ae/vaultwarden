@@ -23,6 +23,7 @@ import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../services/privacy_service.dart';
 import '../../theme/app_tokens.dart';
 import '../../widgets/control_id.dart';
+import '../../widgets/inverse_result.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import 'pin_session.dart';
 import 'pin_viewport.dart';
@@ -262,6 +263,7 @@ class _PinSecretFieldState extends State<PinSecretField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final viewport = PinViewport.of(context);
+    final filled = AppTokens.of(context).components.filledFields;
     final secret = widget.pasteOnlyMenu ?? widget.obscure;
     final keyboardType = widget.keyboardType ??
         (widget.obscure ? TextInputType.text : TextInputType.visiblePassword);
@@ -327,7 +329,15 @@ class _PinSecretFieldState extends State<PinSecretField> {
         border: OutlineInputBorder(
           borderRadius:
               BorderRadius.circular(AppTokens.of(context).shapes.control),
+          borderSide: filled ? BorderSide.none : const BorderSide(),
         ),
+        enabledBorder: filled
+            ? OutlineInputBorder(
+                borderRadius:
+                    BorderRadius.circular(AppTokens.of(context).shapes.control),
+                borderSide: BorderSide.none,
+              )
+            : null,
         // Its own shape; neutral like the theme's focusedBorder (appTheme).
         focusedBorder: OutlineInputBorder(
           borderRadius:
@@ -335,8 +345,8 @@ class _PinSecretFieldState extends State<PinSecretField> {
           borderSide: BorderSide(color: theme.colorScheme.onSurface, width: 2),
         ),
         filled: true,
-        fillColor:
-            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        fillColor: theme.colorScheme.surfaceContainerHighest
+            .withValues(alpha: filled ? 1 : 0.35),
       ),
     );
     return Semantics(
@@ -903,12 +913,14 @@ class PinWarningChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppTokens.of(context).palette;
+    final t = AppTokens.of(context);
+    final p = t.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: ShapeDecoration(
         color: p.pinWarning.withValues(alpha: p.statusTintAlpha),
-        shape: StadiumBorder(
+        shape: t.shapes.capsule(
+          t.components.buttons,
           side: BorderSide(color: p.pinWarning.withValues(alpha: 0.5)),
         ),
       ),
@@ -939,7 +951,17 @@ class PinWarningChip extends StatelessWidget {
 /// of 16. An optional [trailing] caption shares the header line (e.g. "8
 /// digits"), aligned to the end and wrapping under large text.
 class PinCard extends StatelessWidget {
-  const PinCard({super.key, this.title, this.trailing, required this.children});
+  const PinCard({
+    super.key,
+    this.title,
+    this.trailing,
+    this.result = false,
+    required this.children,
+  });
+
+  /// The tool's result: on an inverse card in a style that wants one
+  /// ([InverseResult]).
+  final bool result;
 
   final String? title;
 
@@ -954,6 +976,11 @@ class PinCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dense = PinViewport.denseOf(context);
+    if (result) {
+      return InverseResult(
+        child: PinCard(title: title, trailing: trailing, children: children),
+      );
+    }
     final titleText =
         title == null ? null : Text(title!, style: theme.textTheme.titleMedium);
     final trailingText = trailing;

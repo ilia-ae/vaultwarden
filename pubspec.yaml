@@ -92,3 +92,14 @@ flutter:
   assets:
     - assets/icon/vault_approver_1024.png
     - assets/textures/noise128.png
+    # The bundled monospaced face's licence (SIL OFL 1.1), shown in the
+    # app's licences (main.dart).
+    - assets/fonts/JetBrainsMono/OFL.txt
+  # JetBrains Mono 2.304 (variable, weights 100–800; SIL OFL 1.1, see
+  # assets/fonts/JetBrainsMono/OFL.txt): the figures, addresses, labels and
+  # phrase of the Console and Daylight styles (plan STY-05/06). Night Glass
+  # keeps the platform's monospace.
+  fonts:
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono/JetBrainsMono-Variable.ttf

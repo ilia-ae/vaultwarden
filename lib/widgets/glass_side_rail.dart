@@ -215,7 +215,7 @@ class GlassSideRail extends StatelessWidget {
                 shape: tokens.shapes.glass(tokens.shapes.rail),
                 useOwnLayer: true,
                 quality: tokens.chrome.barQuality,
-                settings: tokens.chrome.barGlass,
+                settings: tokens.chrome.railGlass,
                 clipBehavior: Clip.antiAlias,
                 // The rail sits over the scaffold, not in it: its own
                 // Material gives the labels the app's text style.
@@ -329,15 +329,15 @@ class _ItemFace extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    label,
+                    type.labelText(label),
                     maxLines: 1,
                     softWrap: false,
-                    style: TextStyle(
+                    style: type.label(TextStyle(
                       fontSize: type.caption2,
                       fontWeight: type.semibold,
                       height: GlassSideRail._labelHeight,
                       color: color,
-                    ),
+                    )),
                   ),
                 ),
                 if (indicator != null)

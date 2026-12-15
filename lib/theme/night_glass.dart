@@ -12,16 +12,14 @@ import 'app_tokens.dart';
 import 'brand_colors.dart';
 import 'type_scale.dart';
 
-/// Night Glass in [brightness]. [style] labels the result and picks its
-/// component variants ([_variants]; Console and
-/// Daylight borrow the rest until they get their own values).
+/// Night Glass in [brightness].
 AppTokens nightGlassTokens(
   Brightness brightness, {
   bool highContrast = false,
-  AppStyle style = AppStyle.nightGlass,
 }) {
+  const style = AppStyle.nightGlass;
   final dark = brightness == Brightness.dark;
-  final components = _variants[style]!;
+  const components = _variants;
   // Material's tonal scheme from the seed: the neutral roles below are its
   // tones, so the scheme rebuilt from the palette is the same scheme.
   final seeded =
@@ -92,6 +90,10 @@ AppTokens nightGlassTokens(
         : Colors.black.withValues(alpha: 0.07),
     // iOS system green and orange.
     success: const Color(0xFF34C759),
+    // As text: system green on the dark card (7.6:1); on the light card it
+    // is 2.2:1, so the light theme writes "Known IP" in the PIN tools'
+    // text-safe green (5.97:1 on white, STY-07).
+    successText: dark ? const Color(0xFF34C759) : const Color(0xFF137333),
     warning: const Color(0xFFFF9500),
     approvedMark: Colors.green,
     onDangerFill: Colors.white,
@@ -179,6 +181,8 @@ AppTokens nightGlassTokens(
       labelTracking: components.label == LabelStyle.monoCaps ? 1.2 : 0,
       phraseTile: 23,
       eyebrowTracking: 0.8,
+      barTitle: TypeScale.title1,
+      barTitleWeight: FontWeight.w700,
     ),
     chrome: AppChrome(
       glass: true,
@@ -273,38 +277,18 @@ AppTokens nightGlassTokens(
   );
 }
 
-/// The component variants of each style. Night Glass: numbered tiles,
-/// cards, pills, a flat track, sentence-case labels. Console and Daylight
-/// already pick their canvas variants (B, C) while they borrow Night
-/// Glass's palette and shapes (until STY-05 / STY-06).
-const Map<
-    AppStyle,
-    ({
-      PhraseLayout phrase,
-      RequestListLayout requestList,
-      ButtonShape buttons,
-      SegmentedStyle segmented,
-      LabelStyle label,
-    })> _variants = {
-  AppStyle.nightGlass: (
-    phrase: PhraseLayout.tiles,
-    requestList: RequestListLayout.cards,
-    buttons: ButtonShape.pill,
-    segmented: SegmentedStyle.track,
-    label: LabelStyle.sentence,
-  ),
-  AppStyle.console: (
-    phrase: PhraseLayout.list,
-    requestList: RequestListLayout.table,
-    buttons: ButtonShape.rect,
-    segmented: SegmentedStyle.underline,
-    label: LabelStyle.monoCaps,
-  ),
-  AppStyle.daylight: (
-    phrase: PhraseLayout.sentence,
-    requestList: RequestListLayout.cards,
-    buttons: ButtonShape.pill,
-    segmented: SegmentedStyle.capsule,
-    label: LabelStyle.sentence,
-  ),
-};
+/// Night Glass's component variants: numbered tiles, cards, pills, a flat
+/// track, sentence-case labels.
+const ({
+  PhraseLayout phrase,
+  RequestListLayout requestList,
+  ButtonShape buttons,
+  SegmentedStyle segmented,
+  LabelStyle label,
+}) _variants = (
+  phrase: PhraseLayout.tiles,
+  requestList: RequestListLayout.cards,
+  buttons: ButtonShape.pill,
+  segmented: SegmentedStyle.track,
+  label: LabelStyle.sentence,
+);

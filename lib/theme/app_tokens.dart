@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app_style.dart';
+import 'console.dart';
+import 'daylight.dart';
 import 'night_glass.dart';
 
 export 'app_style.dart';
@@ -29,12 +31,10 @@ AppTokens tokensFor(
       () => switch (style) {
         AppStyle.nightGlass =>
           nightGlassTokens(brightness, highContrast: highContrast),
-        // Placeholders until STY-05 / STY-06 give them their own values.
-        AppStyle.console || AppStyle.daylight => nightGlassTokens(
-            brightness,
-            highContrast: highContrast,
-            style: style,
-          ),
+        AppStyle.console =>
+          consoleTokens(brightness, highContrast: highContrast),
+        AppStyle.daylight =>
+          daylightTokens(brightness, highContrast: highContrast),
       },
     );
 
@@ -145,6 +145,8 @@ class SceneGlow {
 class AppPalette {
   const AppPalette({
     required this.seed,
+    this.schemeVariant = DynamicSchemeVariant.tonalSpot,
+    this.surfaceContainer,
     required this.accent,
     required this.onAccent,
     required this.textPrimary,
@@ -169,9 +171,11 @@ class AppPalette {
     required this.segmentTrack,
     required this.segmentThumb,
     required this.pillSelected,
+    this.selectedFrame,
     required this.paneTint,
     required this.seamLine,
     required this.success,
+    required this.successText,
     required this.warning,
     required this.approvedMark,
     required this.onDangerFill,
@@ -201,8 +205,14 @@ class AppPalette {
 
   // ── Material roles (→ colorScheme) ──────────────────────────────────────
 
-  /// The tonal seed Material derives the neutral tones from.
+  /// The tonal seed Material derives the neutral tones from, and how
+  /// (Console: monochrome).
   final Color seed;
+  final DynamicSchemeVariant schemeVariant;
+
+  /// Material's containers (dialogs, menus, sheets) when the style sets
+  /// them; null = the seed's tones (Night Glass).
+  final Color? surfaceContainer;
 
   /// The accent (active tab underline, the Approve fill) and its label.
   final Color accent;
@@ -261,6 +271,10 @@ class AppPalette {
   /// vanish in the light theme).
   final Color pillSelected;
 
+  /// The frame of the selected request in a two-pane list; null = the
+  /// text colour at 55 % (Night Glass).
+  final Color? selectedFrame;
+
   /// Two-pane layouts (iPhone Duo unfolded, landscape): a fill behind the
   /// Verify pane, and a line along the seam between the panes. Null = none
   /// (Night Glass: the scene runs under both panes, the fold is the seam).
@@ -269,8 +283,11 @@ class AppPalette {
 
   // ── Status ─────────────────────────────────────────────────────────────
 
-  /// Known IP, a valid client certificate.
+  /// Known IP, a valid client certificate (frames, icons) …
   final Color success;
+
+  /// … and as text: ≥ 4.5:1 on the card and on the scene.
+  final Color successText;
 
   /// A certificate that expires soon.
   final Color warning;
@@ -415,6 +432,15 @@ class AppShapes {
         ButtonShape.rect => rounded(buttonRect),
       };
 
+  /// A capsule in this style's [ButtonShape]: a stadium for pills, the
+  /// button corner for rect (option pills, chips).
+  OutlinedBorder capsule(ButtonShape shape,
+          {BorderSide side = BorderSide.none}) =>
+      switch (shape) {
+        ButtonShape.pill => StadiumBorder(side: side),
+        ButtonShape.rect => rounded(buttonRect, side: side),
+      };
+
   /// A rounded border of [radius] in this style's corner geometry.
   OutlinedBorder rounded(double radius, {BorderSide side = BorderSide.none}) =>
       switch (corner) {
@@ -466,6 +492,11 @@ class AppTypography {
     required this.labelTracking,
     required this.phraseTile,
     required this.eyebrowTracking,
+    required this.barTitle,
+    required this.barTitleWeight,
+    this.barTitleMono = false,
+    this.materialDelta = 0,
+    this.eyebrowCaps = true,
   });
 
   /// The UI family; null = the platform's (SF Pro / Roboto).
@@ -514,10 +545,41 @@ class AppTypography {
   /// content it names (the Verify pane's "FINGERPRINT PHRASE").
   final double eyebrowTracking;
 
+  /// The top bar's title: its size and weight, and whether it is set like
+  /// a label in monospaced capitals (with [labelTracking]).
+  final double barTitle;
+  final FontWeight barTitleWeight;
+  final bool barTitleMono;
+
+  /// Points added to every size of Material's text theme (body, labels,
+  /// titles); 0 = Material's own scale.
+  final double materialDelta;
+
+  /// The top bar's [title] as this style sets it.
+  String barTitleText(String title) =>
+      barTitleMono ? title.toUpperCase() : title;
+
+  /// The top bar's title style from [base].
+  TextStyle? barTitleStyle(TextStyle? base) => barTitleMono
+      ? base?.copyWith(
+          fontFamily: mono,
+          fontFamilyFallback: monoFallback,
+          fontSize: barTitle,
+          fontWeight: barTitleWeight,
+          letterSpacing: labelTracking,
+        )
+      : base?.copyWith(
+          fontSize: barTitle,
+          fontWeight: barTitleWeight,
+          letterSpacing: titleTracking,
+        );
+
   /// [text] as a small label in this style's [labelStyle]: as written
   /// ([LabelStyle.sentence]) or in capitals ([LabelStyle.monoCaps]).
-  String labelText(String text) =>
-      labelStyle == LabelStyle.monoCaps ? text.toUpperCase() : text;
+  /// (A capital label drops a trailing colon, like an eyebrow.)
+  String labelText(String text) => labelStyle == LabelStyle.monoCaps
+      ? text.replaceAll(RegExp(r'[:：]\s*$'), '').toUpperCase()
+      : text;
 
   /// [base] for a small label in this style's [labelStyle]: unchanged
   /// ([LabelStyle.sentence]), or monospaced with [labelTracking].
@@ -532,8 +594,14 @@ class AppTypography {
 
   /// An eyebrow (see [eyebrowTracking]): [text] in capitals, without a
   /// trailing colon. Monospaced under [LabelStyle.monoCaps].
-  String eyebrowText(String text) =>
-      text.replaceAll(RegExp(r'[:：]\s*$'), '').toUpperCase();
+  String eyebrowText(String text) {
+    final bare = text.replaceAll(RegExp(r'[:：]\s*$'), '');
+    return eyebrowCaps ? bare.toUpperCase() : bare;
+  }
+
+  /// Whether an eyebrow is set in capitals; false = as written (Daylight's
+  /// softer captions).
+  final bool eyebrowCaps;
 
   TextStyle? eyebrow(TextStyle? base) => switch (labelStyle) {
         LabelStyle.sentence =>
@@ -569,14 +637,20 @@ class AppChrome {
     required this.pillQuality,
     required this.overlayBackingAlpha,
     required this.edgeAlpha,
-  });
+    this.flatEdge,
+    this.flatShadows = const [],
+    LiquidGlassSettings? railGlass,
+  }) : railGlass = railGlass ?? barGlass;
 
   /// Whether navigation and overlays are glass; false = always drawn as
   /// their opaque stand-in (as under Reduce Transparency).
   final bool glass;
 
-  /// The edge-to-edge top bar and the side rail (no refraction rim).
+  /// The edge-to-edge top bar (no refraction rim).
   final LiquidGlassSettings barGlass;
+
+  /// The side rail (the bar's glass unless the style sets its own).
+  final LiquidGlassSettings railGlass;
 
   /// Overlays: the Settings sheet and panel, the keyboard's Done pill.
   final LiquidGlassSettings overlayGlass;
@@ -590,6 +664,12 @@ class AppChrome {
   /// The Increase Contrast edge where chrome meets content: onSurface at
   /// this opacity.
   final double edgeAlpha;
+
+  /// Flat chrome ([glass] off): the hairline along its content edge (the
+  /// bar's bottom, a rounded surface's outline), and the shadows that lift
+  /// a rounded surface (the rail, the Settings panel). Null / empty = none.
+  final Color? flatEdge;
+  final List<BoxShadow> flatShadows;
 }
 
 /// Shadows.
@@ -677,7 +757,22 @@ class AppComponents {
     required this.requestList,
     required this.buttons,
     required this.segmented,
+    this.inverseResult = false,
+    this.stackDecision = false,
+    this.filledFields = false,
   });
+
+  /// Whether text fields are soft filled boxes without an outline until
+  /// focused (Daylight); false = outlined fields.
+  final bool filledFields;
+
+  /// Whether Approve and Deny always stack full width, Approve on top
+  /// (Daylight); false = side by side while they fit.
+  final bool stackDecision;
+
+  /// Whether a PIN tool's result sits on an inverse card (the other
+  /// brightness of the style: dark on a light page, light on a dark one).
+  final bool inverseResult;
 
   final PhraseLayout phrase;
   final RequestListLayout requestList;

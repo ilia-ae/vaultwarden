@@ -1,5 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -32,6 +35,14 @@ Future<void> main() async {
   } catch (e, st) {
     debugPrint('Firebase init failed (cloud sync disabled): $e\n$st');
   }
+
+  // The bundled JetBrains Mono's licence (SIL OFL 1.1) travels with it.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['JetBrains Mono'],
+      await rootBundle.loadString('assets/fonts/JetBrainsMono/OFL.txt'),
+    );
+  });
 
   final settings = await SettingsService.create();
 
