@@ -45,6 +45,11 @@ import '../theme/type_scale.dart';
 /// What the Vault tab shows, switched by the segmented tabs at its top.
 enum VaultView { pending, history }
 
+/// Where the requests screen opens in a demo build (`DEMO_TAB`, see
+/// [demoStartTab]); taken once: the screen clears it when it got there.
+final demoStartTabProvider =
+    StateProvider<DemoStartTab?>((ref) => demoStartTab);
+
 /// The main screen: a Vault tab (login-with-device requests, with its
 /// Pending/History segmented tabs) and the PIN tools tab.
 ///
@@ -138,7 +143,31 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
     _privacyEvents = _privacy.events.listen(_onPrivacyEvent);
     // An entry from outside asked for Pending (DUO-58); it locked the app,
     // so this is the screen's first appearance after the unlock.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingIfAsked());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openPendingIfAsked();
+      _openDemoStartTab();
+    });
+  }
+
+  /// Screenshot builds (`DEMO_TAB`): open the tab, view or Settings asked
+  /// for, once.
+  void _openDemoStartTab() {
+    if (!mounted) return;
+    final tab = ref.read(demoStartTabProvider);
+    if (tab == null) return;
+    ref.read(demoStartTabProvider.notifier).state = null;
+    switch (tab) {
+      case DemoStartTab.vault:
+      case DemoStartTab.settings:
+        _tabController.index = _vaultTab;
+        setState(() => _vaultView = VaultView.pending);
+      case DemoStartTab.history:
+        _tabController.index = _vaultTab;
+        setState(() => _vaultView = VaultView.history);
+      case DemoStartTab.pin:
+        _tabController.index = _pinTab;
+    }
+    if (tab == DemoStartTab.settings) _showSettings();
   }
 
   void _onPrivacyEvent(PrivacyEvent event) {
@@ -1547,7 +1576,7 @@ class _SettingsPanelRoute extends RawDialogRoute<void> {
   _SettingsPanelRoute({
     required String barrierLabel,
     required bool instant,
-    required VoidCallback onLogout,
+    required this.onLogout,
   }) : super(
           barrierDismissible: true,
           barrierLabel: barrierLabel,
@@ -1569,8 +1598,25 @@ class _SettingsPanelRoute extends RawDialogRoute<void> {
           },
         );
 
+  final VoidCallback onLogout;
+
   @override
   Curve get barrierCurve => appSpring;
+
+  /// The page fills the window: [_SettingsPanel] places itself in window
+  /// coordinates, clear of the fold. [RawDialogRoute] would put it in a
+  /// [DisplayFeatureSubScreen] — the half of the window on the reading
+  /// side of the Duo's fold, with a half-size [MediaQuery] — which pushed
+  /// the panel out of its route's box, over the system's bar: every tap on
+  /// it fell through to the barrier and closed it.
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation,
+          Animation<double> secondaryAnimation) =>
+      Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        child: _SettingsPanel(onLogout: onLogout),
+      );
 }
 
 /// Settings as a side panel over the second pane (two-pane tiers): glass,
@@ -1596,8 +1642,9 @@ class _SettingsPanel extends StatefulWidget {
   static Rect rectFor(BuildContext context) {
     final layout = AdaptiveScope.of(context);
     final size = MediaQuery.sizeOf(context);
-    final padding = MediaQuery.paddingOf(context);
-    final safe = padding.deflateRect(Offset.zero & size);
+    // The content's insets: a side rail with a column of its own (a vertical
+    // bar narrower than the rail) is kept clear too.
+    final safe = layout.contentPadding.deflateRect(Offset.zero & size);
     const margin = 8.0;
     if (layout.isCompact) {
       final height = safe.height * 0.92;
@@ -1707,28 +1754,30 @@ class _SettingsSheet extends ConsumerWidget {
     final currentPoll = ref.watch(pollIntervalProvider);
     final currentLocale = ref.watch(localeProvider);
 
-    return ListView(
+    // In the side panel the title row with its close button stays put
+    // while the settings scroll under it: the panel can always be closed
+    // where it was opened, however far down the list is.
+    final header = Padding(
+      padding: const EdgeInsetsDirectional.only(top: 16, start: 16, end: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(l.settings, style: theme.textTheme.titleLarge),
+          ),
+          const ControlId('btn_close_settings', child: CloseButton()),
+        ],
+      ),
+    );
+    final list = ListView(
       controller: scrollController,
       // The sheet's SafeArea covers top/left/right; the bottom is ours, so
       // Log out never sits under the home indicator.
       padding: EdgeInsets.only(
-        top: 16,
+        top: panel ? 20 : 16,
         bottom: 16 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
-        if (panel)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(l.settings, style: theme.textTheme.titleLarge),
-                ),
-                const ControlId('btn_close_settings', child: CloseButton()),
-              ],
-            ),
-          )
-        else ...[
+        if (!panel) ...[
           // Handle
           Center(
             child: Container(
@@ -1745,8 +1794,8 @@ class _SettingsSheet extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(l.settings, style: theme.textTheme.titleLarge),
           ),
+          const SizedBox(height: 20),
         ],
-        const SizedBox(height: 20),
 
         // Server (read-only) + client certificate of this server
         ..._serverSection(context, ref, theme, l),
@@ -1826,6 +1875,11 @@ class _SettingsSheet extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
       ],
+    );
+    if (!panel) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [header, Expanded(child: list)],
     );
   }
 

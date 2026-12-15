@@ -24,6 +24,7 @@ import '../../services/privacy_service.dart';
 import '../../widgets/control_id.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import 'pin_session.dart';
+import 'pin_viewport.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Colours (from the source page, tuned for both themes)
@@ -280,6 +281,7 @@ class _PinSecretFieldState extends State<PinSecretField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final viewport = PinViewport.of(context);
     final secret = widget.pasteOnlyMenu ?? widget.obscure;
     final keyboardType = widget.keyboardType ??
         (widget.obscure ? TextInputType.text : TextInputType.visiblePassword);
@@ -296,12 +298,21 @@ class _PinSecretFieldState extends State<PinSecretField> {
       minLines: 1,
       textDirection: widget.textDirection,
       keyboardType: keyboardType,
-      // Default 20, plus the Done pill over a return-less iOS keyboard.
-      scrollPadding: defaultTargetPlatform == TargetPlatform.iOS &&
-              keyboardLacksReturnKey(keyboardType)
-          ? const EdgeInsets.fromLTRB(
-              20, 20, 20, 20 + KeyboardDismissRegion.reservedHeight)
-          : const EdgeInsets.all(20),
+      // Default 20, plus the Done pill over a return-less iOS keyboard, plus
+      // the sticky result strip that may sit above them ([PinStickyResult]).
+      scrollPadding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        20 +
+            math.max(
+              defaultTargetPlatform == TargetPlatform.iOS &&
+                      keyboardLacksReturnKey(keyboardType)
+                  ? KeyboardDismissRegion.reservedHeight
+                  : 0.0,
+              PinViewport.fieldClearanceOf(context),
+            ),
+      ),
       textCapitalization: TextCapitalization.none,
       autocorrect: false,
       enableSuggestions: false,
@@ -325,8 +336,11 @@ class _PinSecretFieldState extends State<PinSecretField> {
         // A field forced LTR (seed, digits) keeps its hint on the same side
         // as the typed text, also in RTL locales.
         hintTextDirection: widget.textDirection,
-        helperText: widget.helperText,
+        // Helper lines fold away while the keyboard is up (the field and
+        // the result need the room); errors and notices stay.
+        helperText: viewport.typing ? null : widget.helperText,
         helperMaxLines: 8,
+        isDense: viewport.dense,
         hintMaxLines: 1,
         suffixIcon: widget.suffixIcon,
         border: OutlineInputBorder(
@@ -929,23 +943,64 @@ class PinWarningChip extends StatelessWidget {
 
 /// A card section of a PIN tool: opaque [ContentCard] with an optional
 /// header line.
+///
+/// In the dense layout ([PinViewport.dense]) the card is tighter: 8 pt
+/// between cards instead of 14, 12 pt above and below its content instead
+/// of 16. An optional [trailing] caption shares the header line (e.g. "8
+/// digits"), aligned to the end and wrapping under large text.
 class PinCard extends StatelessWidget {
-  const PinCard({super.key, this.title, required this.children});
+  const PinCard({super.key, this.title, this.trailing, required this.children});
 
   final String? title;
+
+  /// A short caption at the end of the header line (only with [title]).
+  final String? trailing;
   final List<Widget> children;
+
+  /// Horizontal margin of every card (the cards' gutter).
+  static const double gutter = 20;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final dense = PinViewport.denseOf(context);
+    final titleText =
+        title == null ? null : Text(title!, style: theme.textTheme.titleMedium);
+    final trailingText = trailing;
     return ContentCard(
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+      margin: EdgeInsets.symmetric(horizontal: gutter, vertical: dense ? 4 : 7),
+      padding: dense
+          ? const EdgeInsets.fromLTRB(16, 12, 16, 12)
+          : const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (title != null) ...[
-            Text(title!, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
+          if (titleText != null) ...[
+            if (trailingText == null)
+              titleText
+            else
+              // Side by side while both fit, the caption under the title
+              // otherwise (large text, long translations).
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 12,
+                runSpacing: 2,
+                children: [
+                  titleText,
+                  Padding(
+                    // On the title's baseline rather than its bottom.
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      trailingText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            SizedBox(height: dense ? 8 : 12),
           ],
           ...children,
         ],

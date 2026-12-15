@@ -566,7 +566,7 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
             : 8 * math.sin(s * 3 * 2 * math.pi) * (1 - s);
         return Transform.translate(offset: Offset(dx, 0), child: child);
       },
-      child: Center(
+      child: _InDecisionPane(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Column(
@@ -628,5 +628,38 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
         ),
       ),
     );
+  }
+}
+
+/// The lock's controls centred in the window — or, in the two-pane tiers,
+/// in the pane where the screen's decisions are (the Verify side: the
+/// trailing pane side by side, the lower one stacked), never on the
+/// iPhone Duo's fold, which runs through the window's centre.
+class _InDecisionPane extends StatelessWidget {
+  const _InDecisionPane({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = AdaptiveScope.of(context);
+    if (layout.isCompact) return Center(child: child);
+    return LayoutBuilder(builder: (context, box) {
+      final (first, second) = paneRegions(layout, box.biggest);
+      final region = layout.tier == LayoutTier.splitVertical &&
+              Directionality.of(context) == TextDirection.rtl
+          ? first
+          : second;
+      final safe = layout.contentPadding.deflateRect(Offset.zero & box.biggest);
+      final rect = region.intersect(safe);
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: rect.isEmpty ? region : rect,
+            child: Center(child: SingleChildScrollView(child: child)),
+          ),
+        ],
+      );
+    });
   }
 }

@@ -18,6 +18,7 @@ import 'pin24_selftest_hook.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
 import 'pin_columns.dart';
+import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 
 /// Placeholder of the seed field: a few masked words, short enough for one
@@ -1512,13 +1513,26 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     final pin = out.pin!;
     final full = out.fullPassword!;
     return [
-      PinCopyable(
-        identifier: 'pin24_output',
-        semanticLabel: l.pin24PinSemantics(pin.length),
-        onCopy: () => _copy(pin),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: PinDigitCells(value: pin),
+      // Pinned above the keyboard (or the bottom edge) while out of view.
+      PinStickyResult(
+        strip: PinResultStrip(
+          label: l.pin24SectionOutput,
+          semanticsLabel: l.pin24PinSemantics(pin.length),
+          child: PinDigitCells(
+            value: pin,
+            cellWidth: 34,
+            cellHeight: 40,
+            fontSize: 22,
+          ),
+        ),
+        child: PinCopyable(
+          identifier: 'pin24_output',
+          semanticLabel: l.pin24PinSemantics(pin.length),
+          onCopy: () => _copy(pin),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: PinDigitCells(value: pin),
+          ),
         ),
       ),
       const SizedBox(height: 6),
@@ -1632,33 +1646,58 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
             for (final c in Pin24Charset.values)
               if (out.charsets.contains(c)) _charsetLabel(l, c),
           ].join(' + ');
+    final strip = PinResultStrip(
+      label: l.pin24SectionOutput,
+      semanticsLabel: l.pin24PasswordSemantics(password.length),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            withVisibleSpaces(chunked(password, 4).join(' ')),
+            softWrap: false,
+            maxLines: 1,
+            style: pinMono(
+              context,
+              size: 18,
+              weight: FontWeight.w700,
+              color: PinColors.okText(Theme.of(context).brightness),
+              letterSpacing: 1,
+            ),
+          ),
+        ),
+      ),
+    );
     return [
-      PinCopyable(
-        identifier: 'pin24_output',
-        semanticLabel: l.pin24PasswordSemantics(password.length),
-        onCopy: () => _copy(password),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                for (final chunk in chunked(password, 4))
-                  Text(
-                    withVisibleSpaces(chunk),
-                    softWrap: false,
-                    style: pinMono(
-                      context,
-                      size: 22,
-                      weight: FontWeight.w700,
-                      color: PinColors.okText(Theme.of(context).brightness),
-                      letterSpacing: 2,
+      PinStickyResult(
+        strip: strip,
+        child: PinCopyable(
+          identifier: 'pin24_output',
+          semanticLabel: l.pin24PasswordSemantics(password.length),
+          onCopy: () => _copy(password),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  for (final chunk in chunked(password, 4))
+                    Text(
+                      withVisibleSpaces(chunk),
+                      softWrap: false,
+                      style: pinMono(
+                        context,
+                        size: 22,
+                        weight: FontWeight.w700,
+                        color: PinColors.okText(Theme.of(context).brightness),
+                        letterSpacing: 2,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

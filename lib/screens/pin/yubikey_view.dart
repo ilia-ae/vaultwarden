@@ -15,6 +15,7 @@ import '../../widgets/option_pills.dart';
 import 'pin24_engine.dart';
 import 'pin_session.dart';
 import 'pin_columns.dart';
+import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 import 'yubikey_engine.dart';
 
@@ -536,6 +537,11 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
 
   Widget _introCard(AppLocalizations l) {
     final theme = Theme.of(context);
+    final about = [
+      Text(l.pinYkSummary, style: theme.textTheme.bodyMedium),
+      const SizedBox(height: 8),
+      PinCaption(l.pinYkDesktopOnlyNote),
+    ];
     return PinCard(
       children: [
         Row(
@@ -548,10 +554,18 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(l.pinYkSummary, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
-        PinCaption(l.pinYkDesktopOnlyNote),
+        // Dense (short screens): the description folds away, so the inputs
+        // and the result are closer to the top.
+        if (PinViewport.denseOf(context))
+          PinDisclosure(
+            title: l.pinYkAboutTitle,
+            identifier: 'yk_about',
+            children: about,
+          )
+        else ...[
+          const SizedBox(height: 8),
+          ...about,
+        ],
       ],
     );
   }

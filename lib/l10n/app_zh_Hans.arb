@@ -751,6 +751,7 @@
   "pinLegacyAboutTitle": "强度与局限",
   "pinLegacyAboutBody": "• 最多 9^8 ≈ 4300 万种路径（约 25 位）——实际上更少，因为重复访问会变成 0。\n• 单向：无法解码。\n• 知道字符串并看到一次输出的人，就能推断出掩码的很多信息。\n• 这里不保存任何内容；应用离开屏幕时字段会被清除。\n• 新的 PIN 请使用 PIN Shift。",
   "pinYkSummary": "YubiKey 的 PIN、PUK 和访问码，与 yubikey-fleet 脚本生成的一致：来自 Ledger Passwords 条目、来自主密钥，或随机生成。",
+  "pinYkAboutTitle": "此工具的作用",
   "pinYkDesktopTitle": "仅限电脑",
   "pinYkDesktopOnlyNote": "此工具只计算并显示值。YAML 批次清单、--fill 以及用 ykman 写卡（yk-batch.sh、yk-provision.sh）仍在电脑上进行。",
   "pinYkSectionSource": "1 · 来源",
@@ -1010,6 +1011,8 @@
   "pinShiftVectorSave": "保存在此设备上",
   "pinShiftVectorSaveReplace": "保存",
   "pinShiftVectorSaveHelp": "保存在此设备上，并使用您的 Bitwarden 账户密钥加密；不会同步，退出登录后仍会保留（重新登录同一账户后可再次打开）。保存后会自动使用，且无法再次显示。",
+  "pinShiftDigitsCount": "{length} 位数字",
+  "pinShiftVectorSaveInfo": "保存说明",
   "pinShiftVectorSavedHelp": "自动使用：只需输入 PIN。应用从不显示该向量。它保存在此设备上，并使用您的 Bitwarden 账户密钥加密，不会同步，退出登录后仍会保留。任何能打开已解锁应用的人都能用它计算，而对一个已知 PIN 的一次计算结果就会暴露该向量。",
   "pinShiftVectorSavedSemantics": "已保存的移位向量，{length} 位。从不显示或朗读。",
   "@pinShiftVectorSavedSemantics": {

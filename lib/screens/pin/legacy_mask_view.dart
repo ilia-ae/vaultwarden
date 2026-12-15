@@ -10,6 +10,7 @@ import '../../pin_tools/pin_shift.dart' show normalizeInputDigits;
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate, pythonStrip;
 import 'pin_session.dart';
 import 'pin_columns.dart';
+import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 import '../../theme/type_scale.dart';
 
@@ -388,10 +389,10 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       body.add(PinNotice(outputError, kind: PinNoticeKind.error));
     } else if (output == null) {
       body
-        ..add(_CharCells(
+        ..add(_sticky(
+          l,
           chars: List.filled(kMaskLength, '•'),
           color: PinColors.emptyText,
-          identifier: 'legacy_mask_output',
           semanticLabel: l.pinLegacyOutputEmpty,
         ))
         ..add(const SizedBox(height: 6))
@@ -402,10 +403,10 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
     } else {
       final chars = [for (final r in output.runes) String.fromCharCode(r)];
       body
-        ..add(_CharCells(
+        ..add(_sticky(
+          l,
           chars: chars,
           color: PinColors.valid,
-          identifier: 'legacy_mask_output',
           // Read aloud only while "Show the walk" is on (one rule for every
           // PIN tool: secrets are spoken only when revealed).
           semanticLabel: _reveal
@@ -475,6 +476,35 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       ),
     ]);
     return PinCard(title: l.pinLegacySectionOutput, children: body);
+  }
+
+  /// The output cells, pinned as a compact strip while out of view
+  /// ([PinStickyResult]).
+  Widget _sticky(
+    AppLocalizations l, {
+    required List<String> chars,
+    required Color color,
+    required String semanticLabel,
+  }) {
+    return PinStickyResult(
+      strip: PinResultStrip(
+        label: l.pinLegacySectionOutput,
+        semanticsLabel: semanticLabel,
+        child: PinDigitCells.chars(
+          chars: chars,
+          color: color,
+          cellWidth: 34,
+          cellHeight: 40,
+          fontSize: 22,
+        ),
+      ),
+      child: _CharCells(
+        chars: chars,
+        color: color,
+        identifier: 'legacy_mask_output',
+        semanticLabel: semanticLabel,
+      ),
+    );
   }
 
   static bool _isAsciiDigit(String c) =>

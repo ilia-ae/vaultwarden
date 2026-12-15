@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
+import 'package:vault_approver/screens/pin/pin_viewport.dart';
 import 'package:vault_approver/widgets/keyboard_dismiss.dart';
 
 import 'pin_harness.dart';
@@ -42,6 +43,10 @@ bool _focused(WidgetTester tester, String id) =>
     tester.widget<EditableText>(fieldById(id)).focusNode.hasFocus;
 
 final _done = byId('btn_keyboard_done');
+
+/// The sticky result strip right above the keyboard (8 pt), with its own
+/// height ([PinViewport.stripExtent]).
+const double _stripClearance = 8 + PinViewport.stripExtent;
 
 void main() {
   setUp(setPinPrefs);
@@ -139,12 +144,15 @@ void main() {
     final pill = tester.getRect(_done);
     expect(pill.bottom, lessThanOrEqualTo(874 - 336));
     expect(pill.bottom, greaterThan(874 - 336 - 20));
-    // The field scrolls clear of the pill when the keyboard reveals it.
+    // The field scrolls clear of the pill when the keyboard reveals it, and
+    // of the sticky result strip that shares the pill's row
+    // (pin_dense_layout_test.dart).
+    final padding =
+        tester.widget<EditableText>(fieldById('pin_shift_pin')).scrollPadding;
+    expect(padding.bottom,
+        greaterThanOrEqualTo(20 + KeyboardDismissRegion.reservedHeight));
     expect(
-      tester.widget<EditableText>(fieldById('pin_shift_pin')).scrollPadding,
-      const EdgeInsets.fromLTRB(
-          20, 20, 20, 20 + KeyboardDismissRegion.reservedHeight),
-    );
+        padding, const EdgeInsets.fromLTRB(20, 20, 20, 20 + _stripClearance));
 
     await tester.tap(_done);
     await tester.pump();
@@ -196,9 +204,10 @@ void main() {
     await tester.showKeyboard(fieldById('pin_shift_pin'));
     await _keyboard(tester, up: true);
     expect(_done, findsNothing);
+    // No pill: clear of the sticky result strip only.
     expect(
       tester.widget<EditableText>(fieldById('pin_shift_pin')).scrollPadding,
-      const EdgeInsets.all(20),
+      const EdgeInsets.fromLTRB(20, 20, 20, 20 + _stripClearance),
     );
     await _keyboard(tester, up: false);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));

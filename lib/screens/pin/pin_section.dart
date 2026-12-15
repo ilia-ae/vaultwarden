@@ -17,6 +17,7 @@ import 'pin_columns.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
 import 'pin_shift_view.dart';
+import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 import 'yubikey_view.dart';
 
@@ -61,6 +62,12 @@ final ValueNotifier<bool> pinTabVisible = ValueNotifier<bool>(false);
 /// FLAG_SECURE (Android) is switched by `RequestsScreen` from the tab index;
 /// the section holds it as well until it is disposed, so it stays on while
 /// the page is still alive after the tab changed.
+///
+/// In the single column a [PinViewportHost] decides the dense layout of a
+/// short viewport ([kPinDenseMaxHeight], e.g. the iPhone Duo's outer
+/// display: every step of PIN Shift on one screen), folds helper lines away
+/// while typing, and lets a tool pin a compact copy of its result above the
+/// keyboard ([PinStickyResult]).
 ///
 /// [twoPane] (set by `RequestsScreen` in the two-pane tiers) puts each
 /// tool's result in its own pane beside or under its inputs ([PinColumns]).
@@ -470,20 +477,38 @@ class _PinSectionState extends ConsumerState<PinSection>
           builder: (context, constraints) {
             final columnSides =
                 centeredColumnInsets(constraints.maxWidth, padding);
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              // Side insets keep the cards clear of the Dynamic Island /
-              // cutout in landscape; the 20 pt gutters sit on top of them.
-              // On a wide box the tools keep to the centred content column
-              // (≤ 560 pt, as the Vault lists); the scroll view stays full
-              // width.
-              padding: EdgeInsets.fromLTRB(
-                columnSides.left,
-                padding.top + 8,
-                columnSides.right,
-                padding.bottom + 40,
+            // Dense layout on a short viewport, folded helper lines while
+            // typing, and the sticky result strip ([PinViewport]).
+            return PinViewportHost(
+              width: constraints.maxWidth,
+              gutters: EdgeInsets.only(
+                left: columnSides.left + PinCard.gutter,
+                right: columnSides.right + PinCard.gutter,
               ),
-              child: column,
+              child: Builder(builder: (context) {
+                final viewport = PinViewport.of(context);
+                // Room under the last card for the sticky strip, wherever it
+                // may be shown.
+                final stripRoom = viewport.dense || viewport.typing
+                    ? PinViewport.stickyReserveOf(context)
+                    : 0.0;
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  // Side insets keep the cards clear of the Dynamic Island /
+                  // cutout in landscape; the 20 pt gutters sit on top of
+                  // them. On a wide box the tools keep to the centred
+                  // content column (≤ 560 pt, as the Vault lists); the
+                  // scroll view stays full width.
+                  padding: EdgeInsets.fromLTRB(
+                    columnSides.left,
+                    padding.top + 8,
+                    columnSides.right,
+                    padding.bottom + 40 + stripRoom,
+                  ),
+                  child: column,
+                );
+              }),
             );
           },
         ),

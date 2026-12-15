@@ -933,6 +933,10 @@
   "pinLegacyAboutTitle": "Strength and limits",
   "pinLegacyAboutBody": "• At most 9^8 ≈ 43 million walks (about 25 bits) — fewer in practice, because revisits collapse to 0.\n• One-way: there is no decode.\n• Anyone who knows the string and sees one output learns a lot about the mask.\n• Nothing here is saved; the fields are wiped when the app leaves the screen.\n• For new PINs use PIN Shift.",
   "pinYkSummary": "PINs, PUKs and access codes for YubiKeys, the same as the yubikey-fleet scripts produce: from Ledger Passwords entries, from a master key, or at random.",
+  "pinYkAboutTitle": "What this tool does",
+  "@pinYkAboutTitle": {
+    "description": "YubiKey tool, dense layout (short screens): the fold-out that holds the tool's summary."
+  },
   "pinYkDesktopTitle": "Desktop only",
   "pinYkDesktopOnlyNote": "This tool only computes and shows values. YAML batch manifests, --fill and provisioning with ykman (yk-batch.sh, yk-provision.sh) stay on the desktop.",
   "pinYkSectionSource": "1 · Source",
@@ -1242,6 +1246,17 @@
   "pinShiftVectorSave": "Save on this device",
   "pinShiftVectorSaveReplace": "Save",
   "pinShiftVectorSaveHelp": "Saved on this device, encrypted with your Bitwarden account key; not synced, and kept when you log out (it opens again when you sign in to the same account). Once saved, it is used automatically and can't be shown again.",
+  "pinShiftDigitsCount": "{length, plural, one{1 digit} other{{length} digits}}",
+  "@pinShiftDigitsCount": {
+    "description": "Length of a PIN Shift field, next to its step title in the dense layout.",
+    "placeholders": {
+      "length": { "type": "int" }
+    }
+  },
+  "pinShiftVectorSaveInfo": "How saving works",
+  "@pinShiftVectorSaveInfo": {
+    "description": "Tooltip of the (i) button next to Save on this device; it opens the explanation of saving."
+  },
   "pinShiftVectorSavedHelp": "Used automatically: enter only the PIN. The app never shows the vector. It is stored on this device, encrypted with your Bitwarden account key; not synced, and kept when you log out. Anyone who can open the unlocked app can compute with it, and one result for a PIN they know gives the vector away.",
   "pinShiftVectorSavedSemantics": "Saved shift vector, {length, plural, one{1 digit} other{{length} digits}}. Never shown or read aloud.",
   "@pinShiftVectorSavedSemantics": {

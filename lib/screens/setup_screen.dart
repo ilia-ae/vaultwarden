@@ -9,6 +9,8 @@ import '../app.dart';
 import '../demo_fixtures.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/adaptive.dart';
+import '../layout/panes.dart';
 import '../models/server_environment.dart';
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
@@ -804,6 +806,116 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     // inset removed.
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    // The form's three parts: who the app is, which server, which account.
+    final formLayout = _formLayout(context);
+    Widget title(TextAlign align) => Text(
+          l.appTitle,
+          style: theme.textTheme.headlineSmall,
+          textAlign: align,
+        );
+    Widget subtitle(TextAlign align) => Text(
+          l.setupSubtitle,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          textAlign: align,
+        );
+    // Where the first part has little height (short wide windows, the
+    // upper pane of the stacked tier) the mark sits beside the title, so
+    // the server card is on screen whole.
+    final introBeside = formLayout == _FormLayout.columns ||
+        AdaptiveScope.of(context).tier == LayoutTier.splitHorizontal;
+    final intro = <Widget>[
+      if (introBeside) ...[
+        Row(
+          children: [
+            const BrandMark(size: 56),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  title(TextAlign.start),
+                  const SizedBox(height: 4),
+                  subtitle(TextAlign.start),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+      ] else ...[
+        const Center(child: BrandMark(size: 72)),
+        const SizedBox(height: 16),
+        title(TextAlign.center),
+        const SizedBox(height: 8),
+        subtitle(TextAlign.center),
+        const SizedBox(height: 32),
+      ],
+      if (notice != null) _buildSessionNotice(theme, notice),
+    ];
+    final server = _buildServerSection(theme);
+    // Email and master password: one opaque card.
+    final account = ContentCard(
+      padding: _cardPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionLabel(theme, l.accountSection),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _emailController,
+            decoration: InputDecoration(
+              labelText: l.emailLabel,
+              prefixIcon: const Icon(Icons.email_outlined),
+              border: const OutlineInputBorder(),
+            ),
+            keyboardType: TextInputType.emailAddress,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            enabled: !_isLoading,
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) {
+                return l.emailRequired;
+              }
+              if (!v.contains('@')) return l.emailInvalid;
+              return null;
+            },
+          ),
+          const SizedBox(height: 16),
+
+          // Master Password
+          TextFormField(
+            controller: _passwordController,
+            decoration: InputDecoration(
+              labelText: l.masterPasswordLabel,
+              prefixIcon: const Icon(Icons.lock_outlined),
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                ),
+                onPressed: () {
+                  setState(() => _obscurePassword = !_obscurePassword);
+                },
+              ),
+            ),
+            obscureText: _obscurePassword,
+            enabled: !_isLoading,
+            onFieldSubmitted: (_) {
+              if (!_isLoading) _submit();
+            },
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return l.masterPasswordRequired;
+              }
+              return null;
+            },
+          ),
+        ],
+      ),
+    );
+
     return Scaffold(
       // The app's own glass bar (plan DUO-38), as on every other screen:
       // no title (the form says what this is), the language and theme
@@ -813,134 +925,145 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         title: '',
         actions: [_buildLanguageMenu(), _buildThemeToggle()],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Center(child: BrandMark(size: 72)),
-                          const SizedBox(height: 16),
-                          Text(
-                            l.appTitle,
-                            style: theme.textTheme.headlineSmall,
-                            textAlign: TextAlign.center,
+      body: switch (formLayout) {
+        _FormLayout.column => SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 480),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ...intro,
+                              server,
+                              const SizedBox(height: 16),
+                              account,
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            l.setupSubtitle,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 32),
-                          if (notice != null)
-                            _buildSessionNotice(theme, notice),
-                          _buildServerSection(theme),
-                          const SizedBox(height: 16),
-
-                          // Email and master password: one opaque card.
-                          ContentCard(
-                            padding: _cardPadding,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _sectionLabel(theme, l.accountSection),
-                                const SizedBox(height: 12),
-                                TextFormField(
-                                  controller: _emailController,
-                                  decoration: InputDecoration(
-                                    labelText: l.emailLabel,
-                                    prefixIcon:
-                                        const Icon(Icons.email_outlined),
-                                    border: const OutlineInputBorder(),
-                                  ),
-                                  keyboardType: TextInputType.emailAddress,
-                                  textDirection: TextDirection.ltr,
-                                  autocorrect: false,
-                                  enabled: !_isLoading,
-                                  validator: (v) {
-                                    if (v == null || v.trim().isEmpty) {
-                                      return l.emailRequired;
-                                    }
-                                    if (!v.contains('@')) return l.emailInvalid;
-                                    return null;
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Master Password
-                                TextFormField(
-                                  controller: _passwordController,
-                                  decoration: InputDecoration(
-                                    labelText: l.masterPasswordLabel,
-                                    prefixIcon: const Icon(Icons.lock_outlined),
-                                    border: const OutlineInputBorder(),
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_off
-                                            : Icons.visibility,
-                                      ),
-                                      onPressed: () {
-                                        setState(() => _obscurePassword =
-                                            !_obscurePassword);
-                                      },
-                                    ),
-                                  ),
-                                  obscureText: _obscurePassword,
-                                  enabled: !_isLoading,
-                                  onFieldSubmitted: (_) {
-                                    if (!_isLoading) _submit();
-                                  },
-                                  validator: (v) {
-                                    if (v == null || v.isEmpty) {
-                                      return l.masterPasswordRequired;
-                                    }
-                                    return null;
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                // Primary action pinned under the scrolling form, so it is
+                // on screen on every phone — also with the self-hosted URL
+                // and a certificate card, and above the keyboard.
+                _submitRow(l),
+                // While typing, the space goes to the form; the footer (and
+                // its 5-tap demo gesture) is back as soon as the keyboard
+                // closes.
+                if (keyboardUp)
+                  const SizedBox(height: 12)
+                else
+                  _buildVersionFooter(theme),
+              ],
             ),
-            // Primary action pinned under the scrolling form, so it is on
-            // screen on every phone — also with the self-hosted URL and a
-            // certificate card, and above the keyboard.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: _buildSubmitButton(l),
-              ),
+          ),
+        final split => _twoParts(
+            context,
+            split,
+            first: _scrollPart([...intro, server]),
+            // Set Up right under the account card it acts on (there is room
+            // for both above the keyboard), not at the foot of the part.
+            second: Column(
+              children: [
+                Expanded(
+                  child: _scrollPart([
+                    account,
+                    const SizedBox(height: 24),
+                    _buildSubmitButton(l),
+                  ]),
+                ),
+                if (keyboardUp)
+                  const SizedBox(height: 12)
+                else
+                  _buildVersionFooter(theme),
+              ],
             ),
-            // While typing, the space goes to the form; the footer (and its
-            // 5-tap demo gesture) is back as soon as the keyboard closes.
-            if (keyboardUp)
-              const SizedBox(height: 12)
-            else
-              _buildVersionFooter(theme),
-          ],
-        ),
-      ),
+          ),
+      },
     );
   }
+
+  /// How the form is arranged: one column (every phone in portrait), or in
+  /// two parts — the app and the server first, the account and Set Up
+  /// second — where one column would hide the account under the pinned
+  /// button: side by side on a short, wide window (phones in landscape, the
+  /// iPhone Duo's outer display in landscape), and in the two panes of the
+  /// split tiers (the Duo's inner display, iPad), clear of the fold.
+  static _FormLayout _formLayout(BuildContext context) {
+    final layout = AdaptiveScope.of(context);
+    if (layout.isSplit) return _FormLayout.panes;
+    final size = MediaQuery.sizeOf(context);
+    return size.width >= kSplitMinWidth && size.height < kSplitMinHeight
+        ? _FormLayout.columns
+        : _FormLayout.column;
+  }
+
+  /// [first] and [second] side by side ([_FormLayout.columns], in reading
+  /// order) or in the split tiers' panes ([_FormLayout.panes]: the first on
+  /// the leading / upper side), inside one [Form].
+  Widget _twoParts(
+    BuildContext context,
+    _FormLayout layout, {
+    required Widget first,
+    required Widget second,
+  }) {
+    final Widget parts;
+    if (layout == _FormLayout.columns) {
+      parts = SafeArea(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: first),
+            Expanded(child: second),
+          ],
+        ),
+      );
+    } else {
+      final adaptive = AdaptiveScope.of(context);
+      // Side by side the panes are physical: the leading one is the right
+      // one in RTL. Stacked panes are not mirrored.
+      final mirrored = adaptive.tier == LayoutTier.splitVertical &&
+          Directionality.of(context) == TextDirection.rtl;
+      parts = SplitPanes(
+        layout: adaptive,
+        first: SafeArea(child: mirrored ? second : first),
+        second: SafeArea(child: mirrored ? first : second),
+      );
+    }
+    return Form(key: _formKey, child: parts);
+  }
+
+  /// One part of a two-part form: centred, scrolling, at most 480 pt wide.
+  Widget _scrollPart(List<Widget> children) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      );
+
+  Widget _submitRow(AppLocalizations l) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: _buildSubmitButton(l),
+        ),
+      );
 
   Widget _buildSubmitButton(AppLocalizations l) {
     return Semantics(
@@ -995,3 +1118,6 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 }
+
+/// See [_SetupScreenState._formLayout].
+enum _FormLayout { column, columns, panes }

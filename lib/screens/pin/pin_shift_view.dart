@@ -14,6 +14,7 @@ import '../../widgets/option_pills.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
 import 'pin_columns.dart';
+import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 
 /// Quick-pick lengths: the source page's 4 and 8, plus 6 (spec #3 SHOULD).
@@ -981,8 +982,11 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
   }
 
   Widget _pinCard(AppLocalizations l, _FieldCheck pin, {required int step}) {
+    // Dense: the length moves from the helper line to the header line.
+    final dense = PinViewport.denseOf(context);
     return PinCard(
       title: _stepTitle(step, l.pinShiftSectionPin),
+      trailing: dense ? l.pinShiftDigitsCount(_length) : null,
       children: [
         PinSecretField(
           controller: _pinCtrl,
@@ -994,9 +998,11 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
           textDirection: TextDirection.ltr,
           keyboardType: TextInputType.number,
           labelText: _decode ? l.pinShiftFieldDerived : l.pinShiftFieldBase,
-          helperText: _decode
-              ? l.pinShiftFieldDerivedHelp(_length)
-              : l.pinShiftFieldBaseHelp(_length),
+          helperText: dense
+              ? null
+              : (_decode
+                  ? l.pinShiftFieldDerivedHelp(_length)
+                  : l.pinShiftFieldBaseHelp(_length)),
           onChanged: _pinEdited,
           suffixIcon: _eye(
             identifier: 'pin_shift_pin_eye',
@@ -1029,8 +1035,13 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       title = l.pinShiftFormEdit(normalizeShiftVectorName(
           _local.firstWhere((c) => c.id == form.editId).name));
     }
+    // Dense: the length of a vector typed by hand sits on the header line.
+    final typed = form != null || chosen == null;
     return PinCard(
       title: _stepTitle(step, title),
+      trailing: PinViewport.denseOf(context) && typed
+          ? l.pinShiftDigitsCount(_length)
+          : null,
       children: [
         if (_load == _Load.loading && form == null)
           _loadingSaved()
@@ -1089,7 +1100,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       textDirection: TextDirection.ltr,
       keyboardType: TextInputType.number,
       labelText: label,
-      helperText: helper,
+      // Dense: the length is on the card's header line instead.
+      helperText: PinViewport.denseOf(context) ? null : helper,
       onChanged: (v) {
         if (_generated) setState(() => _generated = false);
         _edited(v);
@@ -1106,6 +1118,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
   /// Typing by hand: the vector field and "Save on this device".
   List<Widget> _manualEntry(AppLocalizations l) {
     final vec = _FieldCheck(_vecCtrl.text, _length);
+    final viewport = PinViewport.of(context);
     return [
       _vectorField(l,
           label: l.pinShiftFieldVector,
@@ -1116,26 +1129,82 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
         wrongLength: l.pinShiftVectorLengthWarning,
         idPrefix: 'pin_shift_vector',
       ),
-      if (_canSave && !_full) ...[
+      // Dense, with the keyboard up: the field and the result need the
+      // room (the row is back when the keyboard goes).
+      if (_canSave && !_full && !(viewport.dense && viewport.typing)) ...[
         const SizedBox(height: 10),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin_shift_vector_save',
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: vec.ok && !_busy
-                  ? () => _openForm(vector: _vecCtrl.text)
-                  : null,
-              icon: const Icon(Icons.lock_outline, size: 18),
-              label: Text(l.pinShiftVectorSave),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              identifier: 'pin_shift_vector_save',
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                onPressed: vec.ok && !_busy
+                    ? () => _openForm(vector: _vecCtrl.text)
+                    : null,
+                icon: const Icon(Icons.lock_outline, size: 18),
+                label: Text(l.pinShiftVectorSave),
+              ),
             ),
-          ),
+            if (PinViewport.denseOf(context)) _saveInfoButton(l),
+          ],
         ),
-        const SizedBox(height: 6),
-        PinCaption(l.pinShiftVectorSaveHelp),
+        ..._saveHelp(l),
       ],
     ];
+  }
+
+  /// What saving means: under the Save button, or (dense) behind ⓘ next to
+  /// it. Folded away while typing.
+  List<Widget> _saveHelp(AppLocalizations l) {
+    final viewport = PinViewport.of(context);
+    if (viewport.dense || viewport.typing) return const [];
+    return [
+      const SizedBox(height: 6),
+      PinCaption(l.pinShiftVectorSaveHelp),
+    ];
+  }
+
+  /// ⓘ: the save explanation in a dialog (closed by every wipe).
+  Widget _saveInfoButton(AppLocalizations l) {
+    return Semantics(
+      identifier: 'pin_shift_vector_save_info',
+      child: IconButton(
+        tooltip: l.pinShiftVectorSaveInfo,
+        icon: const Icon(Icons.info_outline),
+        onPressed: _showSaveInfo,
+      ),
+    );
+  }
+
+  Future<void> _showSaveInfo() async {
+    _session.touch();
+    final l = AppLocalizations.of(context)!;
+    await showPinDialog<void>(
+      context: context,
+      session: _session,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        icon: const Icon(Icons.lock_outline),
+        title: Text(l.pinShiftVectorSave),
+        content: Semantics(
+          identifier: 'pin_shift_vector_save_help',
+          child: Text(l.pinShiftVectorSaveHelp),
+        ),
+        actions: [
+          ControlId(
+            'pin_shift_vector_save_info_ok',
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// The add / edit form: a name, the vector (shown only while typed or
@@ -1224,10 +1293,10 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
               child: Text(l.cancel),
             ),
           ),
+          if (PinViewport.denseOf(context)) _saveInfoButton(l),
         ],
       ),
-      const SizedBox(height: 6),
-      PinCaption(l.pinShiftVectorSaveHelp),
+      ..._saveHelp(l),
     ];
   }
 
@@ -1400,20 +1469,38 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     required int step,
   }) {
     final body = <Widget>[];
+    final outputLabel =
+        _decode ? l.pinShiftRowOutputBase : l.pinShiftRowOutputDerived;
+    // Dense: the output's label shares the header line (unless the three
+    // revealed rows need their own labels).
+    final valid = !pin.hasError &&
+        !(vec?.hasError ?? false) &&
+        vec != null &&
+        pin.ok &&
+        vec.ok;
+    final labelInHeader = PinViewport.denseOf(context) && !(valid && _reveal);
 
     if (pin.hasError || (vec?.hasError ?? false)) {
-      body.add(Semantics(
-        identifier: 'pin_shift_fix_errors',
-        child: PinNotice(l.pinFixErrorsAbove),
+      body.add(PinStickyResult(
+        strip: PinResultStrip(
+          label: outputLabel,
+          child: PinCaption(l.pinFixErrorsAbove),
+        ),
+        child: Semantics(
+          identifier: 'pin_shift_fix_errors',
+          child: PinNotice(l.pinFixErrorsAbove),
+        ),
       ));
-    } else if (vec == null || !(pin.ok && vec.ok)) {
+    } else if (!valid) {
       body
         ..add(_digitRow(
-          label: _decode ? l.pinShiftRowOutputBase : l.pinShiftRowOutputDerived,
+          label: outputLabel,
           value: _mask * _length,
           color: PinColors.emptyText,
           identifier: 'pin_shift_output',
           semantics: l.pinShiftOutputEmpty,
+          sticky: true,
+          showLabel: !labelInHeader,
         ))
         ..add(const SizedBox(height: 6))
         ..add(Semantics(
@@ -1423,7 +1510,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
               : l.pinShiftFillBoth(_length)),
         ));
     } else {
-      body.addAll(_validResult(l, pin.value, vec.value));
+      body.addAll(_validResult(l, pin.value, vec.value,
+          showOutputLabel: !labelInHeader));
     }
 
     body.addAll([
@@ -1437,11 +1525,17 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
           chosen == null
               ? l.pinShiftSectionResult
               : l.pinShiftSectionResultFor(chosen.name)),
+      trailing: labelInHeader ? outputLabel : null,
       children: body,
     );
   }
 
-  List<Widget> _validResult(AppLocalizations l, String pin, String vector) {
+  List<Widget> _validResult(
+    AppLocalizations l,
+    String pin,
+    String vector, {
+    required bool showOutputLabel,
+  }) {
     final String output;
     final String back;
     try {
@@ -1490,6 +1584,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       semantics: _reveal
           ? null
           : l.pinSecretHiddenSemantics(outputLabel, output.length),
+      sticky: true,
+      showLabel: showOutputLabel,
     ));
     if (!_reveal) {
       out
@@ -1547,35 +1643,60 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     return out;
   }
 
+  /// One row of digit cells with its label. [sticky]: the result's output
+  /// row, pinned as a compact strip while it is out of view
+  /// ([PinStickyResult]). [showLabel] off: the label is on the card's header
+  /// line (dense layout).
   Widget _digitRow({
     required String label,
     required String value,
     required Color color,
     required String identifier,
     String? semantics,
+    bool sticky = false,
+    bool showLabel = true,
   }) {
     final theme = Theme.of(context);
-    return Semantics(
+    final dense = PinViewport.denseOf(context);
+    final spoken = semantics ?? '$label: ${value.split('').join(' ')}';
+    final row = Semantics(
       identifier: identifier,
       container: true,
-      label: semantics ?? '$label: ${value.split('').join(' ')}',
+      label: spoken,
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(label, style: theme.textTheme.labelLarge),
-            const SizedBox(height: 6),
+            if (showLabel) ...[
+              Text(label, style: theme.textTheme.labelLarge),
+              SizedBox(height: dense ? 4 : 6),
+            ],
             // The source page's 56×72 / 32 px cells, scaled for a phone.
             PinDigitCells(
               value: value,
               color: color,
               cellWidth: 48,
-              cellHeight: 64,
-              fontSize: 30,
+              cellHeight: dense ? 52 : 64,
+              fontSize: dense ? 28 : 30,
             ),
           ],
         ),
       ),
+    );
+    if (!sticky) return row;
+    return PinStickyResult(
+      strip: PinResultStrip(
+        label: label,
+        semanticsLabel: spoken,
+        child: PinDigitCells(
+          value: value,
+          color: color,
+          cellWidth: 34,
+          cellHeight: 40,
+          fontSize: 22,
+        ),
+      ),
+      child: row,
     );
   }
 

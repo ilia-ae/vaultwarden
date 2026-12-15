@@ -19,3 +19,41 @@ final ValueNotifier<bool> demoRuntime = ValueNotifier<bool>(false);
 /// True when the app should serve demo fixtures instead of real data — either
 /// the compile-time screenshot flag or the runtime tester toggle.
 bool get demoActive => isDemoMode || demoRuntime.value;
+
+/// Where a demo build opens (screenshot automation: Maestro cannot drive
+/// the iPhone Duo's inner display, so the capture pipeline launches the app
+/// already there).
+enum DemoStartTab {
+  /// Vault › Pending (the default anyway).
+  vault,
+
+  /// Vault › History.
+  history,
+
+  /// The PIN tools.
+  pin,
+
+  /// Vault with Settings open (the side panel on two-pane windows, the
+  /// sheet elsewhere).
+  settings,
+}
+
+/// `--dart-define=DEMO_TAB=vault|history|pin|settings`.
+const String _demoTabDefine = String.fromEnvironment('DEMO_TAB');
+
+/// The [DemoStartTab] named by [define] (case-insensitive), only in a
+/// compile-time demo build ([demo], `DEMO_MODE` ≠ off): null for a
+/// production build, an empty or unknown value. The tester's runtime demo
+/// never reads it.
+DemoStartTab? demoStartTabFor(String define, {required bool demo}) {
+  if (!demo) return null;
+  final name = define.trim().toLowerCase();
+  for (final tab in DemoStartTab.values) {
+    if (tab.name == name) return tab;
+  }
+  return null;
+}
+
+/// This build's `DEMO_TAB`, see [demoStartTabFor].
+DemoStartTab? get demoStartTab =>
+    demoStartTabFor(_demoTabDefine, demo: isDemoMode);

@@ -19,8 +19,8 @@
     "layout": "2cc9dad46cb4000f"
   },
   "375x667/ar-1.0-dark/pin": {
-    "layout": "3e86d85f47a1806f",
-    "pixels": "1125x2001:5f8c370d8419f5e7"
+    "layout": "a0946debf4b656c9",
+    "pixels": "1125x2001:31c30d43c4da29f5"
   },
   "375x667/ar-1.0-dark/storage-error": {
     "layout": "a79bdc5c1e9493b6",
@@ -50,8 +50,8 @@
     "layout": "6032170c68ee7627"
   },
   "375x667/en-1.0-dark/pin": {
-    "layout": "6591ae062a246d74",
-    "pixels": "1125x2001:b4b4a6d102eb1e3f"
+    "layout": "f3950765642d2b28",
+    "pixels": "1125x2001:e76dbfe551fb1f59"
   },
   "375x667/en-1.0-dark/storage-error": {
     "layout": "f4ca8b75d8a36c88",
@@ -81,8 +81,8 @@
     "layout": "6032170c68ee7627"
   },
   "375x667/en-1.0-light/pin": {
-    "layout": "6591ae062a246d74",
-    "pixels": "1125x2001:1d09c7e29d5cb663"
+    "layout": "f3950765642d2b28",
+    "pixels": "1125x2001:19a561fb24d2db22"
   },
   "375x667/en-1.0-light/storage-error": {
     "layout": "f4ca8b75d8a36c88",
@@ -112,8 +112,8 @@
     "layout": "ca02b56f123d20b1"
   },
   "375x667/en-2.0-dark/pin": {
-    "layout": "bae13365c6abf8ed",
-    "pixels": "1125x2001:2761446484561906"
+    "layout": "42486e5c8e434e09",
+    "pixels": "1125x2001:cb265b0b1748406b"
   },
   "375x667/en-2.0-dark/storage-error": {
     "layout": "38c1a7b7a6516ff3",
@@ -391,8 +391,8 @@
     "layout": "a349f1000bad22d6"
   },
   "466x678/ar-1.0-dark/pin": {
-    "layout": "442f039e78f4ff7e",
-    "pixels": "1398x2034:1ee5099ab5fb36b7"
+    "layout": "dae4f940f78d1ed2",
+    "pixels": "1398x2034:702074032e81a797"
   },
   "466x678/ar-1.0-dark/storage-error": {
     "layout": "917d40dcfb9f4b8a",
@@ -422,8 +422,8 @@
     "layout": "957ce5a7a9b73aee"
   },
   "466x678/en-1.0-dark/pin": {
-    "layout": "52790a11838f3a13",
-    "pixels": "1398x2034:013a61c62b4b9d33"
+    "layout": "867455d7fc613aff",
+    "pixels": "1398x2034:0c0537f54e5d83be"
   },
   "466x678/en-1.0-dark/storage-error": {
     "layout": "242fb99e1a1a2f1c",
@@ -453,8 +453,8 @@
     "layout": "957ce5a7a9b73aee"
   },
   "466x678/en-1.0-light/pin": {
-    "layout": "52790a11838f3a13",
-    "pixels": "1398x2034:9000d03172e04a35"
+    "layout": "867455d7fc613aff",
+    "pixels": "1398x2034:2f210c2a77328622"
   },
   "466x678/en-1.0-light/storage-error": {
     "layout": "242fb99e1a1a2f1c",
@@ -484,8 +484,8 @@
     "layout": "b9c9e32da3a589bb"
   },
   "466x678/en-2.0-dark/pin": {
-    "layout": "c564e0d18afcc752",
-    "pixels": "1398x2034:712967f431fb4639"
+    "layout": "499ad99da3bd7395",
+    "pixels": "1398x2034:179ecfb38bc8ca83"
   },
   "466x678/en-2.0-dark/storage-error": {
     "layout": "617e1741b9b6eaf4",

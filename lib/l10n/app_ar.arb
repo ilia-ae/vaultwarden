@@ -751,6 +751,7 @@
   "pinLegacyAboutTitle": "القوة والقيود",
   "pinLegacyAboutBody": "• على الأكثر ‎9^8 ≈ 43‎ مليون مسار (نحو 25 بت) — وأقل عمليًا لأن الزيارات المكررة تنهار إلى 0.\n• في اتجاه واحد: لا يوجد فك.\n• من يعرف السلسلة ويرى ناتجًا واحدًا يعرف الكثير عن القناع.\n• لا يُحفظ شيء هنا؛ تُمسح الحقول عندما يغادر التطبيق الشاشة.\n• لرموز PIN الجديدة استخدم PIN Shift.",
   "pinYkSummary": "رموز PIN وPUK ورموز الوصول لمفاتيح YubiKey، مطابقة لما تنتجه سكربتات yubikey-fleet: من إدخالات Ledger Passwords أو من مفتاح رئيسي أو عشوائيًا.",
+  "pinYkAboutTitle": "ماذا تفعل هذه الأداة",
   "pinYkDesktopTitle": "على الحاسوب فقط",
   "pinYkDesktopOnlyNote": "هذه الأداة تحسب القيم وتعرضها فقط. بيانات الدفعات بصيغة YAML و‎--fill والتهيئة عبر ykman ‏(yk-batch.sh وyk-provision.sh) تبقى على الحاسوب.",
   "pinYkSectionSource": "1 · المصدر",
@@ -1010,6 +1011,8 @@
   "pinShiftVectorSave": "حفظ على هذا الجهاز",
   "pinShiftVectorSaveReplace": "حفظ",
   "pinShiftVectorSaveHelp": "يُحفظ على هذا الجهاز مشفّرًا بمفتاح حسابك في Bitwarden؛ لا تتم مزامنته ويبقى عند تسجيل الخروج (ويُفتح من جديد عند تسجيل الدخول إلى الحساب نفسه). بعد الحفظ يُستخدم تلقائيًا ولا يمكن عرضه مرة أخرى.",
+  "pinShiftDigitsCount": "{length, plural, one{رقم واحد} two{رقمان} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}}",
+  "pinShiftVectorSaveInfo": "كيف يعمل الحفظ",
   "pinShiftVectorSavedHelp": "يُستخدم تلقائيًا: أدخِل رمز PIN فقط. لا يعرض التطبيق المتجه أبدًا. يُخزَّن على هذا الجهاز مشفّرًا بمفتاح حسابك في Bitwarden، ولا تتم مزامنته، ويبقى عند تسجيل الخروج. يستطيع كل من يفتح التطبيق غير المقفل أن يحسب به، ونتيجة واحدة لرمز PIN يعرفه تكشف المتجه.",
   "pinShiftVectorSavedSemantics": "متجه الإزاحة المحفوظ، {length, plural, one{رقم واحد} two{رقمان} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}}. لا يُعرض ولا يُقرأ بصوت عالٍ أبدًا.",
   "@pinShiftVectorSavedSemantics": {

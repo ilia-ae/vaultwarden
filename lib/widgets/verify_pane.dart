@@ -437,7 +437,19 @@ class VerifyPane extends StatelessWidget {
         final live = request;
         final gone = vanished;
         if (live == null && gone == null) {
-          return _placeholder(context, constraints, scrollPadding);
+          // Side by side: centred on the window's middle like the list's
+          // placeholder beside it (one line across both panes), so as much
+          // room below as the bar takes above; the demo's '+' button in the
+          // corner is not in its way. Stacked: centred under the bar.
+          return _placeholder(
+            context,
+            constraints,
+            stacked
+                ? scrollPadding
+                : scrollPadding.copyWith(
+                    bottom: math.max(scrollPadding.top, padding.bottom + 16),
+                  ),
+          );
         }
         return SingleChildScrollView(
           padding: scrollPadding,
