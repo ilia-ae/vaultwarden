@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_tokens.dart';
+
 /// The app's accent: Apple's system blue, set explicitly (plan DUO-34)
 /// instead of the tone Material derives from a seed colour. The design
 /// system's accent rule: it marks the active top tab (its underline, and
@@ -60,13 +62,22 @@ Color accentFor(Brightness brightness, {bool highContrast = false}) =>
 Color onAccentFor(Brightness brightness, {bool highContrast = false}) =>
     brightness == Brightness.dark && highContrast ? Colors.black : Colors.white;
 
-/// The app's colour scheme: Material's tonal scheme from the old seed
-/// (`Colors.blue`, so every neutral surface, outline and container keeps
-/// its tone) with the accent pair replaced by the system blue above.
-ColorScheme appColorScheme(Brightness brightness,
-        {bool highContrast = false}) =>
-    ColorScheme.fromSeed(seedColor: Colors.blue, brightness: brightness)
+/// Material's colour scheme for [palette]: the tonal scheme of its seed
+/// (every neutral role Material derives keeps its tone), with the roles the
+/// palette sets — accent, text, surfaces, outlines, danger — put in. For
+/// Night Glass those roles are the seed's own tones (and the system blue
+/// accent), so the result is exactly the scheme the app always had.
+ColorScheme colorSchemeFor(AppPalette palette, Brightness brightness) =>
+    ColorScheme.fromSeed(seedColor: palette.seed, brightness: brightness)
         .copyWith(
-      primary: accentFor(brightness, highContrast: highContrast),
-      onPrimary: onAccentFor(brightness, highContrast: highContrast),
+      primary: palette.accent,
+      onPrimary: palette.onAccent,
+      surface: palette.surface,
+      onSurface: palette.textPrimary,
+      onSurfaceVariant: palette.textSecondary,
+      surfaceContainerHighest: palette.surfaceRaised,
+      outline: palette.outline,
+      outlineVariant: palette.outlineVariant,
+      error: palette.danger,
+      onError: palette.onDanger,
     );

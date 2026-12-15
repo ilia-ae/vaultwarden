@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'layout/adaptive.dart';
+import 'theme/app_tokens.dart';
 
 /// The app's single motion feel: an underdamped spring (ζ=0.8) with a
 /// barely-there overshoot. Use this everywhere instead of Curves.* so all
@@ -33,13 +34,13 @@ const appSpring = AppSpringCurve();
 SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) =>
     brightness == Brightness.dark
         ? const SystemUiOverlayStyle(
-            statusBarColor: Color(0x00000000),
+            statusBarColor: Colors.transparent,
             // Android: icon colour; iOS: the bar's background brightness.
             statusBarIconBrightness: Brightness.light,
             statusBarBrightness: Brightness.dark,
           )
         : const SystemUiOverlayStyle(
-            statusBarColor: Color(0x00000000),
+            statusBarColor: Colors.transparent,
             statusBarIconBrightness: Brightness.dark,
             statusBarBrightness: Brightness.light,
           );
@@ -89,114 +90,58 @@ class ContentCard extends StatelessWidget {
     super.key,
     required this.child,
     this.margin,
-    this.padding = const EdgeInsets.all(16),
+    this.padding,
     this.borderColor,
     this.borderWidth,
   });
 
   final Widget child;
   final EdgeInsetsGeometry? margin;
-  final EdgeInsetsGeometry padding;
+
+  /// Null = the style's card padding ([AppDensity.cardPadding]).
+  final EdgeInsetsGeometry? padding;
 
   /// When set, replaces the default hairline with a coloured frame (e.g. the
   /// pending-request trust border: green/red/grey). Null = default hairline.
   final Color? borderColor;
   final double? borderWidth;
 
-  static const radius = 26.0;
-
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final t = AppTokens.of(context);
     // Increase Contrast (DUO-33): the hairline becomes a visible edge.
     final contrast = MediaQuery.highContrastOf(context);
     return Container(
       margin: margin,
-      padding: padding,
+      padding: padding ?? t.density.cardPadding,
       decoration: ShapeDecoration(
         // ~98% opaque: a hint of the scene glow tints the surface without
-        // needing a backdrop shader. Dark surface sits ~6% above the scene
-        // base so the superellipse corners actually read (on #0A0A0F a
-        // #16161D card was edge-invisible — only the top hairline showed).
-        color: dark ? const Color(0xFA1C1D26) : const Color(0xFAFFFFFF),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(radius),
+        // needing a backdrop shader ([AppPalette.card]).
+        color: t.palette.card,
+        shape: t.shapes.rounded(
+          t.shapes.card,
           side: BorderSide(
             width: borderWidth ?? 0.5,
             color: borderColor ??
-                (dark
-                    ? Colors.white.withValues(alpha: contrast ? 0.40 : 0.10)
-                    : Colors.black.withValues(alpha: contrast ? 0.35 : 0.05)),
+                (contrast
+                    ? t.palette.hairlineHighContrast
+                    : t.palette.hairline),
           ),
         ),
-        shadows: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.30 : 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        shadows: t.elevation.card,
       ),
       child: child,
     );
   }
 }
 
-/// Shared Liquid Glass look for the app's frosted surfaces (settings sheet,
-/// request cards, …), tuned per theme brightness.
-///
-/// The glassColor tint is what keeps content readable: pure transparent glass
-/// over a dimmed modal barrier reads as a muddy grey veil, so each theme gets
-/// a translucent surface tint close to its own surface color instead.
-/// Glass tuned for the edge-to-edge top bar. `thickness`/`lightIntensity`
-/// create the refraction rim that, on a full-bleed bar, reads as an ugly
-/// frame — so they're near-zero here: a clean frosted blur with a stronger
-/// surface tint instead of a rimmed glass panel.
-LiquidGlassSettings barGlassFor(Brightness brightness) =>
-    brightness == Brightness.dark
-        ? const LiquidGlassSettings(
-            glassColor: Color(0xC612131A), // stronger tint, no visible rim
-            blur: 18,
-            thickness: 0,
-            lightIntensity: 0,
-            chromaticAberration: 0,
-            saturation: 1.2,
-          )
-        : const LiquidGlassSettings(
-            glassColor: Color(0xD6F2F4FA),
-            blur: 18,
-            thickness: 0,
-            lightIntensity: 0,
-            chromaticAberration: 0,
-            saturation: 1.2,
-          );
-
-LiquidGlassSettings appGlassFor(Brightness brightness) =>
-    brightness == Brightness.dark
-        ? const LiquidGlassSettings(
-            glassColor: Color(0xB816161C), // ~72% dark surface tint
-            blur: 12,
-            thickness: 22,
-            lightIntensity: 0.55,
-            refractiveIndex: 1.25,
-            chromaticAberration: 0.015,
-            saturation: 1.35,
-          )
-        : const LiquidGlassSettings(
-            glassColor: Color(0xC2F6F8FC), // ~76% light surface tint
-            blur: 12,
-            thickness: 22,
-            lightIntensity: 0.6,
-            refractiveIndex: 1.25,
-            chromaticAberration: 0.015,
-            saturation: 1.35,
-          );
-
 /// Whether the navigation and overlay glass is drawn as an opaque surface
 /// (plan DUO-33): the system's Reduce Transparency (reported by the iPhone
 /// Duo bridge, [AdaptiveLayout.reduceTransparency]) or Increase Contrast
-/// ([MediaQuery.highContrastOf]). Content is opaque anyway.
+/// ([MediaQuery.highContrastOf]), or a style whose chrome is flat
+/// ([AppChrome.glass] off). Content is opaque anyway.
 bool solidChromeOf(BuildContext context) =>
+    !AppTokens.of(context).chrome.glass ||
     (AdaptiveScope.maybeOf(context)?.reduceTransparency ?? false) ||
     MediaQuery.highContrastOf(context);
 
@@ -206,16 +151,19 @@ Color solidChromeColor(LiquidGlassSettings settings) =>
     settings.glassColor.withValues(alpha: 1);
 
 /// The backing of a glass overlay that holds content (the Settings side
-/// panel): [settings]' tint at ~98 % — content is opaque in this design, like
+/// panel): the overlay glass's tint at [AppChrome.overlayBackingAlpha]
+/// (~98 %) — content is opaque in this design, like
 /// [ContentCard] — so a bright control behind the overlay (the blue Approve
 /// button) does not read through the glass as a blurred blob. The glass
 /// stays underneath for its edge; under Reduce Transparency the surface is
 /// fully opaque anyway ([ChromeSurface]).
-Color overlayBackingColor(LiquidGlassSettings settings) =>
-    solidChromeColor(settings).withValues(alpha: 0.98);
+Color overlayBackingColor(AppChrome chrome) =>
+    solidChromeColor(chrome.overlayGlass)
+        .withValues(alpha: chrome.overlayBackingAlpha);
 
 /// The 1 pt line Increase Contrast draws where chrome meets content.
-Color chromeEdgeColor(ColorScheme cs) => cs.onSurface.withValues(alpha: 0.45);
+Color chromeEdgeColor(ColorScheme cs, AppChrome chrome) =>
+    cs.onSurface.withValues(alpha: chrome.edgeAlpha);
 
 /// [style] as a [Text] would paint it under the system's Bold Text: text
 /// measured with a [TextPainter] must use this, or it comes out narrower
@@ -234,7 +182,7 @@ class ChromeSurface extends StatelessWidget {
   const ChromeSurface({
     super.key,
     required this.settings,
-    this.shape = const LiquidRoundedSuperellipse(borderRadius: 16),
+    this.shape,
     this.useOwnLayer = false,
     this.quality,
     this.clipBehavior = Clip.none,
@@ -242,7 +190,9 @@ class ChromeSurface extends StatelessWidget {
   });
 
   final LiquidGlassSettings settings;
-  final LiquidShape shape;
+
+  /// Null = the style's overlay shape ([AppShapes.overlay]).
+  final LiquidShape? shape;
   final bool useOwnLayer;
   final GlassQuality? quality;
   final Clip clipBehavior;
@@ -250,6 +200,8 @@ class ChromeSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final shape = this.shape ?? t.shapes.glass(t.shapes.overlay);
     if (!solidChromeOf(context)) {
       return GlassContainer(
         shape: shape,
@@ -262,7 +214,8 @@ class ChromeSurface extends StatelessWidget {
     }
     final contrast = MediaQuery.highContrastOf(context);
     final edge = contrast
-        ? BorderSide(color: chromeEdgeColor(Theme.of(context).colorScheme))
+        ? BorderSide(
+            color: chromeEdgeColor(Theme.of(context).colorScheme, t.chrome))
         : BorderSide.none;
     ShapeBorder outline(BorderSide side) => switch (shape) {
           LiquidRoundedSuperellipse(:final borderRadius) =>

@@ -14,7 +14,7 @@ import '../utils/constants.dart' show kAuthRequestActionableWindow;
 import 'auth_request_card.dart';
 import 'device_icon.dart';
 import 'fingerprint_phrase.dart';
-import '../theme/type_scale.dart';
+import '../theme/app_tokens.dart';
 
 // The two-pane request UI (plan DUO-21): [RequestRow] in the list pane,
 // [VerifyPane] (and, in the stacked layout, [VerifyDecisionBar]) in the
@@ -330,7 +330,7 @@ class RequestRow extends StatelessWidget {
                                           ? cs.error
                                           : cs.onSurfaceVariant,
                                       fontWeight: expired || urgent
-                                          ? FontWeight.w600
+                                          ? AppTokens.of(context).text.semibold
                                           : null,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures()
@@ -535,6 +535,7 @@ class VerifyPane extends StatelessWidget {
 
   Widget _header(BuildContext context, AuthRequest r, Widget? end) {
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     return LayoutBuilder(
       builder: (context, box) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -551,8 +552,8 @@ class VerifyPane extends StatelessWidget {
               child: Text(
                 r.requestDeviceType,
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontSize: TypeScale.title2,
-                  fontWeight: FontWeight.w700,
+                  fontSize: tokens.text.title2,
+                  fontWeight: tokens.text.bold,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -587,6 +588,7 @@ class VerifyPane extends StatelessWidget {
   }) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     final cs = theme.colorScheme;
     final remaining = r.remaining(now);
     final expired = !r.isActionableAt(now);
@@ -626,7 +628,7 @@ class VerifyPane extends StatelessWidget {
                   textAlign: TextAlign.end,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: expired || urgent ? cs.error : cs.onSurfaceVariant,
-                    fontWeight: expired || urgent ? FontWeight.w600 : null,
+                    fontWeight: expired || urgent ? tokens.text.semibold : null,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -647,10 +649,10 @@ class VerifyPane extends StatelessWidget {
           key: const ValueKey('verify_ip_frame'),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(14),
+            shape: tokens.shapes.rounded(
+              tokens.shapes.control,
               side: BorderSide(
-                color: trustFrameColor(ipTrust, cs,
+                color: trustFrameColor(ipTrust, cs, tokens.palette,
                     highContrast: MediaQuery.highContrastOf(context)),
                 width: AuthRequestCard.trustFrameWidth,
               ),
@@ -699,7 +701,7 @@ class VerifyPane extends StatelessWidget {
       // Above the fold: denser tiles, the label only spoken.
       phrase = FingerprintPhrase.hero(
         phrase: fingerprint,
-        fontSize: TypeScale.title2,
+        fontSize: tokens.text.title2,
         dense: true,
         semanticsLabel: l.fingerprintLabel,
       );
@@ -716,7 +718,7 @@ class VerifyPane extends StatelessWidget {
           // 24 pt where the pane is roomy, 22 pt in the Duo's panes.
           FingerprintPhrase.hero(
             phrase: fingerprint,
-            fontSize: paneWidth >= 520 ? 24 : TypeScale.title2,
+            fontSize: paneWidth >= 520 ? tokens.text.code : tokens.text.title2,
           ),
         ],
       );
@@ -841,7 +843,9 @@ class _OutcomeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final color = approved ? kTrustGreen : theme.colorScheme.error;
+    final color = approved
+        ? AppTokens.of(context).palette.success
+        : theme.colorScheme.error;
     final instant = MediaQuery.disableAnimationsOf(context);
     return Row(
       children: [

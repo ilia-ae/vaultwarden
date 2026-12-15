@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/screens/pin/pin_widgets.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 /// WCAG 2.x contrast ratio of two opaque colours.
 double contrast(Color a, Color b) {
@@ -28,17 +29,21 @@ TextPainter layoutRtl(String text) => TextPainter(
 void main() {
   group('UX #7: text colours meet WCAG AA (4.5:1)', () {
     // (text colour, source colour whose 10–14 % tint it may sit on)
-    final pairs = <String, (Color Function(Brightness), Color)>{
-      'ok / output digits': (PinColors.okText, PinColors.valid),
-      'warning / vector digits': (PinColors.warningText, PinColors.partial),
-      'info / input digits': (PinColors.infoText, PinColors.info),
-      'banner text': (PinColors.bannerText, PinColors.partial),
+    AppPalette palette(Brightness b) =>
+        tokensFor(AppStyle.nightGlass, b).palette;
+    final pairs = <String, PinTone>{
+      'ok / output digits': PinTone.ok,
+      'warning / vector digits': PinTone.warning,
+      'info / input digits': PinTone.info,
+      'banner text': PinTone.warning,
     };
     for (final b in Brightness.values) {
-      final card = PinColors.cardSurface(b);
-      for (final MapEntry(key: name, value: (text, source)) in pairs.entries) {
+      // The opaque card surface the PIN content sits on.
+      final card = palette(b).cardOpaque;
+      for (final MapEntry(key: name, value: tone) in pairs.entries) {
+        final source = palette(b).pinSource(tone);
         test('$name on the ${b.name} card and on its tint', () {
-          final fg = text(b);
+          final fg = palette(b).pinText(tone);
           expect(contrast(fg, card), greaterThanOrEqualTo(4.5),
               reason: '$name on card');
           for (final alpha in [0.10, 0.12, 0.14]) {
@@ -52,13 +57,14 @@ void main() {
     }
 
     test('the raw source colours are what failed in the light theme', () {
-      final card = PinColors.cardSurface(Brightness.light);
-      expect(contrast(PinColors.valid, card), lessThan(4.5));
-      expect(contrast(PinColors.partial, card), lessThan(4.5));
-      expect(PinColors.textFor(PinColors.valid, Brightness.light),
-          PinColors.okText(Brightness.light));
-      expect(PinColors.textFor(PinColors.info, Brightness.dark),
-          PinColors.infoText(Brightness.dark));
+      final light = palette(Brightness.light);
+      final card = light.cardOpaque;
+      expect(card, const Color(0xFFFFFFFF));
+      expect(contrast(light.pinOk, card), lessThan(4.5));
+      expect(contrast(light.pinWarning, card), lessThan(4.5));
+      expect(light.pinText(PinTone.ok), light.pinOkText);
+      expect(palette(Brightness.dark).pinText(PinTone.info),
+          palette(Brightness.dark).pinInfoText);
     });
   });
 

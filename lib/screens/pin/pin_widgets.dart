@@ -21,6 +21,7 @@ import '../../l10n/app_localizations.dart';
 import '../../pin_tools/bip39.dart';
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../services/privacy_service.dart';
+import '../../theme/app_tokens.dart';
 import '../../widgets/control_id.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import 'pin_session.dart';
@@ -30,49 +31,28 @@ import 'pin_viewport.dart';
 // Colours (from the source page, tuned for both themes)
 // ─────────────────────────────────────────────────────────────────────────────
 
-class PinColors {
-  /// Source colours: borders, fills and icons.
-  static const valid = Color(0xFF2EA043);
-  static const partial = Color(0xFFD97706);
-  static const invalid = Color(0xFFD04848);
-  static const emptyBorderDark = Color(0xFF3F4756);
-  static const emptyText = Color(0xFF5A6273);
-  static const index = Color(0xFF6B7280);
-  static const info = Color(0xFF4B6FFF);
+/// A PIN tool status colour: the source page's palette (cells' fills,
+/// borders and icons) with a text variant each ([AppPalette.pinOk] …
+/// [AppPalette.pinInfoText]). [empty] is an empty cell's grey.
+enum PinTone { ok, warning, info, empty }
 
-  // Text colours. The source colours are too light for text on the light
-  // card (#2EA043 is 3.4:1) and on their own 14 % tint in the dark theme, so
-  // text uses these per-theme variants: at least 4.5:1 (WCAG AA) on the card
-  // and on a 10–14 % tint of the source colour (pin_colors_test.dart).
+/// The colours of a [PinTone] in a palette.
+extension PinTonePalette on AppPalette {
+  /// Fill, border and icon colour.
+  Color pinSource(PinTone tone) => switch (tone) {
+        PinTone.ok => pinOk,
+        PinTone.warning => pinWarning,
+        PinTone.info => pinInfo,
+        PinTone.empty => pinEmptyText,
+      };
 
-  /// Green text (OK notices, output digits).
-  static Color okText(Brightness b) =>
-      b == Brightness.dark ? const Color(0xFF3FB950) : const Color(0xFF137333);
-
-  /// Amber text (warnings, banner, chips, vector digits).
-  static Color warningText(Brightness b) =>
-      b == Brightness.dark ? const Color(0xFFE89A3C) : const Color(0xFF9A4D00);
-
-  /// Blue text (input digits).
-  static Color infoText(Brightness b) =>
-      b == Brightness.dark ? const Color(0xFF7C95FF) : const Color(0xFF2F4FD8);
-
-  /// Orange banner text: the source's #E89A3C on dark, a darker amber on
-  /// light for contrast.
-  static Color bannerText(Brightness b) => warningText(b);
-
-  /// The text colour that goes with a source colour.
-  static Color textFor(Color source, Brightness b) {
-    if (source == valid) return okText(b);
-    if (source == partial) return warningText(b);
-    if (source == info) return infoText(b);
-    return source;
-  }
-
-  /// The opaque card surface the PIN content sits on (ContentCard over the
-  /// scene), for contrast checks.
-  static Color cardSurface(Brightness b) =>
-      b == Brightness.dark ? const Color(0xFF1C1D26) : const Color(0xFFFFFFFF);
+  /// Text colour: ≥ 4.5:1 on the card and on the tone's own tint.
+  Color pinText(PinTone tone) => switch (tone) {
+        PinTone.ok => pinOkText,
+        PinTone.warning => pinWarningText,
+        PinTone.info => pinInfoText,
+        PinTone.empty => pinEmptyText,
+      };
 }
 
 /// Wraps [text] in a left-to-right isolate (U+2066 … U+2069), so maths,
@@ -80,21 +60,21 @@ class PinColors {
 /// their order (`10^4` would otherwise read `4^10`). Invisible elsewhere.
 String ltrIsolate(String text) => '\u2066$text\u2069';
 
-/// Monospace text style used for words, digits and passwords.
+/// Monospace text style used for words, digits and passwords
+/// ([AppTypography.monoStyle]); [size] defaults to [AppTypography.body].
 TextStyle pinMono(BuildContext context,
-    {double size = 14,
-    FontWeight? weight,
-    Color? color,
-    double? letterSpacing}) {
-  return TextStyle(
-    fontFamily: 'monospace',
-    fontFamilyFallback: const ['Menlo', 'Courier', 'Roboto Mono'],
-    fontSize: size,
-    fontWeight: weight ?? FontWeight.w600,
+    {double? size, FontWeight? weight, Color? color, double? letterSpacing}) {
+  final type = AppTokens.of(context).text;
+  return type.monoStyle(
+    size: size ?? type.body,
+    weight: weight,
     color: color ?? Theme.of(context).colorScheme.onSurface,
     letterSpacing: letterSpacing,
   );
 }
+
+/// The type tokens at [context] (shorthand for the PIN tools' sizes).
+AppTypography pinType(BuildContext context) => AppTokens.of(context).text;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hardened text field
@@ -328,7 +308,8 @@ class _PinSecretFieldState extends State<PinSecretField> {
           : [_DropLoneSurrogates(widget.onBrokenCharactersRemoved)],
       onChanged: widget.onChanged,
       style: widget.monospace
-          ? pinMono(context, size: 16, weight: FontWeight.w500)
+          ? pinMono(context,
+              size: pinType(context).callout, weight: pinType(context).medium)
           : null,
       decoration: InputDecoration(
         labelText: widget.labelText,
@@ -344,11 +325,13 @@ class _PinSecretFieldState extends State<PinSecretField> {
         hintMaxLines: 1,
         suffixIcon: widget.suffixIcon,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius:
+              BorderRadius.circular(AppTokens.of(context).shapes.control),
         ),
         // Its own shape; neutral like the theme's focusedBorder (appTheme).
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius:
+              BorderRadius.circular(AppTokens.of(context).shapes.control),
           borderSide: BorderSide(color: theme.colorScheme.onSurface, width: 2),
         ),
         filled: true,
@@ -451,19 +434,20 @@ class PinWordCells extends StatelessWidget {
   /// Fixed-width mask for every typed word.
   static const mask = '••••';
 
-  static const _wordSize = 13.0;
-  static const _indexSize = 9.0;
-
   @override
   Widget build(BuildContext context) {
+    final type = AppTokens.of(context).text;
+    final baseWordSize = type.footnote;
+    // The index annotates a cell that shows the word itself.
+    final baseIndexSize = type.micro;
     const cellGap = 6.0;
     const groupGap = 12.0;
     final scaler = MediaQuery.textScalerOf(context);
-    final wordSize = scaler.scale(_wordSize);
-    final indexSize = scaler.scale(_indexSize);
+    final wordSize = scaler.scale(baseWordSize);
+    final indexSize = scaler.scale(baseIndexSize);
     // An 8-letter word at the user's text size (cells may shrink 10 %; the
     // word then scales down a little).
-    final minCell = 62.0 * wordSize / _wordSize;
+    final minCell = 62.0 * wordSize / baseWordSize;
     final cellHeight = math.max(42.0, 6 + indexSize * 1.3 + wordSize * 1.4 + 4);
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -484,8 +468,8 @@ class PinWordCells extends StatelessWidget {
                 index: i,
                 width: cellWidth,
                 height: cellHeight,
-                wordSize: _wordSize,
-                indexSize: _indexSize,
+                wordSize: baseWordSize,
+                indexSize: baseIndexSize,
                 word: i < words.length ? words[i] : null,
                 state: i < states.length ? states[i] : null,
                 reveal: reveal,
@@ -553,26 +537,26 @@ class _WordCell extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+    final t = AppTokens.of(context);
+    final p = t.palette;
     final Color border;
     final Color fill;
     final String stateLabel;
     switch (state) {
       case Bip39WordState.valid:
-        border = PinColors.valid;
-        fill = PinColors.valid.withValues(alpha: 0.12);
+        border = p.pinOk;
+        fill = p.pinOk.withValues(alpha: p.statusTintAlpha);
         stateLabel = l.pinWordStateValid;
       case Bip39WordState.partial:
-        border = PinColors.partial;
-        fill = PinColors.partial.withValues(alpha: 0.12);
+        border = p.pinWarning;
+        fill = p.pinWarning.withValues(alpha: p.statusTintAlpha);
         stateLabel = l.pinWordStatePartial;
       case Bip39WordState.invalid:
-        border = PinColors.invalid;
-        fill = PinColors.invalid.withValues(alpha: 0.12);
+        border = p.pinDanger;
+        fill = p.pinDanger.withValues(alpha: p.statusTintAlpha);
         stateLabel = l.pinWordStateInvalid;
       case null:
-        border =
-            dark ? PinColors.emptyBorderDark : theme.colorScheme.outlineVariant;
+        border = p.pinEmptyBorder;
         fill = Colors.transparent;
         stateLabel = l.pinWordStateEmpty;
     }
@@ -588,7 +572,7 @@ class _WordCell extends StatelessWidget {
           decoration: ShapeDecoration(
             color: fill,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(t.shapes.cellSmall),
               side: BorderSide(color: border, width: 1.2),
             ),
           ),
@@ -615,7 +599,7 @@ class _WordCell extends StatelessWidget {
                       style: pinMono(
                         context,
                         size: wordSize,
-                        color: word == null ? PinColors.emptyText : null,
+                        color: word == null ? p.pinEmptyText : null,
                       ),
                     ),
                   ),
@@ -645,8 +629,8 @@ class PinDigitCells extends StatelessWidget {
     required String value,
     this.cellWidth = 40,
     this.cellHeight = 56,
-    this.fontSize = 28,
-    this.color = PinColors.valid,
+    this.fontSize,
+    this.tone = PinTone.ok,
   }) : chars = [for (final r in value.runes) String.fromCharCode(r)];
 
   /// One cell per entry (code points, so an emoji is one cell).
@@ -655,8 +639,8 @@ class PinDigitCells extends StatelessWidget {
     required this.chars,
     this.cellWidth = 40,
     this.cellHeight = 56,
-    this.fontSize = 28,
-    this.color = PinColors.valid,
+    this.fontSize,
+    this.tone = PinTone.ok,
   });
 
   final List<String> chars;
@@ -664,17 +648,22 @@ class PinDigitCells extends StatelessWidget {
   /// Width at text scale 1.0 when there is room.
   final double cellWidth;
   final double cellHeight;
-  final double fontSize;
 
-  /// Source colour (fill, border); the text uses [PinColors.textFor].
-  final Color color;
+  /// Null = [AppTypography.title1].
+  final double? fontSize;
+
+  /// The cells' colours: [PinTonePalette.pinSource] for the fill and border,
+  /// [PinTonePalette.pinText] for the text.
+  final PinTone tone;
 
   static const _cellGap = 4.0;
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final textColor = PinColors.textFor(color, brightness);
+    final t = AppTokens.of(context);
+    final fontSize = this.fontSize ?? t.text.title1;
+    final color = t.palette.pinSource(tone);
+    final textColor = t.palette.pinText(tone);
     final scaler = MediaQuery.textScalerOf(context);
     final fs = scaler.scale(fontSize);
     final factor = fs / fontSize;
@@ -718,9 +707,10 @@ class PinDigitCells extends StatelessWidget {
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: ShapeDecoration(
-                      color: color.withValues(alpha: 0.14),
+                      color:
+                          color.withValues(alpha: t.palette.iconTileTintAlpha),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(t.shapes.cell),
                         side: BorderSide(color: color.withValues(alpha: 0.55)),
                       ),
                     ),
@@ -732,7 +722,7 @@ class PinDigitCells extends StatelessWidget {
                         style: pinMono(
                           context,
                           size: fontSize,
-                          weight: FontWeight.w700,
+                          weight: t.text.bold,
                           color: textColor,
                         ),
                       ),
@@ -748,7 +738,7 @@ class PinDigitCells extends StatelessWidget {
             height: math.max(3.0, fs * 0.1),
             decoration: BoxDecoration(
               color: textColor,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(t.shapes.indicator),
             ),
           ),
         );
@@ -802,22 +792,22 @@ class PinNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final b = theme.brightness;
+    final p = AppTokens.of(context).palette;
     final (IconData icon, Color iconColor, Color textColor) = switch (kind) {
       PinNoticeKind.ok => (
           Icons.check_circle_outline,
-          PinColors.okText(b),
-          PinColors.okText(b),
+          p.pinOkText,
+          p.pinOkText,
         ),
       PinNoticeKind.info => (
           Icons.info_outline,
-          PinColors.infoText(b),
+          p.pinInfoText,
           theme.colorScheme.onSurface,
         ),
       PinNoticeKind.warning => (
           Icons.warning_amber_rounded,
-          PinColors.warningText(b),
-          PinColors.warningText(b),
+          p.pinWarningText,
+          p.pinWarningText,
         ),
       PinNoticeKind.error => (
           Icons.error_outline,
@@ -862,19 +852,20 @@ class PinBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final t = AppTokens.of(context);
+    final p = t.palette;
     return Container(
       decoration: BoxDecoration(
-        color: PinColors.partial.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: PinColors.partial.withValues(alpha: 0.45)),
+        color: p.pinWarning.withValues(alpha: p.noticeTintAlpha),
+        borderRadius: BorderRadius.circular(t.shapes.banner),
+        border: Border.all(color: p.pinWarning.withValues(alpha: 0.45)),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(width: 4, color: PinColors.partial),
+            Container(width: 4, color: p.pinWarning),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -882,12 +873,12 @@ class PinBanner extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(Icons.warning_amber_rounded,
-                        size: 20, color: PinColors.warningText(brightness)),
+                        size: 20, color: p.pinWarningText),
                     const SizedBox(width: 8),
                     Expanded(
                       child: DefaultTextStyle.merge(
                         style: TextStyle(
-                          color: PinColors.bannerText(brightness),
+                          color: p.pinWarningText,
                           height: 1.35,
                         ),
                         child: child,
@@ -912,26 +903,25 @@ class PinWarningChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final p = AppTokens.of(context).palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: ShapeDecoration(
-        color: PinColors.partial.withValues(alpha: 0.12),
+        color: p.pinWarning.withValues(alpha: p.statusTintAlpha),
         shape: StadiumBorder(
-          side: BorderSide(color: PinColors.partial.withValues(alpha: 0.5)),
+          side: BorderSide(color: p.pinWarning.withValues(alpha: 0.5)),
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.warning_amber_rounded,
-              size: 16, color: PinColors.warningText(brightness)),
+          Icon(Icons.warning_amber_rounded, size: 16, color: p.pinWarningText),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               text,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: PinColors.bannerText(brightness),
+                    color: p.pinWarningText,
                   ),
             ),
           ),
@@ -1213,11 +1203,12 @@ class _PinCopyableState extends State<PinCopyable> {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surface.withValues(alpha: 0.88),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(
+                          AppTokens.of(context).shapes.banner),
                     ),
                     child: Builder(builder: (context) {
                       final color = _result!
-                          ? PinColors.okText(theme.brightness)
+                          ? AppTokens.of(context).palette.pinOkText
                           : theme.colorScheme.error;
                       return Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1230,7 +1221,7 @@ class _PinCopyableState extends State<PinCopyable> {
                               _result! ? l.pinCopied : l.pinCopyFailed,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: color,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: AppTokens.of(context).text.bold,
                               ),
                             ),
                           ),
@@ -1311,8 +1302,9 @@ Future<bool> confirmPinAction({
               (destructive
                   ? Icons.delete_forever_outlined
                   : Icons.warning_amber_rounded),
-          color:
-              destructive ? cs.error : PinColors.warningText(theme.brightness),
+          color: destructive
+              ? cs.error
+              : AppTokens.of(context).palette.pinWarningText,
         ),
         title: Text(title),
         content: Text(body),

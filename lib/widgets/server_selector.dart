@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../glass.dart';
+import '../theme/app_tokens.dart';
 import '../l10n/app_localizations.dart';
 import '../models/server_environment.dart';
 import 'option_pills.dart';
@@ -102,7 +103,7 @@ class _RegionPill extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: ShapeDecoration(
                 color: selected
-                    ? OptionPill.selectedFill(theme.brightness)
+                    ? OptionPill.selectedFill(AppTokens.of(context))
                     : Colors.transparent,
                 shape: StadiumBorder(
                   side: selected
@@ -117,7 +118,9 @@ class _RegionPill extends StatelessWidget {
                   maxLines: 1,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: OptionPill.labelColor(cs, selected: selected),
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: selected
+                        ? AppTokens.of(context).text.semibold
+                        : AppTokens.of(context).text.medium,
                   ),
                 ),
               ),

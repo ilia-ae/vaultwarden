@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../glass.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_tokens.dart';
 import '../../widgets/keyboard_dismiss.dart';
 
 /// Below this much height for content (the window minus the status bar, the
@@ -246,8 +247,8 @@ class _PinViewportHostState extends State<PinViewportHost>
     final painter = TextPainter(
       text: TextSpan(
         text: AppLocalizations.of(context)!.keyboardDone,
-        style:
-            theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        style: theme.textTheme.labelLarge
+            ?.copyWith(fontWeight: AppTokens.of(context).text.semibold),
       ),
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
@@ -597,28 +598,22 @@ class _StripSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final t = AppTokens.of(context);
     final contrast = MediaQuery.highContrastOf(context);
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 10),
+      padding: t.density.stripPadding,
       decoration: ShapeDecoration(
-        color: dark ? const Color(0xFF1C1D26) : Colors.white,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(22),
+        color: t.palette.cardOpaque,
+        shape: t.shapes.rounded(
+          t.shapes.strip,
           side: BorderSide(
             width: 0.5,
-            color: dark
-                ? Colors.white.withValues(alpha: contrast ? 0.40 : 0.14)
-                : Colors.black.withValues(alpha: contrast ? 0.35 : 0.08),
+            color: contrast
+                ? t.palette.hairlineHighContrast
+                : t.palette.raisedHairline,
           ),
         ),
-        shadows: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        shadows: t.elevation.strip,
       ),
       child: child,
     );

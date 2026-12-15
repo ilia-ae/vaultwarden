@@ -10,7 +10,7 @@ import '../debug/duo_probe.dart' show DuoProbe, duoProbeEnabled;
 import '../glass.dart';
 import '../layout/adaptive.dart';
 import '../layout/panes.dart' show paneRegions;
-import '../theme/type_scale.dart';
+import '../theme/app_tokens.dart';
 
 /// Glass navigation bar: screen-centered title, right-side actions and the
 /// screen's primary tabs (text labels with an accent underline, see
@@ -111,15 +111,16 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _bar(BuildContext context, ThemeData theme) {
+    final tokens = AppTokens.of(context);
     return ChromeSurface(
       // Square shape: the bar bleeds edge-to-edge, no corner rounding.
       shape: const LiquidRoundedRectangle(borderRadius: 0),
       // Static surface -> premium is affordable per the design spec.
       // premium REQUIRES its own LiquidGlassLayer (package asserts otherwise).
       useOwnLayer: true,
-      quality: GlassQuality.premium,
-      // barGlassFor kills the refraction rim so the bar has no frame.
-      settings: barGlassFor(theme.brightness),
+      quality: tokens.chrome.barQuality,
+      // The bar glass has no refraction rim, so the bar has no frame.
+      settings: tokens.chrome.barGlass,
       clipBehavior: Clip.antiAlias,
       child: SafeArea(
         bottom: false,
@@ -146,9 +147,9 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                             title,
                             maxLines: 1,
                             style: theme.textTheme.titleLarge?.copyWith(
-                              fontSize: TypeScale.title1,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.5,
+                              fontSize: tokens.text.title1,
+                              fontWeight: tokens.text.bold,
+                              letterSpacing: tokens.text.titleTracking,
                             ),
                           ),
                         ),
@@ -317,7 +318,6 @@ class _TextTabs extends StatelessWidget {
   /// [GlassTopBar.maxTabsWidth] wide and [_margin] inside its edges.
   final (double, double)? pane;
 
-  static const double _labelSize = TypeScale.subhead;
   static const double _margin = 16;
   static const double _hPad = 12;
   static const double _underlineHeight = 3;
@@ -330,20 +330,17 @@ class _TextTabs extends StatelessWidget {
   static const double _labelBottom = 6;
   static const double _minUnderline = 24;
 
-  /// Muted (inactive) label: the active colour at this opacity — still
-  /// ≥ 4.5:1 on the bar's glass in both themes.
-  static const double _mutedAlpha = 0.64;
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final type = AppTokens.of(context).text;
     final n = labels.length;
     final animation = controller.animation!;
     // One weight for every state: selecting a tab never reflows its label,
     // so the underline measured below always matches it.
-    final style = DefaultTextStyle.of(context).style.merge(const TextStyle(
-          fontSize: _labelSize,
-          fontWeight: FontWeight.w600,
+    final style = DefaultTextStyle.of(context).style.merge(TextStyle(
+          fontSize: type.subhead,
+          fontWeight: type.semibold,
           // A tight line box: the label sits close above its underline.
           height: 1.2,
         ));
@@ -523,7 +520,13 @@ class _TextTabs extends StatelessWidget {
 }
 
 /// The opacity of an inactive tab label (the top bar's and the side
-/// rail's): 0.64 of the active colour, 0.85 under Increase Contrast
+/// rail's): [AppPalette.mutedLabelAlpha] of the active colour (Night Glass:
+/// 0.64, still ≥ 4.5:1 on the bar's glass in both themes), and
+/// [AppPalette.mutedLabelAlphaHighContrast] under Increase Contrast
 /// (DUO-33).
-double mutedLabelAlpha(BuildContext context) =>
-    MediaQuery.highContrastOf(context) ? 0.85 : _TextTabs._mutedAlpha;
+double mutedLabelAlpha(BuildContext context) {
+  final palette = AppTokens.of(context).palette;
+  return MediaQuery.highContrastOf(context)
+      ? palette.mutedLabelAlphaHighContrast
+      : palette.mutedLabelAlpha;
+}

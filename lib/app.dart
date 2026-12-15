@@ -24,7 +24,7 @@ import 'services/link_service.dart';
 import 'services/live_activity_service.dart';
 import 'services/settings_service.dart';
 import 'services/settings_sync.dart';
-import 'theme/app_colors.dart';
+import 'theme/app_tokens.dart';
 import 'utils/external_picker.dart';
 import 'widgets/app_background.dart';
 import 'widgets/brand_mark.dart';
@@ -35,16 +35,17 @@ bool firebaseReady = false;
 
 /// Floating, rounded, dark translucent SnackBar — same in light and dark so the
 /// default Material 3 light bar never jars against the dark theme.
-const _appSnackBarTheme = SnackBarThemeData(
-  behavior: SnackBarBehavior.floating,
-  shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(14)),
-  ),
-  backgroundColor: Color(0xE61C1C22),
-  contentTextStyle: TextStyle(color: Colors.white, fontSize: 14),
-  elevation: 6,
-  insetPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-);
+SnackBarThemeData _snackBarTheme(AppTokens t) => SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(t.shapes.snackBar)),
+      ),
+      backgroundColor: t.palette.snackBar,
+      contentTextStyle:
+          TextStyle(color: t.palette.onSnackBar, fontSize: t.text.body),
+      elevation: t.elevation.snackBar,
+      insetPadding: t.density.snackBarInset,
+    );
 
 /// Local settings store. Overridden in main() with a loaded instance; the
 /// settings providers below read their initial values from it, and the App
@@ -500,7 +501,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
             return Banner(
               message: AppLocalizations.of(context)!.demoRibbon,
               location: BannerLocation.topEnd,
-              color: Colors.deepOrange,
+              color: AppTokens.of(context).palette.demoRibbon,
               child: content,
             );
           },
@@ -542,11 +543,13 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   }
 }
 
-/// The app's theme for [brightness]. One definition for the light and dark
-/// variants (and for widget tests that need the real dialog, snack bar and
-/// app bar styling).
+/// The app's theme for [brightness] in [style]. One definition for the light
+/// and dark variants (and for widget tests that need the real dialog, snack
+/// bar and app bar styling), built from the style's tokens ([tokensFor]),
+/// which it carries as a theme extension ([AppTokens.of]).
 ///
-/// The accent is the system blue ([appColorScheme], plan DUO-34);
+/// The accent is the style's ([AppPalette.accent]; Night Glass: the system
+/// blue, plan DUO-34);
 /// [highContrast] picks its Increase Contrast variant (MaterialApp's
 /// high-contrast themes).
 ///
@@ -557,15 +560,22 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 /// field's border and label and on spinners, so those defaults are neutral
 /// here. Blue text would also miss 4.5:1 on the dialog surface (#007AFF on
 /// #E6E8EE is 3.28:1, #0A84FF on #272A2F is 3.95:1).
-ThemeData appTheme(Brightness brightness, {bool highContrast = false}) {
-  final cs = appColorScheme(brightness, highContrast: highContrast);
+ThemeData appTheme(
+  Brightness brightness, {
+  bool highContrast = false,
+  AppStyle style = AppStyle.nightGlass,
+}) {
+  final tokens = tokensFor(style, brightness, highContrast: highContrast);
+  final cs = tokens.colorScheme;
   final focusedSide = BorderSide(color: cs.onSurface, width: 2);
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
     // The AppBackground scene shows through every screen.
     scaffoldBackgroundColor: Colors.transparent,
-    snackBarTheme: _appSnackBarTheme,
+    fontFamily: tokens.text.uiFamily,
+    extensions: [tokens],
+    snackBarTheme: _snackBarTheme(tokens),
     // A transparent AppBar would otherwise pick light icons (it reads
     // its see-through colour as dark): white on the light scene.
     appBarTheme: AppBarTheme(

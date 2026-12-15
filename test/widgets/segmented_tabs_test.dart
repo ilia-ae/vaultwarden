@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/widgets/segmented_tabs.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 import 'weighted_font.dart';
 
@@ -214,8 +215,9 @@ void main() {
           Theme.of(tester.element(find.byType(SegmentedTabs<int>))).colorScheme;
       final track = _decoration(tester, SegmentedTabs.trackKey);
       final thumb = _decoration(tester, SegmentedTabs.thumbKey);
-      expect(track.color, SegmentedTabs.trackColor(brightness));
-      expect(thumb.color, SegmentedTabs.thumbColor(brightness));
+      final tokens = tokensFor(AppStyle.nightGlass, brightness);
+      expect(track.color, tokens.palette.segmentTrack);
+      expect(thumb.color, tokens.palette.segmentThumb);
       for (final d in [track, thumb]) {
         expect(_isNeutral(d.color!), isTrue, reason: '${d.color}');
         expect(d.color, isNot(cs.primary));
@@ -237,9 +239,10 @@ void main() {
       expect(thumbLum - trackLum, lessThan(0.3), reason: 'slightly lighter');
       // Concentric corners: 12 on the track, 12 - 3 on the segment.
       expect((track.shape as RoundedSuperellipseBorder).borderRadius,
-          BorderRadius.circular(SegmentedTabs.radius));
+          BorderRadius.circular(tokens.shapes.segmented));
+      expect(tokens.shapes.segmented, 12);
       expect((thumb.shape as RoundedSuperellipseBorder).borderRadius,
-          BorderRadius.circular(SegmentedTabs.radius - SegmentedTabs.inset));
+          BorderRadius.circular(tokens.shapes.segmented - SegmentedTabs.inset));
       // No accent in the labels either.
       final colors = _labelColors(tester);
       expect(colors, isNotEmpty);

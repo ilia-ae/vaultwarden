@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/app_tokens.dart';
 import 'control_id.dart';
 
 /// Bitwarden `TwoFactorProviderType` ids.
@@ -433,8 +434,11 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
               enableSuggestions: false,
               textAlign: numeric ? TextAlign.center : TextAlign.start,
               style: numeric
-                  ? const TextStyle(fontSize: 24, letterSpacing: 8)
-                  : const TextStyle(fontFamily: 'monospace'),
+                  ? TextStyle(
+                      fontSize: AppTokens.of(context).text.code,
+                      letterSpacing: AppTokens.of(context).text.codeTracking,
+                    )
+                  : TextStyle(fontFamily: AppTokens.of(context).text.mono),
               inputFormatters: [
                 if (numeric) FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(_kind.maxLength),

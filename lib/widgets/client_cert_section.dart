@@ -10,6 +10,7 @@ import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/service_providers.dart';
 import '../services/client_cert_service.dart';
+import '../theme/app_tokens.dart';
 import '../utils/error_formatter.dart';
 import '../utils/external_picker.dart';
 import 'control_id.dart';
@@ -339,7 +340,8 @@ class _ClientCertificateSectionState
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    const warning = Color(0xFFFF9500); // iOS system orange
+    final palette = AppTokens.of(context).palette;
+    final warning = palette.warning;
     final info = _info;
     final hasOrigin = _origin != null;
     final canAct = widget.enabled && hasOrigin && !_busy && !_loading;
@@ -360,7 +362,7 @@ class _ClientCertificateSectionState
       iconColor = warning;
     } else {
       icon = Icons.verified_user_outlined;
-      iconColor = const Color(0xFF34C759); // iOS system green
+      iconColor = palette.success;
     }
 
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -422,7 +424,9 @@ class _ClientCertificateSectionState
             text,
             style: theme.textTheme.bodySmall?.copyWith(
               color: color,
-              fontWeight: expired || expiringSoon ? FontWeight.w600 : null,
+              fontWeight: expired || expiringSoon
+                  ? AppTokens.of(context).text.semibold
+                  : null,
             ),
           ),
         ));
@@ -444,7 +448,7 @@ class _ClientCertificateSectionState
                     ? Icons.error_outline
                     : Icons.check_circle_outline,
                 size: 16,
-                color: _statusIsError ? cs.error : const Color(0xFF34C759),
+                color: _statusIsError ? cs.error : palette.success,
               ),
               const SizedBox(width: 6),
               Expanded(

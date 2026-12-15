@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_tokens.dart';
+
 /// Full-screen scene background that sits under every screen.
 ///
 /// Glass overlays only read as glass over a rich backdrop — on a flat
@@ -18,12 +20,12 @@ class AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = AppTokens.of(context).palette;
     return Stack(
       textDirection: TextDirection.ltr,
       children: [
         Positioned.fill(
-          child: RepaintBoundary(child: _Scene(dark: dark)),
+          child: RepaintBoundary(child: _Scene(palette: palette)),
         ),
         child,
       ],
@@ -32,9 +34,9 @@ class AppBackground extends StatelessWidget {
 }
 
 class _Scene extends StatefulWidget {
-  const _Scene({required this.dark});
+  const _Scene({required this.palette});
 
-  final bool dark;
+  final AppPalette palette;
 
   @override
   State<_Scene> createState() => _SceneState();
@@ -61,7 +63,7 @@ class _SceneState extends State<_Scene> {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _ScenePainter(dark: widget.dark, noise: _noise),
+      painter: _ScenePainter(palette: widget.palette, noise: _noise),
       size: Size.infinite,
     );
   }
@@ -73,45 +75,38 @@ class _SceneState extends State<_Scene> {
 double glowReach(Size size) => size.shortestSide;
 
 class _ScenePainter extends CustomPainter {
-  _ScenePainter({required this.dark, required this.noise});
+  _ScenePainter({required this.palette, required this.noise});
 
-  final bool dark;
+  final AppPalette palette;
   final ui.Image? noise;
-
-  // Near-black, not pure #000 — pure black kills the refraction on OLED.
-  static const _darkBase = Color(0xFF0A0A0F);
-  static const _lightBase = Color(0xFFF5F5F7);
-  static const _indigo = Color(0xFF1B1E4B);
-  static const _violet = Color(0xFF2A1B4B);
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..color = dark ? _darkBase : _lightBase);
+    canvas.drawRect(rect, Paint()..color = palette.sceneBase);
 
-    // Static radial glows. Opacity per spec: dark ~10-12% / ~8%,
-    // light ~5-6%. Their size follows the SHORT side: on a wide window
-    // (landscape, the iPhone Duo's inner display, iPad) they keep the same
-    // balance as on a phone in portrait instead of flooding the screen.
+    // Static radial glows ([AppPalette.sceneGlows]). Their size follows the
+    // SHORT side: on a wide window (landscape, the iPhone Duo's inner
+    // display, iPad) they keep the same balance as on a phone in portrait
+    // instead of flooding the screen.
     final reach = glowReach(size);
-    _glow(canvas, rect,
-        center: Offset(size.width * 0.08, size.height * 0.06),
-        radius: reach * 0.70,
-        color: _indigo,
-        opacity: dark ? 0.11 : 0.06);
-    _glow(canvas, rect,
-        center: Offset(size.width * 0.92, size.height * 0.94),
-        radius: reach * 0.60,
-        color: _violet,
-        opacity: dark ? 0.08 : 0.05);
+    for (final glow in palette.sceneGlows) {
+      _glow(canvas, rect,
+          center:
+              Offset(size.width * glow.center.dx, size.height * glow.center.dy),
+          radius: reach * glow.reach,
+          color: glow.color,
+          opacity: glow.opacity);
+    }
 
     // Grain: tiled noise composited with overlay blend at ~2.5% so the
     // gradients dither instead of banding.
     final n = noise;
-    if (n != null) {
+    final grain = palette.sceneGrain;
+    if (n != null && grain != null) {
       final layerPaint = Paint()
         ..blendMode = BlendMode.overlay
-        ..color = Colors.white.withValues(alpha: 0.025);
+        ..color = grain;
       canvas.saveLayer(rect, layerPaint);
       canvas.drawRect(
         rect,
@@ -141,5 +136,5 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.dark != dark || old.noise != noise;
+      old.palette != palette || old.noise != noise;
 }

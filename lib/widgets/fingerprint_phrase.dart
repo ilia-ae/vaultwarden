@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import '../theme/type_scale.dart';
+
+import '../theme/app_tokens.dart';
 
 /// The fingerprint phrase, word by word in neutral chips (the accent colour
 /// is kept for the Approve button).
 ///
 /// The default look is the request card's (Footnote chips,
-/// [TypeScale.footnote]). [FingerprintPhrase.hero] is the Verify pane's: the phrase is
+/// [AppTypography.footnote]). [FingerprintPhrase.hero] is the Verify pane's: the phrase is
 /// the hero there — opaque monospaced tiles at [fontSize] (22–24 pt), never
 /// glass, scaled by the text scaler like any text, always in the phrase's
 /// own left-to-right order (the other device shows it that way, in every
@@ -13,7 +14,10 @@ import '../theme/type_scale.dart';
 class FingerprintPhrase extends StatelessWidget {
   final String phrase;
 
-  /// Tile mode (Verify pane) with this font size; null = the card's chips.
+  /// Tile mode (the Verify pane) rather than the card's chips.
+  final bool hero;
+
+  /// The tiles' font size; null = [AppTypography.title2].
   final double? fontSize;
 
   /// Tighter tiles (10/8 pt padding instead of 14/10): the stacked Verify
@@ -25,17 +29,18 @@ class FingerprintPhrase extends StatelessWidget {
   final String? semanticsLabel;
 
   const FingerprintPhrase({super.key, required this.phrase})
-      : fontSize = null,
+      : hero = false,
+        fontSize = null,
         dense = false,
         semanticsLabel = null;
 
   const FingerprintPhrase.hero({
     super.key,
     required this.phrase,
-    this.fontSize = 22,
+    this.fontSize,
     this.dense = false,
     this.semanticsLabel,
-  });
+  }) : hero = true;
 
   /// Tests find the hero tiles by this key prefix (`fingerprint_tile_<i>`).
   static Key tileKey(int index) => ValueKey('fingerprint_tile_$index');
@@ -44,8 +49,10 @@ class FingerprintPhrase extends StatelessWidget {
   Widget build(BuildContext context) {
     final words = phrase.split('-');
     final theme = Theme.of(context);
-    final size = fontSize;
-    if (size != null) return _tiles(context, theme, words, size);
+    final t = AppTokens.of(context);
+    if (hero) {
+      return _tiles(context, theme, t, words, fontSize ?? t.text.title2);
+    }
 
     // The words keep the phrase's own left-to-right order in every language
     // (the other device shows it that way, as the Verify tiles do); in a
@@ -54,21 +61,21 @@ class FingerprintPhrase extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
+        spacing: t.density.phraseChipGap,
+        runSpacing: t.density.phraseChipGap,
         alignment: rtl ? WrapAlignment.end : WrapAlignment.start,
         children: words.map((word) {
           return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: t.density.phraseChipPadding,
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(t.shapes.chip),
             ),
             child: Text(
               word,
               style: TextStyle(
-                fontSize: TypeScale.footnote,
-                fontFamily: 'monospace',
+                fontSize: t.text.footnote,
+                fontFamily: t.text.mono,
                 color: theme.colorScheme.onSurface,
               ),
             ),
@@ -81,6 +88,7 @@ class FingerprintPhrase extends StatelessWidget {
   Widget _tiles(
     BuildContext context,
     ThemeData theme,
+    AppTokens t,
     List<String> words,
     double size,
   ) {
@@ -94,21 +102,21 @@ class FingerprintPhrase extends StatelessWidget {
         // screen, which shows it left to right.
         textDirection: TextDirection.ltr,
         child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: t.density.phraseTileGap,
+          runSpacing: t.density.phraseTileGap,
           children: [
             for (var i = 0; i < words.length; i++)
               Container(
                 key: tileKey(i),
                 constraints: const BoxConstraints(minWidth: 56),
                 padding: dense
-                    ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
-                    : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ? t.density.phraseTilePaddingDense
+                    : t.density.phraseTilePadding,
                 decoration: ShapeDecoration(
                   // Opaque: content, never glass.
                   color: cs.surfaceContainerHighest,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(14),
+                  shape: t.shapes.rounded(
+                    t.shapes.control,
                     side: BorderSide(
                       color: cs.outlineVariant.withValues(alpha: 0.5),
                       width: 0.5,
@@ -121,9 +129,9 @@ class FingerprintPhrase extends StatelessWidget {
                   style: TextStyle(
                     fontSize: size,
                     height: 1.2,
-                    fontFamily: 'monospace',
+                    fontFamily: t.text.mono,
                     fontFeatures: const [FontFeature.tabularFigures()],
-                    fontWeight: FontWeight.w600,
+                    fontWeight: t.text.semibold,
                     color: cs.onSurface,
                   ),
                 ),

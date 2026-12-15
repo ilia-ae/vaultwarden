@@ -1045,7 +1045,8 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
                     child: Text(k.serial,
                         softWrap: false,
                         style: pinMono(context,
-                            size: 16, weight: FontWeight.w700)),
+                            size: pinType(context).callout,
+                            weight: pinType(context).bold)),
                   ),
                 ),
               ),
@@ -1140,7 +1141,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
         _warnings(l, k.warnings[field] ?? const <YkLedgerWarning>[]);
     final valueStyle = pinMono(
       context,
-      size: 17,
+      size: pinType(context).headline,
       color: problems.isEmpty ? null : theme.colorScheme.error,
     );
     return Semantics(
@@ -1165,7 +1166,8 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
                   child: Text(
                     fieldLabel,
                     style: pinMono(context,
-                        size: 13, color: theme.colorScheme.onSurfaceVariant),
+                        size: pinType(context).footnote,
+                        color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ),
                 Text(
@@ -1247,7 +1249,8 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
                   child: Text(
                     'sha256_6: ${k.sha256Prefix[field]}',
                     style: pinMono(context,
-                        size: 12, color: theme.colorScheme.onSurfaceVariant),
+                        size: pinType(context).caption1,
+                        color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ),
               ),
@@ -1359,7 +1362,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
                 ? theme.textTheme.labelMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
                 : (mono
-                    ? pinMono(context, size: 12)
+                    ? pinMono(context, size: pinType(context).caption1)
                     : theme.textTheme.bodySmall),
           ),
         );

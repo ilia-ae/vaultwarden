@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_tokens.dart';
 import 'control_id.dart';
 
 /// Whether [type] opens an iOS keyboard without a return key (number pad,
@@ -164,6 +164,7 @@ class _DonePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     return ControlId(
       'btn_keyboard_done',
       child: Semantics(
@@ -174,9 +175,9 @@ class _DonePill extends StatelessWidget {
             onTap: onTap,
             child: ChromeSurface(
               useOwnLayer: true,
-              quality: GlassQuality.standard,
-              shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-              settings: appGlassFor(theme.brightness),
+              quality: tokens.chrome.pillQuality,
+              shape: tokens.shapes.glass(tokens.shapes.pill),
+              settings: tokens.chrome.overlayGlass,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 40, minWidth: 72),
                 child: Padding(
@@ -187,7 +188,7 @@ class _DonePill extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: tokens.text.semibold,
                     ),
                   ),
                 ),

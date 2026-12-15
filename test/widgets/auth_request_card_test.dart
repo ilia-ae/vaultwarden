@@ -265,7 +265,8 @@ void main() {
       var frame = _frame(tester);
       expect(frame.width, AuthRequestCard.trustFrameWidth);
       expect(frame.width, lessThan(1.5), reason: 'thinner than before');
-      expect(frame.color, kTrustGreen.withValues(alpha: 0.5));
+      // Night Glass's trust green: iOS system green.
+      expect(frame.color, const Color(0xFF34C759).withValues(alpha: 0.5));
 
       await _pump(tester, _request(), ipTrust: false);
       frame = _frame(tester);

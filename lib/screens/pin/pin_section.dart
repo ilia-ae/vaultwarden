@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../layout/adaptive.dart';
 import '../../services/duo_geometry.dart';
 import '../../services/privacy_service.dart';
+import '../../theme/app_tokens.dart';
 import '../../utils/external_picker.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import '../../widgets/segmented_tabs.dart';
@@ -592,9 +593,8 @@ class _PrivacyCover extends StatelessWidget {
       identifier: 'pin_privacy_cover',
       container: true,
       child: ColoredBox(
-        color: theme.brightness == Brightness.dark
-            ? const Color(0xFF0A0A0F)
-            : const Color(0xFFF5F5F7),
+        // The scene's base: the cover reads as the screen with nothing on it.
+        color: AppTokens.of(context).palette.sceneBase,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),

@@ -21,6 +21,7 @@ import 'pin_session.dart';
 import 'pin_columns.dart';
 import 'pin_viewport.dart';
 import 'pin_widgets.dart';
+import '../../theme/app_tokens.dart';
 
 /// Placeholder of the seed field: a few masked words, short enough for one
 /// line on a 360 pt phone (LTR and RTL) without an ellipsis.
@@ -914,7 +915,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
               textDirection: TextDirection.ltr,
               child: Text(
                 l.pin24WordsCounter(a.words.length, a.target),
-                style: pinMono(context, size: 15),
+                style: pinMono(context, size: pinType(context).subhead),
               ),
             ),
           ],
@@ -1151,13 +1152,14 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('#${index + 1} “$prefix” →',
-                style: pinMono(context, size: 13)),
+                style: pinMono(context, size: pinType(context).footnote)),
             if (options.isEmpty) Text(l.pin24NoCompletions),
             for (final word in options)
               Semantics(
                 identifier: 'pin24_suggest_${index + 1}_$word',
                 child: ActionChip(
-                  label: Text(word, style: pinMono(context, size: 13)),
+                  label: Text(word,
+                      style: pinMono(context, size: pinType(context).footnote)),
                   visualDensity: VisualDensity.compact,
                   onPressed: () => _acceptWord(index, word),
                 ),
@@ -1358,7 +1360,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                 child: Text(
                   '$_length',
                   textAlign: TextAlign.center,
-                  style: pinMono(context, size: 18),
+                  style: pinMono(context, size: pinType(context).emphasis),
                 ),
               ),
               Semantics(
@@ -1456,7 +1458,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
               identifier: 'pin24_specials_set6',
               child: Directionality(
                 textDirection: TextDirection.ltr,
-                child: Text(kCharsets[6], style: pinMono(context, size: 16)),
+                child: Text(kCharsets[6],
+                    style: pinMono(context, size: pinType(context).callout)),
               ),
             ),
             const SizedBox(height: 4),
@@ -1464,7 +1467,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
               identifier: 'pin24_specials_set7',
               child: Directionality(
                 textDirection: TextDirection.ltr,
-                child: Text(kCharsets[7], style: pinMono(context, size: 16)),
+                child: Text(kCharsets[7],
+                    style: pinMono(context, size: pinType(context).callout)),
               ),
             ),
           ],
@@ -1535,7 +1539,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
             value: pin,
             cellWidth: 34,
             cellHeight: 40,
-            fontSize: 22,
+            fontSize: pinType(context).title2,
           ),
         ),
         child: PinCopyable(
@@ -1572,7 +1576,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                   .colorScheme
                   .surfaceContainerHighest
                   .withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius:
+                  BorderRadius.circular(AppTokens.of(context).shapes.cell),
             ),
             child: Semantics(
               identifier: 'pin24_pin_text',
@@ -1580,7 +1585,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
                 child: Text(pin,
-                    softWrap: false, style: pinMono(context, size: 20)),
+                    softWrap: false,
+                    style: pinMono(context, size: pinType(context).title3)),
               ),
             ),
           ),
@@ -1617,7 +1623,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                   .colorScheme
                   .surfaceContainerHighest
                   .withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius:
+                  BorderRadius.circular(AppTokens.of(context).shapes.cell),
             ),
             child: Semantics(
               identifier: 'pin24_full_password',
@@ -1625,7 +1632,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(withVisibleSpaces(full),
-                    softWrap: false, style: pinMono(context, size: 17)),
+                    softWrap: false,
+                    style: pinMono(context, size: pinType(context).headline)),
               ),
             ),
           ),
@@ -1672,10 +1680,10 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
             maxLines: 1,
             style: pinMono(
               context,
-              size: 18,
-              weight: FontWeight.w700,
-              color: PinColors.okText(Theme.of(context).brightness),
-              letterSpacing: 1,
+              size: pinType(context).emphasis,
+              weight: pinType(context).bold,
+              color: AppTokens.of(context).palette.pinOkText,
+              letterSpacing: pinType(context).digitTracking,
             ),
           ),
         ),
@@ -1703,10 +1711,10 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                       softWrap: false,
                       style: pinMono(
                         context,
-                        size: 22,
-                        weight: FontWeight.w700,
-                        color: PinColors.okText(Theme.of(context).brightness),
-                        letterSpacing: 2,
+                        size: pinType(context).title2,
+                        weight: pinType(context).bold,
+                        color: AppTokens.of(context).palette.pinOkText,
+                        letterSpacing: pinType(context).digitTrackingWide,
                       ),
                     ),
                 ],

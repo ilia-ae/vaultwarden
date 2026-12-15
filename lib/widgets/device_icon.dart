@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_tokens.dart';
+import '../theme/brand_colors.dart';
+
 /// What kind of client sent a "Login with device" request.
 enum DeviceKind {
   android,
@@ -168,19 +171,12 @@ IconData deviceIconFor(String name, [int? typeValue]) {
   };
 }
 
-/// Accent colour of a browser family, used to tint its icon tile.
-Color? browserBrandColor(BrowserBrand? brand) => switch (brand) {
-      BrowserBrand.chrome => const Color(0xFF1A73E8),
-      BrowserBrand.edge => const Color(0xFF0C8CE9),
-      BrowserBrand.safari => const Color(0xFF1E90FF),
-      BrowserBrand.firefox => const Color(0xFFFF7139),
-      BrowserBrand.opera => const Color(0xFFFF1B2D),
-      BrowserBrand.brave => const Color(0xFFFB542B),
-      BrowserBrand.vivaldi => const Color(0xFFEF3939),
-      BrowserBrand.internetExplorer => const Color(0xFF1EBBEE),
-      BrowserBrand.duckDuckGo => const Color(0xFFDE5833),
-      null => null,
-    };
+/// Accent colour of a browser family, used to tint its icon tile: the
+/// style's brand tint ([AppPalette.brandTints]; Night Glass:
+/// [kBrowserBrandColors]), or null for a neutral tile.
+Color? browserBrandColor(BrowserBrand? brand,
+        [Map<String, Color> tints = kBrowserBrandColors]) =>
+    brand == null ? null : tints[brand.name];
 
 /// Rounded tile with the device's icon; browsers and extensions are tinted
 /// with their brand colour, everything else neutral (the accent colour is
@@ -200,17 +196,16 @@ class DeviceIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = describeDevice(deviceName, typeValue);
-    final color = browserBrandColor(d.brand) ??
+    final t = AppTokens.of(context);
+    final color = browserBrandColor(d.brand, t.palette.brandTints) ??
         Theme.of(context).colorScheme.onSurfaceVariant;
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         decoration: ShapeDecoration(
-          color: color.withValues(alpha: 0.14),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(size * 0.3),
-          ),
+          color: color.withValues(alpha: t.palette.iconTileTintAlpha),
+          shape: t.shapes.rounded(size * t.shapes.iconTileRatio),
         ),
         child: Icon(
           deviceIconFor(deviceName, typeValue),

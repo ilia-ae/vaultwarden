@@ -15,6 +15,7 @@ import '../models/server_environment.dart';
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
 import '../services/vault_api.dart';
+import '../theme/app_tokens.dart';
 import '../utils/error_formatter.dart';
 import '../widgets/brand_mark.dart';
 import '../widgets/client_cert_section.dart';
@@ -626,7 +627,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final l = _l;
     final current = ref.watch(localeProvider);
     final options = appLanguageOptions(l);
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = AppTokens.of(context);
     return ControlId(
       'btn_language',
       child: PopupMenuButton<int>(
@@ -634,10 +635,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         tooltip: l.languageSection,
         position: PopupMenuPosition.under,
         // The content cards' opaque surface and superellipse geometry.
-        color: dark ? const Color(0xFF1C1D26) : Colors.white,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        color: tokens.palette.cardOpaque,
+        shape: tokens.shapes.rounded(tokens.shapes.menu),
         onSelected: (i) {
           HapticFeedback.selectionClick();
           ref.read(localeProvider.notifier).state = options[i].value;

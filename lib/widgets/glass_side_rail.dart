@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart' show HapticFeedback;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/adaptive.dart';
+import '../theme/app_tokens.dart';
 import 'control_id.dart';
 import 'glass_top_bar.dart' show mutedLabelAlpha;
 
@@ -51,7 +51,7 @@ class SideRailItem {
 ///   What does not fit moves into a "More" menu at the end, secondary
 ///   items first, then primary ones, each group from its last item; Back
 ///   and the tabs always stay.
-/// * Glass like the top bar ([barGlassFor]), opaque under Reduce
+/// * Glass like the top bar ([AppChrome.barGlass]), opaque under Reduce
 ///   Transparency or Increase Contrast ([ChromeSurface], DUO-33). The
 ///   active tab's indicator is the only accent here, as on the top bar.
 ///
@@ -94,7 +94,6 @@ class GlassSideRail extends StatelessWidget {
   static const double _vPad = 6;
 
   static const double _iconSize = 24;
-  static const double _labelSize = 11;
   static const double _labelHeight = 1.2;
   static const double _itemPad = 7;
   static const double _iconGap = 3;
@@ -106,8 +105,9 @@ class GlassSideRail extends StatelessWidget {
   /// The height of one item at the window's text scale (never under a
   /// 48 pt target).
   static double itemHeight(BuildContext context) {
-    final label =
-        MediaQuery.textScalerOf(context).scale(_labelSize) * _labelHeight;
+    final label = MediaQuery.textScalerOf(context)
+            .scale(AppTokens.of(context).text.caption2) *
+        _labelHeight;
     return math.max(
         48, (2 * _itemPad + _iconSize + _iconGap + label).ceilToDouble());
   }
@@ -169,7 +169,7 @@ class GlassSideRail extends StatelessWidget {
       clearTop: clearTop,
     );
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
 
     final column = Column(
       mainAxisSize: MainAxisSize.min,
@@ -212,10 +212,10 @@ class GlassSideRail extends StatelessWidget {
               explicitChildNodes: true,
               label: l.railNavigation,
               child: ChromeSurface(
-                shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+                shape: tokens.shapes.glass(tokens.shapes.rail),
                 useOwnLayer: true,
-                quality: GlassQuality.premium,
-                settings: barGlassFor(theme.brightness),
+                quality: tokens.chrome.barQuality,
+                settings: tokens.chrome.barGlass,
                 clipBehavior: Clip.antiAlias,
                 // The rail sits over the scaffold, not in it: its own
                 // Material gives the labels the app's text style.
@@ -312,6 +312,7 @@ class _ItemFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final type = AppTokens.of(context).text;
     return Padding(
       padding: const EdgeInsets.symmetric(
           horizontal: 4, vertical: GlassSideRail._itemPad),
@@ -332,8 +333,8 @@ class _ItemFace extends StatelessWidget {
                     maxLines: 1,
                     softWrap: false,
                     style: TextStyle(
-                      fontSize: GlassSideRail._labelSize,
-                      fontWeight: FontWeight.w600,
+                      fontSize: type.caption2,
+                      fontWeight: type.semibold,
                       height: GlassSideRail._labelHeight,
                       color: color,
                     ),

@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../glass.dart';
+import '../theme/app_tokens.dart';
 
 /// Full-width segmented control for the pickers at the top of a tab (Vault's
 /// Pending/History, the PIN tool picker).
@@ -13,7 +14,7 @@ import '../glass.dart';
 /// tabs, so it never uses the accent colour: one flat grey track (dark grey
 /// in the dark theme, light grey in the light one; no border, no gradient)
 /// and a slightly lighter selected segment inset [inset] on every side,
-/// with concentric corners ([radius] on the track). The segment glides with
+/// with concentric corners ([AppShapes.segmented] on the track). The segment glides with
 /// [appSpring]; Reduce Motion moves it instantly.
 ///
 /// Equal-width segments span the content width inside the cards' gutters
@@ -83,23 +84,9 @@ class SegmentedTabs<T> extends StatefulWidget {
   /// Gap between the track and the selected segment, on every side.
   static const double inset = 3;
 
-  /// Track corner radius; the selected segment's is concentric.
-  static const double radius = 12;
-
   /// The track and the selected segment (tests find them by these keys).
   static const Key trackKey = ValueKey<String>('SegmentedTabs.track');
   static const Key thumbKey = ValueKey<String>('SegmentedTabs.thumb');
-
-  /// Neutral greys: the track, and the slightly lighter selected segment.
-  static Color trackColor(Brightness brightness) =>
-      brightness == Brightness.dark
-          ? const Color(0xFF252528)
-          : const Color(0xFFE4E4E9);
-
-  static Color thumbColor(Brightness brightness) =>
-      brightness == Brightness.dark
-          ? const Color(0xFF3B3B40)
-          : const Color(0xFFFFFFFF);
 
   /// Label padding inside a segment.
   static const double _hPad = 4;
@@ -188,15 +175,15 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final brightness = theme.brightness;
+    final t = AppTokens.of(context);
     final cs = theme.colorScheme;
     final base = DefaultTextStyle.of(context).style.merge(
-          (theme.textTheme.labelLarge ?? const TextStyle(fontSize: 14))
-              .copyWith(fontWeight: FontWeight.w500),
+          (theme.textTheme.labelLarge ?? TextStyle(fontSize: t.text.body))
+              .copyWith(fontWeight: t.text.medium),
         );
     // Measured at the selected (heavier) weight, so selecting a segment
     // never reflows its label.
-    final measureStyle = base.copyWith(fontWeight: FontWeight.w600);
+    final measureStyle = base.copyWith(fontWeight: t.text.semibold);
     final n = widget.segments.length;
     final selected = _selectedIndex;
 
@@ -251,8 +238,9 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                     child: DecoratedBox(
                       key: SegmentedTabs.trackKey,
                       decoration: _decoration(
-                        SegmentedTabs.trackColor(brightness),
-                        SegmentedTabs.radius,
+                        t.palette.segmentTrack,
+                        t.shapes,
+                        t.shapes.segmented,
                       ),
                     ),
                   ),
@@ -270,8 +258,9 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                         child: DecoratedBox(
                           key: SegmentedTabs.thumbKey,
                           decoration: _decoration(
-                            SegmentedTabs.thumbColor(brightness),
-                            SegmentedTabs.radius - inset,
+                            t.palette.segmentThumb,
+                            t.shapes,
+                            t.shapes.segmented - inset,
                           ),
                         ),
                       ),
@@ -292,6 +281,7 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                                   fits[i],
                                   labelStyle,
                                   cs,
+                                  t.text,
                                   selected: i == selected,
                                 ),
                               ),
@@ -315,7 +305,8 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
     int index,
     _LabelFit fit,
     TextStyle base,
-    ColorScheme cs, {
+    ColorScheme cs,
+    AppTypography type, {
     required bool selected,
   }) {
     final ids = widget.identifiers;
@@ -343,7 +334,7 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                     (1 - (_position.value - index).abs()).clamp(0.0, 1.0);
                 final style = base.copyWith(
                   fontWeight:
-                      FontWeight.lerp(FontWeight.w500, FontWeight.w600, active),
+                      FontWeight.lerp(type.medium, type.semibold, active),
                   color: Color.lerp(cs.onSurfaceVariant, cs.onSurface, active),
                 );
                 return fit.build(
@@ -357,7 +348,7 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                           text: '\u00A0$count',
                           style: TextStyle(
                             color: cs.onSurfaceVariant,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: type.medium,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -376,12 +367,11 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
   }
 
   /// Flat fill, no border, no gradient, no shadow.
-  static ShapeDecoration _decoration(Color color, double radius) =>
+  static ShapeDecoration _decoration(
+          Color color, AppShapes shapes, double radius) =>
       ShapeDecoration(
         color: color,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(math.max(radius, 0)),
-        ),
+        shape: shapes.rounded(math.max(radius, 0)),
       );
 }
 
@@ -432,7 +422,7 @@ class _LabelFit {
   static TextStyle scaled(TextStyle style, double factor) => factor == 1
       ? style
       : style.copyWith(
-          fontSize: (style.fontSize ?? 14) * factor,
+          fontSize: (style.fontSize ?? kDefaultFontSize) * factor,
           letterSpacing: style.letterSpacing == null
               ? null
               : style.letterSpacing! * factor,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../glass.dart';
+import '../theme/app_tokens.dart';
 import 'segmented_tabs.dart';
 
 /// Section title above a group of controls: `labelLarge` in
@@ -150,10 +151,7 @@ class OptionPill extends StatelessWidget {
   /// [SegmentedTabs] greys, never the accent. Its lighter thumb in the dark
   /// theme; in the light theme its track grey, as a white thumb would vanish
   /// on the white cards the pills sit on.
-  static Color selectedFill(Brightness brightness) =>
-      brightness == Brightness.dark
-          ? SegmentedTabs.thumbColor(brightness)
-          : SegmentedTabs.trackColor(brightness);
+  static Color selectedFill(AppTokens t) => t.palette.pillSelected;
 
   /// Label colour: `onSurface` when selected (as the selected segment's
   /// label), `onSurfaceVariant` otherwise.
@@ -195,24 +193,24 @@ class OptionPill extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             decoration: ShapeDecoration(
               color: selected
-                  ? selectedFill(theme.brightness)
+                  ? selectedFill(AppTokens.of(context))
                   : Colors.transparent,
               shape: StadiumBorder(
                 side: selected ? BorderSide.none : unselectedSide(cs),
               ),
             ),
-            child: _content(theme, cs),
+            child: _content(theme, cs, AppTokens.of(context).text),
           ),
         ),
       ),
     );
   }
 
-  Widget _content(ThemeData theme, ColorScheme cs) {
+  Widget _content(ThemeData theme, ColorScheme cs, AppTypography type) {
     final color = labelColor(cs, selected: selected);
     final style = theme.textTheme.labelLarge?.copyWith(
       color: color,
-      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+      fontWeight: selected ? type.semibold : type.medium,
     );
     final leading = icon;
     if (leading == null) return Text(label, style: style);

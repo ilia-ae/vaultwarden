@@ -15,6 +15,7 @@ import '../layout/panes.dart';
 import 'glass_top_bar.dart' show GlassTopBar;
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
+import '../theme/app_tokens.dart';
 import '../utils/error_formatter.dart';
 
 /// The biometric (Face ID / Touch ID) reveal: while locked, a full-screen
@@ -84,15 +85,15 @@ class _UnlockShellState extends State<UnlockShell>
           builder: (context, _) {
             if (!_veilVisible) return const SizedBox.shrink();
             final t = _veil.value.clamp(0.0, 1.0);
-            final dark = Theme.of(context).brightness == Brightness.dark;
+            final palette = AppTokens.of(context).palette;
             return IgnorePointer(
               ignoring: !widget.locked,
               child: ClipRect(
                 child: BackdropFilter(
                   filter: ui.ImageFilter.blur(sigmaX: 44 * t, sigmaY: 44 * t),
                   child: Container(
-                    color: (dark ? Colors.black : Colors.white)
-                        .withValues(alpha: (dark ? 0.35 : 0.45) * t),
+                    color: palette.lockVeil
+                        .withValues(alpha: palette.lockVeilAlpha * t),
                     child: Opacity(
                       opacity: t,
                       child: Transform.scale(
@@ -133,14 +134,15 @@ class LockSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final blob = dark ? Colors.white : Colors.black;
-    Widget bar(double w, double h, [double r = 8]) => Container(
+    final tokens = AppTokens.of(context);
+    final blob = tokens.palette.skeleton;
+    final small = tokens.shapes.cellSmall;
+    Widget bar(double w, double h, [double? r]) => Container(
           width: w,
           height: h,
           decoration: BoxDecoration(
-            color: blob.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(r),
+            color: blob,
+            borderRadius: BorderRadius.circular(r ?? small),
           ),
         );
     final layout = AdaptiveScope.of(context);

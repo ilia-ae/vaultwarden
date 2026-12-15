@@ -29,6 +29,7 @@ import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/widgets/glass_side_rail.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
 import 'package:vault_approver/widgets/verify_pane.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 import 'pin/pin_harness.dart';
 
@@ -559,8 +560,11 @@ void main() {
             // The theme's own panel tint, not a foreign colour.
             final brightness =
                 mode == ThemeMode.light ? Brightness.light : Brightness.dark;
-            expect(color.withValues(alpha: 1),
-                solidChromeColor(appGlassFor(brightness)));
+            expect(
+                color.withValues(alpha: 1),
+                solidChromeColor(tokensFor(AppStyle.nightGlass, brightness)
+                    .chrome
+                    .overlayGlass));
             expect(_layout(tester).reduceTransparency, solid);
             if (solid) {
               // Reduce Transparency: the surface under it is fully opaque.

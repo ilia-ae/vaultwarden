@@ -17,14 +17,16 @@ import 'pin_session.dart';
 import 'pin_columns.dart';
 import 'pin_viewport.dart';
 import 'pin_widgets.dart';
+import '../../theme/app_tokens.dart';
 
 /// Quick-pick lengths: the source page's 4 and 8, plus 6 (spec #3 SHOULD).
 const List<int> _quickLengths = [4, 6, 8];
 
-/// Cell colours of the source page (`PALETTE`).
-const Color _inputColor = PinColors.info; // #4B6FFF
-const Color _vectorColor = PinColors.partial; // #D97706
-const Color _outputColor = PinColors.valid; // #2EA043
+/// Cell colours of the source page (`PALETTE`): input blue, vector amber,
+/// output green.
+const PinTone _inputTone = PinTone.info;
+const PinTone _vectorTone = PinTone.warning;
+const PinTone _outputTone = PinTone.ok;
 
 /// The one mask of a saved vector's digits (never the digits, in any view).
 const String _mask = '•';
@@ -1336,7 +1338,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
                 Icon(
                   icon,
                   size: 18,
-                  color: PinColors.textFor(_vectorColor, theme.brightness),
+                  color: AppTokens.of(context).palette.pinText(_vectorTone),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -1350,10 +1352,10 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
             const SizedBox(height: 10),
             PinDigitCells(
               value: _mask * chosen.length,
-              color: _vectorColor,
+              tone: _vectorTone,
               cellWidth: 36,
               cellHeight: 44,
-              fontSize: 20,
+              fontSize: pinType(context).title3,
             ),
           ],
         ),
@@ -1511,7 +1513,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
         ..add(_digitRow(
           label: outputLabel,
           value: _mask * _length,
-          color: PinColors.emptyText,
+          tone: PinTone.empty,
           identifier: 'pin_shift_output',
           semantics: l.pinShiftOutputEmpty,
           sticky: true,
@@ -1575,14 +1577,14 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
         ..add(_digitRow(
           label: inputLabel,
           value: pin,
-          color: _inputColor,
+          tone: _inputTone,
           identifier: 'pin_shift_input_row',
         ))
         ..add(const SizedBox(height: 8))
         ..add(_digitRow(
           label: l.pinShiftRowVector(sign),
           value: saved ? _mask * vector.length : vector,
-          color: _vectorColor,
+          tone: _vectorTone,
           identifier: 'pin_shift_vector_row',
           semantics:
               saved ? l.pinShiftVectorSavedSemantics(vector.length) : null,
@@ -1592,7 +1594,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     out.add(_digitRow(
       label: outputLabel,
       value: output,
-      color: _outputColor,
+      tone: _outputTone,
       identifier: 'pin_shift_output',
       // Screen readers get the digits only while "Reveal" is on (the same
       // rule as PIN 24's "Show the PIN as text").
@@ -1665,7 +1667,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
   Widget _digitRow({
     required String label,
     required String value,
-    required Color color,
+    required PinTone tone,
     required String identifier,
     String? semantics,
     bool sticky = false,
@@ -1689,10 +1691,11 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
             // The source page's 56×72 / 32 px cells, scaled for a phone.
             PinDigitCells(
               value: value,
-              color: color,
+              tone: tone,
               cellWidth: 48,
               cellHeight: dense ? 52 : 64,
-              fontSize: dense ? 28 : 30,
+              fontSize:
+                  dense ? pinType(context).title1 : pinType(context).display,
             ),
           ],
         ),
@@ -1705,10 +1708,10 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
         semanticsLabel: spoken,
         child: PinDigitCells(
           value: value,
-          color: color,
+          tone: tone,
           cellWidth: 34,
           cellHeight: 40,
-          fontSize: 22,
+          fontSize: pinType(context).title2,
         ),
       ),
       child: row,
@@ -1724,7 +1727,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     required bool maskVector,
   }) {
     final theme = Theme.of(context);
-    final b = theme.brightness;
+    final p = AppTokens.of(context).palette;
     final rows = shiftBreakdown(pin, vector, decode: _decode);
     final sign = _decode ? '−' : '+';
     Widget cell(String text, {bool header = false, Color? color}) => Padding(
@@ -1734,7 +1737,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
             style: header
                 ? theme.textTheme.labelMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-                : pinMono(context, size: 13, color: color),
+                : pinMono(context,
+                    size: pinType(context).footnote, color: color),
           ),
         );
     return Directionality(
@@ -1759,13 +1763,13 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
             for (final r in rows)
               TableRow(children: [
                 cell('${r.position}'),
-                cell('${r.input}', color: PinColors.textFor(_inputColor, b)),
+                cell('${r.input}', color: p.pinText(_inputTone)),
                 cell(maskVector ? _mask : '${r.vector}',
-                    color: PinColors.textFor(_vectorColor, b)),
+                    color: p.pinText(_vectorTone)),
                 cell(maskVector
                     ? '(${r.input} $sign $_mask) mod 10'
                     : r.formula),
-                cell('${r.output}', color: PinColors.textFor(_outputColor, b)),
+                cell('${r.output}', color: p.pinText(_outputTone)),
               ]),
           ],
         ),
@@ -1855,7 +1859,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
                 child: Text(
                   '$_length',
                   textAlign: TextAlign.center,
-                  style: pinMono(context, size: 18),
+                  style: pinMono(context, size: pinType(context).emphasis),
                 ),
               ),
             ),
@@ -1978,11 +1982,13 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHighest
                 .withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius:
+                BorderRadius.circular(AppTokens.of(context).shapes.cell),
           ),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Text(text, style: pinMono(context, size: 13)),
+            child: Text(text,
+                style: pinMono(context, size: pinType(context).footnote)),
           ),
         ),
       ),

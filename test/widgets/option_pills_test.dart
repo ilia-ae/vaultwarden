@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/models/server_environment.dart';
 import 'package:vault_approver/widgets/option_pills.dart';
-import 'package:vault_approver/widgets/segmented_tabs.dart';
 import 'package:vault_approver/widgets/server_selector.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 Widget _host(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(
@@ -111,14 +111,18 @@ void main() {
       final cs = Theme.of(tester.element(find.text('Four'))).colorScheme;
 
       final (on, onStyle) = _look(tester, 'Four');
-      expect(on.color, OptionPill.selectedFill(brightness));
+      final palette = tokensFor(AppStyle.nightGlass, brightness).palette;
+      expect(
+          on.color,
+          OptionPill.selectedFill(
+              AppTokens.of(tester.element(find.text('Four')))));
       expect(on.color, isNot(cs.primaryContainer));
       expect(on.color, isNot(cs.primary));
       expect(
         on.color,
         brightness == Brightness.dark
-            ? SegmentedTabs.thumbColor(brightness)
-            : SegmentedTabs.trackColor(brightness),
+            ? palette.segmentThumb
+            : palette.segmentTrack,
       );
       expect(_stadium(on).side, BorderSide.none);
       expect(onStyle?.color, cs.onSurface);
@@ -145,7 +149,10 @@ void main() {
           Theme.of(tester.element(find.text('bitwarden.eu'))).colorScheme;
 
       final (on, onStyle) = _look(tester, 'bitwarden.eu');
-      expect(on.color, OptionPill.selectedFill(brightness));
+      expect(
+          on.color,
+          OptionPill.selectedFill(
+              AppTokens.of(tester.element(find.text('bitwarden.eu')))));
       expect(on.color, isNot(cs.primaryContainer));
       expect(onStyle?.color, cs.onSurface);
 

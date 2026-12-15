@@ -12,7 +12,7 @@ import 'pin_session.dart';
 import 'pin_columns.dart';
 import 'pin_viewport.dart';
 import 'pin_widgets.dart';
-import '../../theme/type_scale.dart';
+import '../../theme/app_tokens.dart';
 
 /// Legacy mask (`pass_pin`): an 8-digit mask walked over a 20-character
 /// string (core in `lib/pin_tools/mask_pin.dart`). Shown only with "Show
@@ -249,7 +249,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
   Widget _counter(String id, int count, int target) {
     final theme = Theme.of(context);
     final color = count == target
-        ? PinColors.okText(theme.brightness)
+        ? AppTokens.of(context).palette.pinOkText
         : (count > target
             ? theme.colorScheme.error
             : theme.colorScheme.onSurfaceVariant);
@@ -392,7 +392,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
         ..add(_sticky(
           l,
           chars: List.filled(kMaskLength, '•'),
-          color: PinColors.emptyText,
+          tone: PinTone.empty,
           semanticLabel: l.pinLegacyOutputEmpty,
         ))
         ..add(const SizedBox(height: 6))
@@ -406,7 +406,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
         ..add(_sticky(
           l,
           chars: chars,
-          color: PinColors.valid,
+          tone: PinTone.ok,
           // Read aloud only while "Show the walk" is on (one rule for every
           // PIN tool: secrets are spoken only when revealed).
           semanticLabel: _reveal
@@ -483,7 +483,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
   Widget _sticky(
     AppLocalizations l, {
     required List<String> chars,
-    required Color color,
+    required PinTone tone,
     required String semanticLabel,
   }) {
     return PinStickyResult(
@@ -492,15 +492,15 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
         semanticsLabel: semanticLabel,
         child: PinDigitCells.chars(
           chars: chars,
-          color: color,
+          tone: tone,
           cellWidth: 34,
           cellHeight: 40,
-          fontSize: 22,
+          fontSize: pinType(context).title2,
         ),
       ),
       child: _CharCells(
         chars: chars,
-        color: color,
+        tone: tone,
         identifier: 'legacy_mask_output',
         semanticLabel: semanticLabel,
       ),
@@ -534,13 +534,13 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
 class _CharCells extends StatelessWidget {
   const _CharCells({
     required this.chars,
-    required this.color,
+    required this.tone,
     required this.identifier,
     required this.semanticLabel,
   });
 
   final List<String> chars;
-  final Color color;
+  final PinTone tone;
   final String identifier;
   final String semanticLabel;
 
@@ -553,8 +553,8 @@ class _CharCells extends StatelessWidget {
       child: ExcludeSemantics(
         child: PinDigitCells.chars(
           chars: chars,
-          color: color,
-          fontSize: 26,
+          tone: tone,
+          fontSize: pinType(context).heroDigit,
         ),
       ),
     );
@@ -601,15 +601,17 @@ class _WalkGrid extends StatelessWidget {
   Widget _walkCell(BuildContext context, ThemeData theme, int position,
       String char, List<int>? visits) {
     final revisited = visits != null && visits.length > 1;
+    final t = AppTokens.of(context);
+    final tone = revisited ? PinTone.warning : PinTone.ok;
     final color = visits == null
         ? theme.colorScheme.outlineVariant
-        : (revisited ? PinColors.partial : PinColors.valid);
+        : t.palette.pinSource(tone);
     final labelColor = visits == null
         ? theme.colorScheme.onSurfaceVariant
-        : PinColors.textFor(color, theme.brightness);
+        : t.palette.pinText(tone);
     final scaler = MediaQuery.textScalerOf(context);
-    final labelSize = scaler.scale(TypeScale.caption2);
-    final charSize = scaler.scale(16);
+    final labelSize = scaler.scale(t.text.caption2);
+    final charSize = scaler.scale(t.text.callout);
     // Position, visits and character each on their own line, so nothing
     // overlaps at any text size.
     return Container(
@@ -619,10 +621,11 @@ class _WalkGrid extends StatelessWidget {
       ),
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 3),
       decoration: ShapeDecoration(
-        color:
-            visits == null ? Colors.transparent : color.withValues(alpha: 0.12),
+        color: visits == null
+            ? Colors.transparent
+            : color.withValues(alpha: t.palette.statusTintAlpha),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(t.shapes.cellSmall),
           side: BorderSide(color: color, width: visits == null ? 1 : 1.5),
         ),
       ),
@@ -632,19 +635,19 @@ class _WalkGrid extends StatelessWidget {
         children: [
           Text('${position + 1}',
               style: TextStyle(
-                  fontSize: TypeScale.caption2,
+                  fontSize: t.text.caption2,
                   height: 1.2,
                   color: theme.colorScheme.outline)),
           Text(
             visits == null ? ' ' : '→${visits.join(',')}',
             style: TextStyle(
-              fontSize: TypeScale.caption2,
+              fontSize: t.text.caption2,
               height: 1.2,
               color: labelColor,
-              fontWeight: FontWeight.w700,
+              fontWeight: t.text.bold,
             ),
           ),
-          Text(char, style: pinMono(context, size: 16)),
+          Text(char, style: pinMono(context, size: pinType(context).callout)),
         ],
       ),
     );

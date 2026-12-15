@@ -40,7 +40,7 @@ import '../widgets/segmented_tabs.dart';
 import '../widgets/verify_pane.dart';
 import 'pin/pin_section.dart';
 import 'pin/pin_widgets.dart' show PinSwitchRow;
-import '../theme/type_scale.dart';
+import '../theme/app_tokens.dart';
 
 /// What the Vault tab shows, switched by the segmented tabs at its top.
 enum VaultView { pending, history }
@@ -397,6 +397,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         barrierLabel:
             MaterialLocalizations.of(context).modalBarrierDismissLabel,
         instant: MediaQuery.disableAnimationsOf(context),
+        barrierColor: AppTokens.of(context).palette.panelBarrier,
         onLogout: _logout,
       ));
       return;
@@ -414,7 +415,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
         expand: false,
         builder: (context, scrollController) => ChromeSurface(
           clipBehavior: Clip.antiAlias,
-          settings: appGlassFor(Theme.of(context).brightness),
+          settings: AppTokens.of(context).chrome.overlayGlass,
           child: _SettingsSheet(
             onLogout: _logout,
             scrollController: scrollController,
@@ -1336,6 +1337,7 @@ class _HistoryView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(historyProvider);
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
 
     if (history.isEmpty) {
       return _CenteredPlaceholder(
@@ -1406,21 +1408,19 @@ class _HistoryView extends ConsumerWidget {
             background: Container(
               alignment: AlignmentDirectional.centerEnd,
               padding: const EdgeInsetsDirectional.only(end: 20),
-              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              margin: tokens.density.listCardMargin,
               decoration: ShapeDecoration(
                 color: theme.colorScheme.error,
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(ContentCard.radius),
-                ),
+                shape: tokens.shapes.rounded(tokens.shapes.card),
               ),
-              child: const Icon(Icons.delete, color: Colors.white),
+              child: Icon(Icons.delete, color: tokens.palette.onDangerFill),
             ),
             onDismissed: (_) {
               ref.read(historyProvider.notifier).removeAt(index);
             },
             child: ContentCard(
-              margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-              padding: const EdgeInsets.all(12),
+              margin: tokens.density.listCardMargin,
+              padding: tokens.density.historyCardPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1429,7 +1429,7 @@ class _HistoryView extends ConsumerWidget {
                       Icon(
                         entry.approved ? Icons.check_circle : Icons.cancel,
                         color: entry.approved
-                            ? Colors.green
+                            ? tokens.palette.approvedMark
                             : theme.colorScheme.error,
                         size: 24,
                       ),
@@ -1441,7 +1441,7 @@ class _HistoryView extends ConsumerWidget {
                               : AppLocalizations.of(context)!.denied,
                           style: theme.textTheme.titleSmall?.copyWith(
                             color: entry.approved
-                                ? Colors.green
+                                ? tokens.palette.approvedMark
                                 : theme.colorScheme.error,
                           ),
                         ),
@@ -1532,8 +1532,8 @@ class _HistoryView extends ConsumerWidget {
                             entry.fingerprint!,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
-                              fontFamily: 'monospace',
-                              fontSize: TypeScale.footnote,
+                              fontFamily: tokens.text.mono,
+                              fontSize: tokens.text.footnote,
                             ),
                             // Wraps, never cut: the whole phrase stays
                             // readable at 2.0x text (DUO-35).
@@ -1576,11 +1576,12 @@ class _SettingsPanelRoute extends RawDialogRoute<void> {
   _SettingsPanelRoute({
     required String barrierLabel,
     required bool instant,
+    required Color barrierColor,
     required this.onLogout,
   }) : super(
           barrierDismissible: true,
           barrierLabel: barrierLabel,
-          barrierColor: Colors.black.withValues(alpha: 0.24),
+          barrierColor: barrierColor,
           transitionDuration:
               instant ? Duration.zero : const Duration(milliseconds: 450),
           pageBuilder: (context, _, __) => _SettingsPanel(onLogout: onLogout),
@@ -1684,8 +1685,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   @override
   Widget build(BuildContext context) {
     final rect = _SettingsPanel.rectFor(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final glass = appGlassFor(Theme.of(context).brightness);
+    final tokens = AppTokens.of(context);
+    final glass = tokens.chrome.overlayGlass;
     return Stack(
       children: [
         Positioned.fromRect(
@@ -1703,14 +1704,12 @@ class _SettingsPanelState extends State<_SettingsPanel> {
               child: DecoratedBox(
                 key: settingsPanelBackingKey,
                 decoration: ShapeDecoration(
-                  color: overlayBackingColor(glass),
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(16),
+                  color: overlayBackingColor(tokens.chrome),
+                  shape: tokens.shapes.rounded(
+                    tokens.shapes.overlay,
                     side: BorderSide(
                       width: 0.5,
-                      color: dark
-                          ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.black.withValues(alpha: 0.06),
+                      color: tokens.palette.panelHairline,
                     ),
                   ),
                 ),
@@ -1774,6 +1773,7 @@ class _SettingsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     final l = AppLocalizations.of(context)!;
     final currentTimeout = ref.watch(lockTimeoutProvider);
     final currentTheme = ref.watch(themeModeProvider);
@@ -1811,7 +1811,7 @@ class _SettingsSheet extends ConsumerWidget {
               height: 4,
               decoration: BoxDecoration(
                 color: theme.colorScheme.onSurfaceVariant.withAlpha(64),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: BorderRadius.circular(tokens.shapes.indicator),
               ),
             ),
           ),

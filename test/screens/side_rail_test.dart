@@ -30,6 +30,7 @@ import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/widgets/auth_request_card.dart';
 import 'package:vault_approver/widgets/glass_side_rail.dart';
 import 'package:vault_approver/widgets/glass_top_bar.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 import 'pin/pin_harness.dart';
 
@@ -901,8 +902,10 @@ void main() {
       expect(glassIn(tester, _panel), isFalse);
       expect(solidColorIn(tester, find.byType(GlassTopBar)).a, 1);
       expect(solidColorIn(tester, _panel).a, 1);
-      expect(solidColorIn(tester, _panel),
-          solidChromeColor(barGlassFor(Brightness.dark)));
+      expect(
+          solidColorIn(tester, _panel),
+          solidChromeColor(
+              tokensFor(AppStyle.nightGlass, Brightness.dark).chrome.barGlass));
       // Reduce Transparency alone draws no contrast edge.
       expect(edgeIn(tester, find.byType(GlassTopBar)), isNull);
       expect(edgeIn(tester, _panel), isNull);
@@ -949,11 +952,12 @@ void main() {
       final cs = Theme.of(context).colorScheme;
       final barEdge = edgeIn(tester, find.byType(GlassTopBar));
       expect(barEdge, isNotNull);
-      expect(barEdge!.color, chromeEdgeColor(cs));
+      final chrome = AppTokens.of(context).chrome;
+      expect(barEdge!.color, chromeEdgeColor(cs, chrome));
       expect(barEdge.width, 1);
       final railEdge = edgeIn(tester, _panel);
       expect(railEdge, isNotNull);
-      expect(railEdge!.color, chromeEdgeColor(cs));
+      expect(railEdge!.color, chromeEdgeColor(cs, chrome));
       expect(railEdge.width, 1);
       // The trust frames at full strength.
       final frames = trustFrames(tester);

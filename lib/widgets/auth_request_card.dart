@@ -7,13 +7,11 @@ import 'package:flutter/rendering.dart';
 import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../models/auth_request.dart';
+import '../theme/app_tokens.dart';
 import 'control_id.dart';
 import 'decision_guard.dart';
 import 'device_icon.dart';
 import 'fingerprint_phrase.dart';
-
-/// iOS system green, the "approved before" trust colour.
-const kTrustGreen = Color(0xFF34C759);
 
 /// "12 s ago" / "3 min ago" / … for a request's [age].
 String requestAgeText(AppLocalizations l, Duration age) {
@@ -119,18 +117,20 @@ class AuthRequestCard extends StatefulWidget {
 }
 
 /// The card's trust frame colour for [ipTrust] (see [AuthRequestCard]):
-/// green for a previously approved IP, red for a denied one, grey for an
-/// unknown one — all toned down, except under Increase Contrast
+/// green ([AppPalette.success]) for a previously approved IP, red for a
+/// denied one, grey for an unknown one — all toned down
+/// ([AppPalette.trustFrameAlpha]), except under Increase Contrast
 /// ([highContrast], DUO-33), where the frame is drawn at full strength.
-Color trustFrameColor(bool? ipTrust, ColorScheme cs,
+Color trustFrameColor(bool? ipTrust, ColorScheme cs, AppPalette palette,
         {bool highContrast = false}) =>
     switch (ipTrust) {
-      true => kTrustGreen.withValues(
-          alpha: highContrast ? 1 : AuthRequestCard.trustFrameAlpha),
-      false => cs.error.withValues(
-          alpha: highContrast ? 1 : AuthRequestCard.trustFrameAlpha),
-      null =>
-        highContrast ? cs.outline : cs.outlineVariant.withValues(alpha: 0.6),
+      true => palette.success
+          .withValues(alpha: highContrast ? 1 : palette.trustFrameAlpha),
+      false =>
+        cs.error.withValues(alpha: highContrast ? 1 : palette.trustFrameAlpha),
+      null => highContrast
+          ? cs.outline
+          : cs.outlineVariant.withValues(alpha: palette.unknownTrustAlpha),
     };
 
 class _AuthRequestCardState extends State<AuthRequestCard> {
@@ -202,7 +202,8 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
     // previously-denied = red, never-seen = grey. Toned down (thin, half
     // alpha) so the request and the decision lead, not the frame; the status
     // line below says the same in words.
-    final Color trustBorder = trustFrameColor(ipTrust, cs,
+    final tokens = AppTokens.of(context);
+    final Color trustBorder = trustFrameColor(ipTrust, cs, tokens.palette,
         highContrast: MediaQuery.highContrastOf(context));
 
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -264,7 +265,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
                                 ? cs.error
                                 : cs.onSurfaceVariant,
                             fontWeight:
-                                expired || urgent ? FontWeight.w600 : null,
+                                expired || urgent ? tokens.text.semibold : null,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -432,7 +433,8 @@ class TrustStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final color = trusted ? kTrustGreen : theme.colorScheme.error;
+    final tokens = AppTokens.of(context);
+    final color = trusted ? tokens.palette.success : theme.colorScheme.error;
     return Semantics(
       identifier: 'text_ip_trust',
       child: Row(
@@ -449,7 +451,7 @@ class TrustStatus extends StatelessWidget {
               trusted ? l.ipTrusted : l.ipDenied,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: color,
-                fontWeight: FontWeight.w600,
+                fontWeight: tokens.text.semibold,
               ),
             ),
           ),
@@ -476,14 +478,13 @@ class RequestNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AppTokens.of(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: tokens.density.noticePadding,
       decoration: ShapeDecoration(
-        color: color.withValues(alpha: 0.10),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        color: color.withValues(alpha: tokens.palette.noticeTintAlpha),
+        shape: tokens.shapes.rounded(tokens.shapes.control),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../layout/adaptive.dart';
 import '../services/duo_geometry.dart';
+import '../theme/app_tokens.dart';
 import '../widgets/control_id.dart';
 
 export '../services/duo_geometry.dart'
@@ -423,12 +424,13 @@ class _DuoProbePanel extends StatelessWidget {
   final DuoGeometryService? service;
   final VoidCallback onClose;
 
-  static const _mono = TextStyle(
-    fontFamily: 'Menlo',
-    fontFamilyFallback: ['Courier New', 'monospace'],
-    fontSize: 11,
-    height: 1.3,
-  );
+  /// A terminal font for the readout, whatever the style (diagnostics).
+  static TextStyle _mono(AppTypography type) => TextStyle(
+        fontFamily: 'Menlo',
+        fontFamilyFallback: const ['Courier New', 'monospace'],
+        fontSize: type.caption2,
+        height: 1.3,
+      );
 
   /// The current values, as lines.
   List<String> _snapshot(BuildContext context) {
@@ -473,7 +475,8 @@ class _DuoProbePanel extends StatelessWidget {
     // Neutral, never the accent: blue is reserved for Approve and the
     // active tab.
     final buttonStyle = TextButton.styleFrom(foregroundColor: cs.onSurface);
-    final textStyle = _mono.copyWith(color: cs.onSurface);
+    final tokens = AppTokens.of(context);
+    final textStyle = _mono(tokens.text).copyWith(color: cs.onSurface);
     return SafeArea(
       minimum: const EdgeInsets.all(8),
       child: Align(
@@ -490,7 +493,8 @@ class _DuoProbePanel extends StatelessWidget {
             child: Material(
               color: cs.surfaceContainerHighest,
               elevation: 6,
-              borderRadius: const BorderRadius.all(Radius.circular(16)),
+              borderRadius:
+                  BorderRadius.all(Radius.circular(tokens.shapes.overlay)),
               clipBehavior: Clip.antiAlias,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
