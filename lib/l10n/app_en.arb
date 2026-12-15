@@ -1364,5 +1364,47 @@
   "lockOnFoldSettingHelp": "Closing the phone locks the app at once, whatever the lock timeout. Opening it again needs Touch ID.",
   "wipePinOnFoldSetting": "Wipe PIN when the phone is closed",
   "wipePinOnFoldSettingHelp": "Closing the phone clears every input and result of the PIN tools.",
-  "pinWipedFolded": "PIN tools were wiped when the phone was closed"
+  "pinWipedFolded": "PIN tools were wiped when the phone was closed",
+  "styleSection": "Style",
+  "@styleSection": {
+    "description": "Settings: section of the look picker (Night Glass / Console / Daylight; the style names are proper names, not translated)."
+  },
+  "verifyPhraseHelp": "Match these words with the ones shown on the device that is signing in.",
+  "@verifyPhraseHelp": {
+    "description": "Verify pane: under the fingerprint phrase tiles."
+  },
+  "approveAsksTouchId": "Approve asks for Touch ID",
+  "@approveAsksTouchId": {
+    "description": "Verify pane: caption under Approve when biometrics are asked before every approval, on the iPhone Duo (Touch ID only)."
+  },
+  "approveAsksBiometrics": "Approve asks for biometrics",
+  "@approveAsksBiometrics": {
+    "description": "Verify pane: caption under Approve when biometrics are asked before every approval (devices other than the iPhone Duo)."
+  },
+  "requestsExpireHint": "Requests expire after 5 minutes. Only approve one you started yourself.",
+  "@requestsExpireHint": {
+    "description": "Two-pane list: hint at the foot of the pending list."
+  },
+  "requestedAgo": "Requested {ago}",
+  "@requestedAgo": {
+    "description": "Verify pane: under the device name; {ago} is e.g. \"1m ago\".",
+    "placeholders": {
+      "ago": {
+        "type": "String",
+        "example": "1m ago"
+      }
+    }
+  },
+  "requestTableDevice": "Device",
+  "@requestTableDevice": {
+    "description": "Request table: column header."
+  },
+  "requestTableAddress": "Address",
+  "@requestTableAddress": {
+    "description": "Request table: column header (IP address)."
+  },
+  "requestTableTimeLeft": "Time left",
+  "@requestTableTimeLeft": {
+    "description": "Request table: column header (countdown)."
+  }
 }

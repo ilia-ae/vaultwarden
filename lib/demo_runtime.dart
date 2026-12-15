@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'theme/app_style.dart';
+
 /// Demo-mode flags, kept in a leaf library (no provider imports) so any file —
 /// including app.dart — can read them without an import cycle.
 
@@ -80,6 +82,26 @@ DemoTheme? demoThemeFor(String define, {required bool demo}) {
 
 /// This build's `DEMO_THEME`, see [demoThemeFor].
 DemoTheme? get demoTheme => demoThemeFor(_demoThemeDefine, demo: isDemoMode);
+
+/// `--dart-define=DEMO_STYLE=nightGlass|console|daylight`.
+const String _demoStyleDefine = String.fromEnvironment('DEMO_STYLE');
+
+/// The [AppStyle] named by [define] (case-insensitive), only in a
+/// compile-time demo build ([demo], `DEMO_MODE` ≠ off): null for a
+/// production build, an empty or unknown value. Like `DEMO_THEME` it wins
+/// over the saved style for that run and is never saved; the tester's
+/// runtime demo never reads it.
+AppStyle? demoStyleFor(String define, {required bool demo}) {
+  if (!demo) return null;
+  final name = define.trim().toLowerCase();
+  for (final style in AppStyle.values) {
+    if (style.name.toLowerCase() == name) return style;
+  }
+  return null;
+}
+
+/// This build's `DEMO_STYLE`, see [demoStyleFor].
+AppStyle? get demoStyle => demoStyleFor(_demoStyleDefine, demo: isDemoMode);
 
 /// `--dart-define=DEMO_PIN=fill`.
 const String _demoPinDefine = String.fromEnvironment('DEMO_PIN');

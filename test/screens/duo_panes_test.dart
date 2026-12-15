@@ -50,6 +50,7 @@ import 'package:vault_approver/widgets/fingerprint_phrase.dart';
 import 'package:vault_approver/widgets/glass_top_bar.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
 import 'package:vault_approver/widgets/verify_pane.dart';
+import 'package:vault_approver/theme/app_tokens.dart';
 
 import 'pin/pin_harness.dart';
 
@@ -737,12 +738,14 @@ void main() {
       await _unmount(tester);
     });
 
+    // Night Glass (STY-04): numbered 23 pt tiles on the pane; a row may
+    // shrink its words (all alike) before it takes fewer tiles.
     for (final (window, locale, scale, size) in [
-      (_inner, _en, 2.0, 22.0),
-      (_inner, _ar, 2.0, 22.0),
+      (_inner, _en, 2.0, 23.0),
+      (_inner, _ar, 2.0, 23.0),
       // Stacked: the denser 22 pt tiles that fit above the fold.
       (_innerPortrait, _en, 1.0, 22.0),
-      (_iPadLandscape, _ar, 1.5, 24.0),
+      (_iPadLandscape, _ar, 1.5, 23.0),
     ]) {
       testWidgets(
           '${window.name} ${locale.languageCode} ×$scale: five opaque '
@@ -756,12 +759,17 @@ void main() {
         final tiles = [
           for (var i = 0; i < 5; i++) find.byKey(FingerprintPhrase.tileKey(i))
         ];
+        final sizes = <double>{};
         for (final t in tiles) {
           expect(t, findsOneWidget);
           final text = tester.widget<Text>(
               find.descendant(of: t, matching: find.byType(Text)));
-          expect(text.style!.fontSize, size);
-          expect(text.style!.fontFamily, 'monospace');
+          // The tile's number, then its word.
+          final word = (text.textSpan! as TextSpan).children!.last as TextSpan;
+          expect(word.style!.fontSize, lessThanOrEqualTo(size));
+          expect(word.style!.fontSize, greaterThanOrEqualTo(size * 0.55));
+          expect(word.style!.fontFamily, 'monospace');
+          sizes.add(word.style!.fontSize!);
           final paragraph = tester.renderObject<RenderParagraph>(
               find.descendant(of: t, matching: find.byType(RichText)));
           expect(paragraph.textScaler.scale(10), moreOrLessEquals(10 * scale));
@@ -769,6 +777,7 @@ void main() {
               tester.widget<Container>(t).decoration! as ShapeDecoration;
           expect(box.color!.a, 1.0, reason: 'opaque, never glass');
         }
+        expect(sizes, hasLength(1), reason: 'every word the same size');
         // Stacked, the visible "Fingerprint phrase:" label gives way to the
         // tiles; it is still what VoiceOver reads first.
         final l =
@@ -780,8 +789,10 @@ void main() {
                 .properties
                 .label,
             stacked ? l.fingerprintLabel : isNull);
-        expect(
-            find.text(l.fingerprintLabel), stacked ? findsNothing : findsOne);
+        final eyebrow = AppTokens.of(tester.element(find.byType(VerifyPane)))
+            .text
+            .eyebrowText(l.fingerprintLabel);
+        expect(find.text(eyebrow), stacked ? findsNothing : findsOne);
         // Reading order is the phrase's: left to right, even in Arabic.
         final first = tester.getRect(tiles[0]);
         final second = tester.getRect(tiles[1]);
@@ -1324,7 +1335,7 @@ void main() {
   // the thumb zone at its foot), the list rows show their time left at the
   // trailing edge, and the top bar's title and tabs share the list pane's
   // axis.
-  group('stage 5: Verify fills its pane, rows end with their countdown', () {
+  group('stage 5: Verify fills its pane, rows end with their time left', () {
     for (final locale in [_en, _ar]) {
       for (final window in [_inner, _iPadLandscape]) {
         testWidgets(
@@ -1343,9 +1354,20 @@ void main() {
           final approve = tester.getRect(_sem('btn_approve'));
           final deny = tester.getRect(_sem('btn_deny'));
           final phrase = tester.getRect(byId('fingerprint_phrase'));
-          // Scroll padding 16, card margin 8 and padding 20 under them.
-          final foot = pane.bottom - fab - 16 - 8 - 20;
-          if (phrase.bottom + 20 + approve.height <= foot) {
+          // Night Glass draws the request on the pane (STY-04): scroll
+          // padding 16 and the pane inset under the buttons — and under
+          // them what Approve asks for, 10 pt below.
+          final bottom = pane.bottom - fab - 16 - VerifyPane.paneInset.bottom;
+          final caption = byId('text_approve_caption');
+          final captionBlock = caption.evaluate().isEmpty
+              ? 0.0
+              : tester.getRect(caption).height + 10;
+          final foot = bottom - captionBlock;
+          if (phrase.bottom + 24 + approve.height <= foot) {
+            if (caption.evaluate().isNotEmpty) {
+              expect(tester.getRect(caption).bottom,
+                  moreOrLessEquals(bottom, epsilon: 0.5));
+            }
             expect(approve.bottom, moreOrLessEquals(foot, epsilon: 0.5));
             expect(phrase.bottom, lessThan(approve.top - 20));
           } else {
@@ -1362,27 +1384,24 @@ void main() {
       }
 
       testWidgets(
-          'inner landscape ${locale.languageCode}: a row ends with a '
-          'small ring and its time', (tester) async {
+          'inner landscape ${locale.languageCode}: a row ends with its '
+          'time in mono', (tester) async {
         _setWindow(tester, _inner);
         await _pumpScreen(tester, locale: locale);
         final row = tester.getRect(_sem('request_row_0'));
-        final ring = tester.getRect(find
+        final finder = find
             .descendant(
                 of: _sem('request_row_0'),
-                matching: find.byKey(const ValueKey('request_row_ring')))
-            .first);
-        final time = tester.getRect(find
-            .descendant(of: _sem('request_row_0'), matching: find.text('4:00'))
-            .first);
-        expect(ring.width, 14);
+                matching: find.byKey(const ValueKey('request_row_time')))
+            .first;
+        final time = tester.getRect(finder);
+        expect(tester.widget<Text>(finder).data, '4:00');
+        expect(tester.widget<Text>(finder).style!.fontFamily, 'monospace');
         if (locale == _ar) {
-          // Mirrored: at the left end, the ring after (right of) the time.
+          // Mirrored: at the left end.
           expect(time.left - row.left, lessThan(40));
-          expect(ring.left, greaterThan(time.right));
         } else {
           expect(row.right - time.right, lessThan(40));
-          expect(ring.right, lessThan(time.left));
         }
         await _unmount(tester);
       });

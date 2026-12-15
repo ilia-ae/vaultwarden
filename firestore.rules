@@ -14,6 +14,8 @@ rules_version = '2';
 //                longer uploaded but older clients wrote it)
 //   pollInterval 5, 15, 30 or 60 (seconds; 0 or negative would make every
 //                device poll its server in a tight loop)
+//   style        'nightGlass' | 'console' | 'daylight' (plan STY-03; older
+//                clients never write it, and a merge keeps it)
 //   updatedAt    FieldValue.serverTimestamp()
 // Keep the value lists in sync with lib/models/settings_snapshot.dart.
 service cloud.firestore {
@@ -25,12 +27,14 @@ service cloud.firestore {
     function validSettings(d) {
       return d.keys().hasOnly(
                ['themeMode', 'locale', 'lockTimeout', 'pollInterval',
-                'updatedAt'])
+                'style', 'updatedAt'])
           && (!('themeMode' in d) || d.themeMode in ['system', 'light', 'dark'])
           && (!('locale' in d) || d.locale == null
               || (d.locale is string && d.locale.size() <= 35))
           && (!('lockTimeout' in d) || d.lockTimeout in [0, 15, 60, 300, 900, -1])
           && (!('pollInterval' in d) || d.pollInterval in [5, 15, 30, 60])
+          && (!('style' in d)
+              || d.style in ['nightGlass', 'console', 'daylight'])
           && (!('updatedAt' in d) || d.updatedAt is timestamp);
     }
 

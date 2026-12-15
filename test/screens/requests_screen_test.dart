@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/app.dart';
+import 'package:vault_approver/theme/app_style.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
@@ -193,14 +194,18 @@ void main() {
 
   testWidgets('settings: shared option pills select and mark the choice',
       (tester) async {
-    final (h, _) = await _pump(tester);
+    // A tall phone: every group of the sheet is built at once.
+    final (h, _) = await _pump(tester,
+        view: (t) => t.view.physicalSize = const Size(1170, 3600));
     await _openSettings(tester);
 
-    // Theme, language, lock timeout, poll interval: one group each.
+    // Style, theme, language, lock timeout, poll interval: one group each.
+    expect(find.byType(OptionPills<AppStyle>), findsOneWidget);
     expect(find.byType(OptionPills<ThemeMode>), findsOneWidget);
     expect(find.byType(OptionPills<Locale?>), findsOneWidget);
     for (final title in [
       _l.serverSection,
+      _l.styleSection,
       _l.themeSection,
       _l.languageSection,
       _l.lockTimeoutSection,

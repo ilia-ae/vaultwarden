@@ -1,27 +1,34 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 
-/// The fingerprint phrase, word by word in neutral chips (the accent colour
-/// is kept for the Approve button).
+/// The fingerprint phrase, word by word, always in the phrase's own
+/// left-to-right order (the other device shows it that way, in every
+/// language). Neutral: the accent colour is kept for the Approve button.
 ///
-/// The default look is the request card's (Footnote chips,
-/// [AppTypography.footnote]). [FingerprintPhrase.hero] is the Verify pane's: the phrase is
-/// the hero there — opaque monospaced tiles at [fontSize] (22–24 pt), never
-/// glass, scaled by the text scaler like any text, always in the phrase's
-/// own left-to-right order (the other device shows it that way, in every
-/// language).
+/// How it is laid out is the style's [AppComponents.phrase]:
+///
+/// * [PhraseLayout.tiles] — the request card's Footnote chips; in the
+///   Verify pane ([FingerprintPhrase.hero]) numbered tiles, two per row
+///   (more per row in the [dense] stacked pane, as many as fit evenly);
+/// * [PhraseLayout.list] — one word per row, numbered 01–05;
+/// * [PhraseLayout.sentence] — the words as one line of text.
+///
+/// The hero sizes are scaled by the text scaler like any text; a word that
+/// would not fit its tile is scaled down, never cut.
 class FingerprintPhrase extends StatelessWidget {
   final String phrase;
 
-  /// Tile mode (the Verify pane) rather than the card's chips.
+  /// The Verify pane's large phrase rather than the card's chips.
   final bool hero;
 
-  /// The tiles' font size; null = [AppTypography.title2].
+  /// The hero's font size; null = [AppTypography.phraseTile].
   final double? fontSize;
 
-  /// Tighter tiles (10/8 pt padding instead of 14/10): the stacked Verify
-  /// pane, which must show the whole phrase above the fold.
+  /// The stacked Verify pane, which must show the whole phrase above the
+  /// fold: tighter tiles, as many per row as fit.
   final bool dense;
 
   /// What assistive technology announces before the words (where the
@@ -42,103 +49,260 @@ class FingerprintPhrase extends StatelessWidget {
     this.semanticsLabel,
   }) : hero = true;
 
-  /// Tests find the hero tiles by this key prefix (`fingerprint_tile_<i>`).
+  /// Tests find each word by this key (`fingerprint_tile_<i>`), in every
+  /// layout.
   static Key tileKey(int index) => ValueKey('fingerprint_tile_$index');
+
+  /// The words of the hero grid per row at most (the roomy pane).
+  static const int roomyColumns = 2;
 
   @override
   Widget build(BuildContext context) {
     final words = phrase.split('-');
-    final theme = Theme.of(context);
     final t = AppTokens.of(context);
+    final layout = t.components.phrase;
+    final Widget body;
     if (hero) {
-      return _tiles(context, theme, t, words, fontSize ?? t.text.title2);
+      final size = fontSize ?? t.text.phraseTile;
+      body = switch (layout) {
+        PhraseLayout.tiles => _Grid(words: words, size: size, dense: dense),
+        PhraseLayout.list => _list(context, t, words, size),
+        PhraseLayout.sentence => _sentence(context, t, words, size),
+      };
+      return Semantics(
+        identifier: 'fingerprint_phrase',
+        container: true,
+        label: semanticsLabel,
+        // The phrase is compared word by word with the other device's
+        // screen, which shows it left to right.
+        child: Directionality(textDirection: TextDirection.ltr, child: body),
+      );
     }
+    body = switch (layout) {
+      PhraseLayout.tiles => _chips(context, t, words),
+      PhraseLayout.list => _list(context, t, words, t.text.footnote),
+      PhraseLayout.sentence => _sentence(context, t, words, t.text.callout),
+    };
+    return Directionality(textDirection: TextDirection.ltr, child: body);
+  }
 
-    // The words keep the phrase's own left-to-right order in every language
-    // (the other device shows it that way, as the Verify tiles do); in a
-    // right-to-left layout the chips still line up on the start side.
+  /// The request card's chips (Night Glass's look on phones).
+  Widget _chips(BuildContext context, AppTokens t, List<String> words) {
+    final cs = Theme.of(context).colorScheme;
+    // In a right-to-left layout the chips still line up on the start side.
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Wrap(
-        spacing: t.density.phraseChipGap,
-        runSpacing: t.density.phraseChipGap,
-        alignment: rtl ? WrapAlignment.end : WrapAlignment.start,
-        children: words.map((word) {
-          return Container(
+    return Wrap(
+      spacing: t.density.phraseChipGap,
+      runSpacing: t.density.phraseChipGap,
+      alignment: rtl ? WrapAlignment.end : WrapAlignment.start,
+      children: [
+        for (var i = 0; i < words.length; i++)
+          Container(
+            key: tileKey(i),
             padding: t.density.phraseChipPadding,
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
+              color: cs.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(t.shapes.chip),
             ),
             child: Text(
-              word,
+              words[i],
               style: TextStyle(
                 fontSize: t.text.footnote,
                 fontFamily: t.text.mono,
-                color: theme.colorScheme.onSurface,
+                color: cs.onSurface,
               ),
             ),
-          );
-        }).toList(),
-      ),
+          ),
+      ],
     );
   }
 
-  Widget _tiles(
-    BuildContext context,
-    ThemeData theme,
-    AppTokens t,
-    List<String> words,
-    double size,
-  ) {
-    final cs = theme.colorScheme;
-    return Semantics(
-      identifier: 'fingerprint_phrase',
-      container: true,
-      label: semanticsLabel,
-      child: Directionality(
-        // The phrase is compared word by word with the other device's
-        // screen, which shows it left to right.
-        textDirection: TextDirection.ltr,
-        child: Wrap(
-          spacing: t.density.phraseTileGap,
-          runSpacing: t.density.phraseTileGap,
-          children: [
-            for (var i = 0; i < words.length; i++)
-              Container(
-                key: tileKey(i),
-                constraints: const BoxConstraints(minWidth: 56),
-                padding: dense
-                    ? t.density.phraseTilePaddingDense
-                    : t.density.phraseTilePadding,
-                decoration: ShapeDecoration(
-                  // Opaque: content, never glass.
-                  color: cs.surfaceContainerHighest,
-                  shape: t.shapes.rounded(
-                    t.shapes.control,
-                    side: BorderSide(
-                      color: cs.outlineVariant.withValues(alpha: 0.5),
-                      width: 0.5,
-                    ),
-                  ),
-                ),
-                child: Text(
-                  words[i],
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: size,
-                    height: 1.2,
-                    fontFamily: t.text.mono,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    fontWeight: t.text.semibold,
-                    color: cs.onSurface,
-                  ),
-                ),
-              ),
-          ],
-        ),
+  /// One word per row, numbered 01–05, rows parted by hairlines.
+  Widget _list(
+      BuildContext context, AppTokens t, List<String> words, double size) {
+    final cs = Theme.of(context).colorScheme;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final number = TextStyle(
+      fontSize: math.max(t.text.caption1, size * 0.55),
+      fontFamily: t.text.mono,
+      fontFamilyFallback: t.text.monoFallback,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: cs.onSurfaceVariant,
+    );
+    final word = t.text.monoStyle(size: size, color: cs.onSurface);
+    return Column(
+      // Rows across the whole width, so their hairlines are.
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < words.length; i++)
+          Container(
+            key: tileKey(i),
+            padding: EdgeInsets.symmetric(vertical: hero ? 8 : 3),
+            decoration: BoxDecoration(
+              border: i == 0
+                  ? null
+                  : Border(top: BorderSide(color: t.palette.hairline)),
+            ),
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '${(i + 1).toString().padLeft(2, '0')} ',
+                    style: number),
+                TextSpan(text: words[i], style: word),
+              ]),
+              semanticsLabel: words[i],
+              textAlign: rtl ? TextAlign.end : TextAlign.start,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The words as one sentence.
+  Widget _sentence(
+      BuildContext context, AppTokens t, List<String> words, double size) {
+    final cs = Theme.of(context).colorScheme;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Text.rich(
+      TextSpan(children: [
+        for (var i = 0; i < words.length; i++)
+          TextSpan(text: i == 0 ? words[i] : ' ${words[i]}'),
+      ]),
+      key: tileKey(0),
+      textAlign: rtl ? TextAlign.end : TextAlign.start,
+      style: TextStyle(
+        fontSize: size,
+        height: 1.3,
+        fontWeight: t.text.semibold,
+        color: cs.onSurface,
       ),
     );
+  }
+}
+
+/// The Verify pane's numbered tiles ([PhraseLayout.tiles]): an even grid,
+/// [FingerprintPhrase.roomyColumns] per row in the roomy pane, as many as
+/// fit (rows of equal count) in the dense one; one per row when even two
+/// would squeeze the longest word.
+class _Grid extends StatelessWidget {
+  const _Grid({required this.words, required this.size, required this.dense});
+
+  /// A row of tiles may shrink its words down to this share of their size
+  /// before it takes fewer tiles per row.
+  static const double _minScale = 0.55;
+
+  final List<String> words;
+  final double size;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final number = TextStyle(
+      fontSize: t.text.caption1,
+      fontFamily: t.text.mono,
+      fontFamilyFallback: t.text.monoFallback,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: cs.onSurfaceVariant,
+      fontWeight: t.text.medium,
+    );
+    final word = t.text.monoStyle(size: size, color: cs.onSurface).copyWith(
+        height: 1.2, fontFeatures: const [FontFeature.tabularFigures()]);
+    final padding =
+        dense ? t.density.paneTilePaddingDense : t.density.paneTilePadding;
+    final gap = t.density.phraseTileGap;
+    return LayoutBuilder(builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context);
+      double widthOf(String text, TextStyle style) {
+        final p = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        final w = p.width;
+        p.dispose();
+        return w;
+      }
+
+      final n = words.length;
+      final label = widthOf('$n ', number);
+      final widest = words.map((w) => widthOf(w, word)).reduce(math.max);
+      final fixed = padding.horizontal + label + 1;
+      // The most columns (up to maxColumns) where the longest word fits at
+      // [_minScale] of its size or more; every word then takes the same
+      // size, so no tile looks shouted or whispered.
+      final maxColumns = dense ? n : FingerprintPhrase.roomyColumns;
+      var columns = 1;
+      var scale = 1.0;
+      for (var c = maxColumns; c >= 1; c--) {
+        final room = (box.maxWidth - gap * (c - 1)) / c - fixed;
+        final fit = room <= 0 ? 0.0 : math.min(1.0, room / widest);
+        if (fit >= _minScale || c == 1) {
+          columns = c;
+          scale = c == 1 ? 1.0 : fit;
+          break;
+        }
+      }
+      // Rows of equal count: 5 words in 3 + 2, not 4 + 1.
+      final rows = (n / columns).ceil();
+      columns = (n / rows).ceil();
+      final wordStyle = scale == 1
+          ? word
+          : word.copyWith(fontSize: (word.fontSize ?? size) * scale);
+
+      Widget tile(int i) => Container(
+            key: FingerprintPhrase.tileKey(i),
+            padding: padding,
+            decoration: ShapeDecoration(
+              // Opaque: content, never glass.
+              color: t.palette.cardOpaque,
+              shape: t.shapes.rounded(
+                t.shapes.tile,
+                side: BorderSide(color: t.palette.hairline),
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: '${i + 1} ', style: number),
+                  TextSpan(text: words[i], style: wordStyle),
+                ]),
+                maxLines: 1,
+                softWrap: false,
+                // The numbers are for the eye; the words are read.
+                semanticsLabel: words[i],
+              ),
+            ),
+          );
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var r = 0; r < rows; r++) ...[
+            if (r > 0) SizedBox(height: gap),
+            // The tiles of a row are equally tall.
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    if (c > 0) SizedBox(width: gap),
+                    Expanded(
+                      child: r * columns + c < n
+                          ? tile(r * columns + c)
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    });
   }
 }

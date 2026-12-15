@@ -12,14 +12,16 @@ import 'app_tokens.dart';
 import 'brand_colors.dart';
 import 'type_scale.dart';
 
-/// Night Glass in [brightness]. [style] only labels the result (Console and
-/// Daylight borrow these values until they get their own).
+/// Night Glass in [brightness]. [style] labels the result and picks its
+/// component variants ([_variants]; Console and
+/// Daylight borrow the rest until they get their own values).
 AppTokens nightGlassTokens(
   Brightness brightness, {
   bool highContrast = false,
   AppStyle style = AppStyle.nightGlass,
 }) {
   final dark = brightness == Brightness.dark;
+  final components = _variants[style]!;
   // Material's tonal scheme from the seed: the neutral roles below are its
   // tones, so the scheme rebuilt from the palette is the same scheme.
   final seeded =
@@ -79,8 +81,15 @@ AppTokens nightGlassTokens(
     // The segment greys: the lighter thumb in the dark theme, the track grey
     // in the light one.
     pillSelected: dark ? const Color(0xFF3B3B40) : const Color(0xFFE4E4E9),
-    paneTint: null,
-    seamLine: null,
+    // Two panes (plan STY-04, mockup A): the Verify half is the pane
+    // itself, lifted a hair off the scene from the seam to the rail, with a
+    // faint line along the seam.
+    paneTint: dark
+        ? Colors.white.withValues(alpha: 0.03)
+        : Colors.black.withValues(alpha: 0.025),
+    seamLine: dark
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.black.withValues(alpha: 0.07),
     // iOS system green and orange.
     success: const Color(0xFF34C759),
     warning: const Color(0xFFFF9500),
@@ -136,8 +145,10 @@ AppTokens nightGlassTokens(
       iconTileRatio: 0.3,
       // iOS's app-icon corner radius relative to the side (≈ 0.2237).
       brandMarkRatio: 0.2237,
+      tile: 16,
+      buttonRect: 8,
     ),
-    text: const AppTypography(
+    text: AppTypography(
       uiFamily: null,
       mono: 'monospace',
       monoFallback: ['Menlo', 'Courier', 'Roboto Mono'],
@@ -164,8 +175,10 @@ AppTokens nightGlassTokens(
       codeTracking: 8,
       digitTracking: 1,
       digitTrackingWide: 2,
-      labelStyle: LabelStyle.sentence,
-      labelTracking: 0,
+      labelStyle: components.label,
+      labelTracking: components.label == LabelStyle.monoCaps ? 1.2 : 0,
+      phraseTile: 23,
+      eyebrowTracking: 0.8,
     ),
     chrome: AppChrome(
       glass: true,
@@ -246,12 +259,52 @@ AppTokens nightGlassTokens(
       phraseChipPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       phraseChipGap: 4,
       snackBarInset: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      paneTilePadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      paneTilePaddingDense: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      rowPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      paneButtonHeight: 52,
     ),
-    components: const AppComponents(
-      phrase: PhraseLayout.tiles,
-      requestList: RequestListLayout.cards,
-      buttons: ButtonShape.pill,
-      segmented: SegmentedStyle.track,
+    components: AppComponents(
+      phrase: components.phrase,
+      requestList: components.requestList,
+      buttons: components.buttons,
+      segmented: components.segmented,
     ),
   );
 }
+
+/// The component variants of each style. Night Glass: numbered tiles,
+/// cards, pills, a flat track, sentence-case labels. Console and Daylight
+/// already pick their canvas variants (B, C) while they borrow Night
+/// Glass's palette and shapes (until STY-05 / STY-06).
+const Map<
+    AppStyle,
+    ({
+      PhraseLayout phrase,
+      RequestListLayout requestList,
+      ButtonShape buttons,
+      SegmentedStyle segmented,
+      LabelStyle label,
+    })> _variants = {
+  AppStyle.nightGlass: (
+    phrase: PhraseLayout.tiles,
+    requestList: RequestListLayout.cards,
+    buttons: ButtonShape.pill,
+    segmented: SegmentedStyle.track,
+    label: LabelStyle.sentence,
+  ),
+  AppStyle.console: (
+    phrase: PhraseLayout.list,
+    requestList: RequestListLayout.table,
+    buttons: ButtonShape.rect,
+    segmented: SegmentedStyle.underline,
+    label: LabelStyle.monoCaps,
+  ),
+  AppStyle.daylight: (
+    phrase: PhraseLayout.sentence,
+    requestList: RequestListLayout.cards,
+    buttons: ButtonShape.pill,
+    segmented: SegmentedStyle.capsule,
+    label: LabelStyle.sentence,
+  ),
+};

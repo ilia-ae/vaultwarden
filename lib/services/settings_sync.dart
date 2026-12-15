@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
 import '../models/settings_snapshot.dart';
+import '../theme/app_style.dart';
 import 'auth_service.dart';
 
 // ── Firebase service providers ──
@@ -86,6 +87,7 @@ class SettingsSyncCoordinator {
 
     // Push local edits up (debounced) once signed in.
     _ref.listen<ThemeMode>(themeModeProvider, (_, __) => _onLocalChange());
+    _ref.listen<AppStyle>(appStyleProvider, (_, __) => _onLocalChange());
     _ref.listen<Locale?>(localeProvider, (_, __) => _onLocalChange());
     _ref.listen<int>(lockTimeoutProvider, (_, __) => _onLocalChange());
     _ref.listen<int>(pollIntervalProvider, (_, __) => _onLocalChange());
@@ -156,6 +158,11 @@ class SettingsSyncCoordinator {
 
   void _applyRemote(SettingsSnapshot s) {
     _ref.read(themeModeProvider.notifier).state = _parseTheme(s.themeMode);
+    // A document without a (known) style leaves this device's as it is.
+    final style = s.style;
+    if (style != null) {
+      _ref.read(appStyleProvider.notifier).state = appStyleNamed(style);
+    }
     _ref.read(localeProvider.notifier).state = _parseLocale(s.locale);
     // "Never lock" is per device (A15): a remote value never replaces it,
     // and a remote "never" is never applied (fromMap drops it).
@@ -191,6 +198,7 @@ class SettingsSyncCoordinator {
         locale: _ref.read(localeProvider)?.toLanguageTag(),
         lockTimeout: syncedLockTimeout(_ref.read(lockTimeoutProvider)),
         pollInterval: sanitizePollInterval(_ref.read(pollIntervalProvider)),
+        style: _ref.read(appStyleProvider).name,
       );
 
   static ThemeMode _parseTheme(String s) => switch (s) {

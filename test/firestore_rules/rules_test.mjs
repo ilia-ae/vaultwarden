@@ -111,6 +111,15 @@ await expectStatus('every offered poll interval is accepted',
     mergeWrite(alice, 'alice', { ...valid, pollInterval: p }))).then((s) =>
     (s.every((x) => x === 200) ? 200 : 403)), true);
 
+await expectStatus('every style is accepted',
+  Promise.all(['nightGlass', 'console', 'daylight'].map((style) =>
+    mergeWrite(alice, 'alice', { ...valid, style }))).then((s) =>
+    (s.every((x) => x === 200) ? 200 : 403)), true);
+await expectStatus('unknown style is rejected',
+  mergeWrite(alice, 'alice', { ...valid, style: 'neon' }), false);
+await expectStatus('non-string style is rejected',
+  mergeWrite(alice, 'alice', { ...valid, style: 3 }), false);
+
 await expectStatus('pollInterval 0 is rejected',
   mergeWrite(alice, 'alice', { ...valid, pollInterval: 0 }), false);
 await expectStatus('negative pollInterval is rejected',
@@ -133,6 +142,11 @@ await expectStatus('updatedAt that is not a timestamp is rejected',
 await seed('carol', { themeMode: 'system', locale: null, lockTimeout: -1, pollInterval: 5 });
 await expectStatus('merge onto an older client\'s document (lockTimeout -1)',
   mergeWrite(idToken('carol'), 'carol', { themeMode: 'dark', locale: null, pollInterval: 15 }),
+  true);
+// An older client (no style field) merging onto a document that has one.
+await seed('dave', { ...valid, style: 'console' });
+await expectStatus('older client merges onto a document with a style',
+  mergeWrite(idToken('dave'), 'dave', { themeMode: 'light', locale: null, pollInterval: 30 }),
   true);
 
 // Sub-collections stay owner-only and do not unlock the settings document.

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../theme/app_style.dart';
+
 /// Persists user-facing settings locally so they survive app restarts.
 ///
 /// Only non-sensitive preferences live here (theme, language, lock timeout,
@@ -14,6 +16,7 @@ class SettingsService {
   final SharedPreferences _prefs;
 
   static const _kThemeMode = 'settings.theme_mode';
+  static const _kStyle = 'settings.style';
   static const _kLocale = 'settings.locale';
   static const _kLockTimeout = 'settings.lock_timeout';
   static const _kPollInterval = 'settings.poll_interval';
@@ -43,6 +46,15 @@ class SettingsService {
 
   Future<void> setThemeMode(ThemeMode mode) =>
       _prefs.setString(_kThemeMode, mode.name);
+
+  // ── Style (plan STY-03) ──
+
+  /// The app's look; Night Glass unless the user (or a synced device)
+  /// chose another. An unknown stored name reads as Night Glass.
+  AppStyle get style => appStyleNamed(_prefs.getString(_kStyle));
+
+  Future<void> setStyle(AppStyle style) =>
+      _prefs.setString(_kStyle, style.name);
 
   // ── Locale (null = follow system) ──
 

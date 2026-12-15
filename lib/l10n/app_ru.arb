@@ -1026,5 +1026,14 @@
   "lockOnFoldSettingHelp": "Закрытие телефона сразу запирает приложение, независимо от автоблокировки. Чтобы открыть его снова, нужен Touch ID.",
   "wipePinOnFoldSetting": "Стирать PIN при закрытии телефона",
   "wipePinOnFoldSettingHelp": "Закрытие телефона стирает все поля и результаты PIN-инструментов.",
-  "pinWipedFolded": "PIN-инструменты стёрты при закрытии телефона"
+  "pinWipedFolded": "PIN-инструменты стёрты при закрытии телефона",
+  "styleSection": "Стиль",
+  "verifyPhraseHelp": "Сверьте эти слова со словами на устройстве, которое входит в аккаунт.",
+  "approveAsksTouchId": "Одобрение запросит Touch ID",
+  "approveAsksBiometrics": "Одобрение запросит биометрию",
+  "requestsExpireHint": "Запросы истекают через 5 минут. Одобряйте только тот, что начали сами.",
+  "requestedAgo": "Запрошено {ago}",
+  "requestTableDevice": "Устройство",
+  "requestTableAddress": "Адрес",
+  "requestTableTimeLeft": "Осталось"
 }

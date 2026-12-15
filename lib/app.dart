@@ -62,6 +62,21 @@ final themeModeProvider = StateProvider<ThemeMode>(
       ref.watch(settingsServiceProvider).themeMode,
 );
 
+/// The app's look (plan STY-03): Night Glass (default), Console or
+/// Daylight. Persisted locally and cloud-synced with the theme. A demo
+/// build's `DEMO_STYLE` (store screenshots) wins for that run.
+final appStyleProvider = StateProvider<AppStyle>(
+  (ref) => demoStyle ?? ref.watch(settingsServiceProvider).style,
+);
+
+/// The style choices of the Settings "Style" row: their proper names, the
+/// same in every language.
+const List<({AppStyle value, String label})> kAppStyleOptions = [
+  (value: AppStyle.nightGlass, label: 'Night Glass'),
+  (value: AppStyle.console, label: 'Console'),
+  (value: AppStyle.daylight, label: 'Daylight'),
+];
+
 /// The [ThemeMode] for a demo build's `DEMO_THEME`, or null.
 ThemeMode? themeModeForDemo(DemoTheme? theme) => switch (theme) {
       DemoTheme.light => ThemeMode.light,
@@ -445,6 +460,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final settings = ref.read(settingsServiceProvider);
     ref.listen<ThemeMode>(
         themeModeProvider, (_, next) => settings.setThemeMode(next));
+    ref.listen<AppStyle>(appStyleProvider, (_, next) {
+      // A demo build's DEMO_STYLE is never saved.
+      if (demoStyle == null) settings.setStyle(next);
+    });
     ref.listen<Locale?>(localeProvider, (_, next) {
       if (_demoLocale.isEmpty) settings.setLocale(next);
     });
@@ -466,6 +485,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
     final sessionAsync = ref.watch(sessionProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final style = ref.watch(appStyleProvider);
     final locale = ref.watch(localeProvider);
     final isLocked = ref.watch(isLockedProvider);
     // The iPhone Duo bridge (null reports everywhere but iOS 27.1+).
@@ -508,10 +528,14 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         );
       },
       themeMode: themeMode,
-      theme: appTheme(Brightness.light),
-      darkTheme: appTheme(Brightness.dark),
-      highContrastTheme: appTheme(Brightness.light, highContrast: true),
-      highContrastDarkTheme: appTheme(Brightness.dark, highContrast: true),
+      // A new style restyles every route in place: the theme changes, the
+      // tree (and its state) stays.
+      theme: appTheme(Brightness.light, style: style),
+      darkTheme: appTheme(Brightness.dark, style: style),
+      highContrastTheme:
+          appTheme(Brightness.light, highContrast: true, style: style),
+      highContrastDarkTheme:
+          appTheme(Brightness.dark, highContrast: true, style: style),
       home: sessionAsync.when(
         data: (session) {
           FlutterNativeSplash.remove();
@@ -568,6 +592,8 @@ ThemeData appTheme(
   final tokens = tokensFor(style, brightness, highContrast: highContrast);
   final cs = tokens.colorScheme;
   final focusedSide = BorderSide(color: cs.onSurface, width: 2);
+  // Pill: Material's own stadium (null); rect: the style's corner.
+  final buttonShape = tokens.shapes.buttonBorder(tokens.components.buttons);
   return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
@@ -582,15 +608,22 @@ ThemeData appTheme(
       systemOverlayStyle: systemOverlayStyleFor(brightness),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: cs.onSurface),
+      style: TextButton.styleFrom(
+        foregroundColor: cs.onSurface,
+        shape: buttonShape,
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(foregroundColor: cs.onSurface),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: cs.onSurface,
+        shape: buttonShape,
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: cs.onSurface,
         foregroundColor: cs.surface,
+        shape: buttonShape,
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(

@@ -8,8 +8,15 @@ library;
 /// directions B and C.
 ///
 /// Until their own values land (STY-05, STY-06) [console] and [daylight]
-/// resolve to Night Glass's tokens.
+/// resolve to Night Glass's tokens with their own component variants.
 enum AppStyle { nightGlass, console, daylight }
+
+/// The style called [name] ([AppStyle.name], as saved and synced); Night
+/// Glass for null or an unknown name.
+AppStyle appStyleNamed(String? name) => AppStyle.values.firstWhere(
+      (s) => s.name == name,
+      orElse: () => AppStyle.nightGlass,
+    );
 
 /// How a style rounds its rounded surfaces: Apple's continuous corners
 /// (superellipse) or plain circular-arc corners.

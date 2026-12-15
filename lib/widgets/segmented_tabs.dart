@@ -221,6 +221,14 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
           );
           const margin = SegmentedTabs.tapMargin;
           const inset = SegmentedTabs.inset;
+          // The style's variant (plan STY-01): a flat track with an inset
+          // thumb (Night Glass), the same as capsules, or tab labels over
+          // a hairline with an underline under the selected one.
+          final variant = t.components.segmented;
+          final underline = variant == SegmentedStyle.underline;
+          final radius = variant == SegmentedStyle.capsule
+              ? track / 2
+              : t.shapes.segmented;
 
           // A new subtree (new semantics nodes) after a move to another
           // parent, see [_generation].
@@ -237,11 +245,17 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                     height: track,
                     child: DecoratedBox(
                       key: SegmentedTabs.trackKey,
-                      decoration: _decoration(
-                        t.palette.segmentTrack,
-                        t.shapes,
-                        t.shapes.segmented,
-                      ),
+                      decoration: underline
+                          ? BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: cs.outlineVariant),
+                              ),
+                            )
+                          : _decoration(
+                              t.palette.segmentTrack,
+                              t.shapes,
+                              radius,
+                            ),
                     ),
                   ),
                   if (selected >= 0)
@@ -252,16 +266,23 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                         // with the row.
                         start: inset +
                             _position.value.clamp(0.0, n - 1.0) * segmentWidth,
-                        top: margin + inset,
+                        top: underline
+                            ? margin + track - _underline
+                            : margin + inset,
                         width: segmentWidth,
-                        height: track - 2 * inset,
+                        height: underline ? _underline : track - 2 * inset,
                         child: DecoratedBox(
                           key: SegmentedTabs.thumbKey,
-                          decoration: _decoration(
-                            t.palette.segmentThumb,
-                            t.shapes,
-                            t.shapes.segmented - inset,
-                          ),
+                          decoration: underline
+                              ? ShapeDecoration(
+                                  color: cs.onSurface,
+                                  shape: t.shapes.rounded(t.shapes.indicator),
+                                )
+                              : _decoration(
+                                  t.palette.segmentThumb,
+                                  t.shapes,
+                                  radius - inset,
+                                ),
                         ),
                       ),
                     ),
@@ -365,6 +386,9 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
       ),
     );
   }
+
+  /// The underline's thickness ([SegmentedStyle.underline]).
+  static const double _underline = 2;
 
   /// Flat fill, no border, no gradient, no shadow.
   static ShapeDecoration _decoration(

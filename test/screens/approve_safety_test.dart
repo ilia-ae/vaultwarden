@@ -364,6 +364,9 @@ void main() {
       expect(_approveButton(tester).onPressed, isNull);
       expect(_denyButton(tester).onPressed, isNotNull);
       await tester.pump(const Duration(milliseconds: 600));
+      // The notice makes the request taller than the pane: it scrolls.
+      await tester.ensureVisible(byId('btn_deny').first);
+      await tester.pump();
       await _tap(tester, 'btn_deny');
       expect(s.spy.denied, ['r1']);
       await _finish(tester, s);

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vault_approver/app.dart';
+import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/demo_runtime.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/screens/pin/pin_prefs.dart';
@@ -43,7 +45,11 @@ void main() {
     useTallSurface(tester);
     final channel = mockPrivacyChannel(tester);
     await tester.pumpWidget(ProviderScope(
-      overrides: [pinComputeRunnerProvider.overrideWithValue(inlineRunner)],
+      overrides: [
+        settingsServiceProvider.overrideWithValue(
+            SettingsService(await SharedPreferences.getInstance())),
+        pinComputeRunnerProvider.overrideWithValue(inlineRunner),
+      ],
       child: const MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -122,7 +128,11 @@ void main() {
   Future<ProviderContainer> pumpRequests(WidgetTester tester,
       {Locale locale = const Locale('en')}) async {
     await tester.pumpWidget(ProviderScope(
-      overrides: [pinComputeRunnerProvider.overrideWithValue(inlineRunner)],
+      overrides: [
+        settingsServiceProvider.overrideWithValue(
+            SettingsService(await SharedPreferences.getInstance())),
+        pinComputeRunnerProvider.overrideWithValue(inlineRunner),
+      ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

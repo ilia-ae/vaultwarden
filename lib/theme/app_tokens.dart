@@ -351,6 +351,8 @@ class AppShapes {
     required this.indicator,
     required this.iconTileRatio,
     required this.brandMarkRatio,
+    required this.tile,
+    required this.buttonRect,
   });
 
   final CornerShape corner;
@@ -399,6 +401,19 @@ class AppShapes {
 
   /// The brand mark's radius as a share of its side (iOS app icon).
   final double brandMarkRatio;
+
+  /// The Verify pane's phrase tiles and the list pane's request rows.
+  final double tile;
+
+  /// A [ButtonShape.rect] button's corner radius.
+  final double buttonRect;
+
+  /// The border of a Material button in this style's [ButtonShape]
+  /// ([AppComponents.buttons]): null = Material's own stadium (pill).
+  OutlinedBorder? buttonBorder(ButtonShape shape) => switch (shape) {
+        ButtonShape.pill => null,
+        ButtonShape.rect => rounded(buttonRect),
+      };
 
   /// A rounded border of [radius] in this style's corner geometry.
   OutlinedBorder rounded(double radius, {BorderSide side = BorderSide.none}) =>
@@ -449,6 +464,8 @@ class AppTypography {
     required this.digitTrackingWide,
     required this.labelStyle,
     required this.labelTracking,
+    required this.phraseTile,
+    required this.eyebrowTracking,
   });
 
   /// The UI family; null = the platform's (SF Pro / Roboto).
@@ -489,6 +506,40 @@ class AppTypography {
   /// How small labels are set, and their tracking.
   final LabelStyle labelStyle;
   final double labelTracking;
+
+  /// The Verify pane's phrase words (the roomy, two-per-row tiles).
+  final double phraseTile;
+
+  /// Tracking of an eyebrow: a small label set in capitals above the
+  /// content it names (the Verify pane's "FINGERPRINT PHRASE").
+  final double eyebrowTracking;
+
+  /// [text] as a small label in this style's [labelStyle]: as written
+  /// ([LabelStyle.sentence]) or in capitals ([LabelStyle.monoCaps]).
+  String labelText(String text) =>
+      labelStyle == LabelStyle.monoCaps ? text.toUpperCase() : text;
+
+  /// [base] for a small label in this style's [labelStyle]: unchanged
+  /// ([LabelStyle.sentence]), or monospaced with [labelTracking].
+  TextStyle? label(TextStyle? base) => switch (labelStyle) {
+        LabelStyle.sentence => base,
+        LabelStyle.monoCaps => (base ?? const TextStyle()).copyWith(
+            fontFamily: mono,
+            fontFamilyFallback: monoFallback,
+            letterSpacing: labelTracking,
+          ),
+      };
+
+  /// An eyebrow (see [eyebrowTracking]): [text] in capitals, without a
+  /// trailing colon. Monospaced under [LabelStyle.monoCaps].
+  String eyebrowText(String text) =>
+      text.replaceAll(RegExp(r'[:：]\s*$'), '').toUpperCase();
+
+  TextStyle? eyebrow(TextStyle? base) => switch (labelStyle) {
+        LabelStyle.sentence =>
+          base?.copyWith(letterSpacing: eyebrowTracking, fontWeight: semibold),
+        LabelStyle.monoCaps => label(base),
+      };
 
   /// The PIN tools' monospaced style (words, digits, passwords).
   TextStyle monoStyle({
@@ -588,6 +639,10 @@ class AppDensity {
     required this.phraseChipPadding,
     required this.phraseChipGap,
     required this.snackBarInset,
+    required this.paneTilePadding,
+    required this.paneTilePaddingDense,
+    required this.rowPadding,
+    required this.paneButtonHeight,
   });
 
   final EdgeInsets cardPadding;
@@ -601,6 +656,17 @@ class AppDensity {
   final EdgeInsets phraseChipPadding;
   final double phraseChipGap;
   final EdgeInsets snackBarInset;
+
+  /// The numbered phrase tiles of a Verify pane drawn on the pane itself
+  /// ([AppPalette.paneTint]), and their denser stacked-layout variant.
+  final EdgeInsets paneTilePadding;
+  final EdgeInsets paneTilePaddingDense;
+
+  /// A request row in the list pane.
+  final EdgeInsets rowPadding;
+
+  /// Deny and Approve at the foot of a Verify pane drawn on the pane.
+  final double paneButtonHeight;
 }
 
 /// Component variants a style picks.

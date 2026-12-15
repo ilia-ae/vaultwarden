@@ -1083,5 +1083,14 @@
   "lockOnFoldSettingHelp": "إغلاق الهاتف يقفل التطبيق فورًا مهما كانت مهلة القفل التلقائي. فتحه مجددًا يتطلب Touch ID.",
   "wipePinOnFoldSetting": "مسح PIN عند إغلاق الهاتف",
   "wipePinOnFoldSettingHelp": "إغلاق الهاتف يمسح كل مدخلات أدوات PIN ونتائجها.",
-  "pinWipedFolded": "تم مسح أدوات PIN عند إغلاق الهاتف"
+  "pinWipedFolded": "تم مسح أدوات PIN عند إغلاق الهاتف",
+  "styleSection": "النمط",
+  "verifyPhraseHelp": "طابِق هذه الكلمات مع الكلمات المعروضة على الجهاز الذي يسجّل الدخول.",
+  "approveAsksTouchId": "الموافقة تطلب Touch ID",
+  "approveAsksBiometrics": "الموافقة تطلب التحقق بالقياسات الحيوية",
+  "requestsExpireHint": "تنتهي صلاحية الطلبات بعد 5 دقائق. لا توافق إلا على طلب بدأته بنفسك.",
+  "requestedAgo": "طُلب {ago}",
+  "requestTableDevice": "الجهاز",
+  "requestTableAddress": "العنوان",
+  "requestTableTimeLeft": "الوقت المتبقي"
 }

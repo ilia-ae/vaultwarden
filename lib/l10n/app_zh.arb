@@ -1083,5 +1083,14 @@
   "lockOnFoldSettingHelp": "合上手机会立即锁定应用，不受自动锁定时间影响。再次打开需要 Touch ID。",
   "wipePinOnFoldSetting": "合上手机时清除 PIN",
   "wipePinOnFoldSettingHelp": "合上手机会清除 PIN 工具的所有输入和结果。",
-  "pinWipedFolded": "合上手机时已清除 PIN 工具"
+  "pinWipedFolded": "合上手机时已清除 PIN 工具",
+  "styleSection": "风格",
+  "verifyPhraseHelp": "请将这些词与正在登录的设备上显示的词进行核对。",
+  "approveAsksTouchId": "批准时需要 Touch ID",
+  "approveAsksBiometrics": "批准时需要生物识别",
+  "requestsExpireHint": "请求将在 5 分钟后过期。只批准你自己发起的请求。",
+  "requestedAgo": "{ago}发起",
+  "requestTableDevice": "设备",
+  "requestTableAddress": "地址",
+  "requestTableTimeLeft": "剩余时间"
 }

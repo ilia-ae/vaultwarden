@@ -11,6 +11,7 @@ import 'package:vault_approver/models/settings_snapshot.dart';
 import 'package:vault_approver/services/auth_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/services/settings_sync.dart';
+import 'package:vault_approver/theme/app_style.dart';
 
 class _FakeUser extends Fake implements User {
   @override
@@ -132,6 +133,44 @@ void main() {
           isTrue);
     });
 
+    test('style (STY-03): a known name, else not synced', () {
+      for (final v in ['nightGlass', 'console', 'daylight']) {
+        expect(SettingsSnapshot.fromMap({'style': v}).style, v);
+      }
+      for (final v in ['neon', '', 3, null]) {
+        expect(SettingsSnapshot.fromMap({'style': v}).style, isNull,
+            reason: '$v');
+      }
+      const without = SettingsSnapshot(
+        themeMode: 'dark',
+        locale: null,
+        lockTimeout: 60,
+        pollInterval: 15,
+      );
+      expect(without.toMap().containsKey('style'), isFalse);
+      const console = SettingsSnapshot(
+        themeMode: 'dark',
+        locale: null,
+        lockTimeout: 60,
+        pollInterval: 15,
+        style: 'console',
+      );
+      expect(console.toMap()['style'], 'console');
+      // A document without a style differs (this device's is uploaded on
+      // its next change), as does another style.
+      expect(console.sameSyncedValues(without), isFalse);
+      expect(
+          console.sameSyncedValues(const SettingsSnapshot(
+            themeMode: 'dark',
+            locale: null,
+            lockTimeout: 60,
+            pollInterval: 15,
+            style: 'daylight',
+          )),
+          isFalse);
+      expect(console == without, isFalse);
+    });
+
     test('local sanitisers', () {
       expect(sanitizeLockTimeout(-1), -1);
       expect(sanitizeLockTimeout(42), 0);
@@ -153,6 +192,50 @@ void main() {
       ]);
       expect(c.read(pollIntervalProvider), kMinPollIntervalSeconds);
       expect(c.read(lockTimeoutProvider), 0);
+      c.dispose();
+    });
+  });
+
+  group('SettingsSyncCoordinator: style (STY-03)', () {
+    testWidgets('a remote style is applied; none leaves the local one',
+        (tester) async {
+      final (c, sync) = await _signedInSync(tester, prefs: {
+        'settings.style': 'daylight',
+      });
+      expect(c.read(appStyleProvider), AppStyle.daylight);
+      // An older client's document: no style field.
+      sync.deliver({'themeMode': 'dark', 'pollInterval': 15});
+      await tester.pump();
+      expect(c.read(appStyleProvider), AppStyle.daylight);
+      sync.deliver({'themeMode': 'dark', 'pollInterval': 15, 'style': 'neon'});
+      await tester.pump();
+      expect(c.read(appStyleProvider), AppStyle.daylight);
+      sync.deliver(
+          {'themeMode': 'dark', 'pollInterval': 15, 'style': 'console'});
+      await tester.pump();
+      expect(c.read(appStyleProvider), AppStyle.console);
+      c.dispose();
+    });
+
+    testWidgets('a local style change is uploaded with the theme',
+        (tester) async {
+      final (c, sync) = await _signedInSync(tester);
+      sync.deliver({'themeMode': 'dark', 'pollInterval': 15});
+      await tester.pump();
+      c.read(appStyleProvider.notifier).state = AppStyle.console;
+      await tester.pump(const Duration(seconds: 1));
+      expect(sync.pushes.last['style'], 'console');
+      expect(sync.pushes.last['themeMode'], 'dark');
+      c.dispose();
+    });
+
+    testWidgets('the first upload carries the style', (tester) async {
+      final (c, sync) = await _signedInSync(tester, prefs: {
+        'settings.style': 'console',
+      });
+      sync.deliver(null);
+      await tester.pump();
+      expect(sync.pushes.single['style'], 'console');
       c.dispose();
     });
   });

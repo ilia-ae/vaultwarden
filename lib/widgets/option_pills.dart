@@ -6,7 +6,8 @@ import '../theme/app_tokens.dart';
 import 'segmented_tabs.dart';
 
 /// Section title above a group of controls: `labelLarge` in
-/// `onSurfaceVariant`, the settings sheet's header look.
+/// `onSurfaceVariant`, the settings sheet's header look, set in the style's
+/// [AppTypography.labelStyle].
 class SectionHeader extends StatelessWidget {
   const SectionHeader(
     this.title, {
@@ -20,13 +21,15 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final type = AppTokens.of(context).text;
+    // The style's label look: sentence case, or monospaced capitals.
     return Padding(
       padding: padding,
       child: Text(
-        title,
-        style: theme.textTheme.labelLarge?.copyWith(
+        type.labelText(title),
+        style: type.label(theme.textTheme.labelLarge?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
-        ),
+        )),
       ),
     );
   }

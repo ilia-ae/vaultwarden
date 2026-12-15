@@ -5,6 +5,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vault_approver/app.dart';
+import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/demo_fixtures.dart';
 import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
@@ -35,9 +38,11 @@ void _portrait(WidgetTester tester) {
 
 Future<void> _pump(WidgetTester tester) async {
   mockPrivacyChannel(tester);
+  final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(ProviderScope(
     // The runtime demo: fixture request and history, no network.
     overrides: [
+      settingsServiceProvider.overrideWithValue(SettingsService(prefs)),
       ...runtimeDemoOverrides(),
       pinComputeRunnerProvider.overrideWithValue(inlineRunner),
     ],

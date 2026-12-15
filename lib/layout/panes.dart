@@ -138,3 +138,118 @@ class SplitPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) => child;
 }
+
+/// A fill behind one pane of a split [layout] ([pane]: 0 = left / top,
+/// 1 = right / bottom, physical) and a line along the seam (plan STY-04:
+/// the Verify half of the unfolded iPhone Duo is a pane of its own, not a
+/// card). The fill reaches from the seam's centre line — over the band no
+/// control may enter, which only ever holds paint — to the window's edge
+/// less that edge's safe-area inset (the side rail's column stays clear).
+/// Paint only: it takes no taps and has no semantics.
+class PaneTint extends StatelessWidget {
+  const PaneTint({
+    super.key,
+    required this.layout,
+    required this.pane,
+    this.fill,
+    this.line,
+  });
+
+  final AdaptiveLayout layout;
+  final int pane;
+  final Color? fill;
+  final Color? line;
+
+  /// The tinted rect in a box of [box] (the window's origin) with the
+  /// safe-area [padding]; null without a seam.
+  static Rect? regionOf(
+    AdaptiveLayout layout,
+    int pane,
+    Size box,
+    EdgeInsets padding,
+  ) {
+    final seam = layout.seam;
+    if (seam == null) return null;
+    if (layout.tier == LayoutTier.splitVertical) {
+      final x = seam.center.dx.clamp(0.0, box.width);
+      return pane == 0
+          ? Rect.fromLTRB(padding.left, 0, x, box.height)
+          : Rect.fromLTRB(x, 0, box.width - padding.right, box.height);
+    }
+    final y = seam.center.dy.clamp(0.0, box.height);
+    return pane == 0
+        ? Rect.fromLTRB(0, 0, box.width, y)
+        : Rect.fromLTRB(0, y, box.width, box.height);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (fill == null && line == null) return const SizedBox.shrink();
+    final padding = MediaQuery.paddingOf(context);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final rect = regionOf(layout, pane, constraints.biggest, padding);
+            if (rect == null || rect.isEmpty) return const SizedBox.shrink();
+            return CustomPaint(
+              key: const ValueKey('pane_tint'),
+              size: constraints.biggest,
+              painter: _PaneTintPainter(
+                rect: rect,
+                fill: fill,
+                line: line,
+                sideBySide: layout.tier == LayoutTier.splitVertical,
+                seamAtStart: pane == 1,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PaneTintPainter extends CustomPainter {
+  _PaneTintPainter({
+    required this.rect,
+    required this.fill,
+    required this.line,
+    required this.sideBySide,
+    required this.seamAtStart,
+  });
+
+  final Rect rect;
+  final Color? fill;
+  final Color? line;
+  final bool sideBySide;
+
+  /// The seam is on the rect's left (top) edge, else on its right (bottom).
+  final bool seamAtStart;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = fill;
+    if (f != null) canvas.drawRect(rect, Paint()..color = f);
+    final l = line;
+    if (l == null) return;
+    final paint = Paint()
+      ..color = l
+      ..strokeWidth = 1;
+    if (sideBySide) {
+      final x = seamAtStart ? rect.left + 0.5 : rect.right - 0.5;
+      canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), paint);
+    } else {
+      final y = seamAtStart ? rect.top + 0.5 : rect.bottom - 0.5;
+      canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaneTintPainter old) =>
+      old.rect != rect ||
+      old.fill != fill ||
+      old.line != line ||
+      old.sideBySide != sideBySide ||
+      old.seamAtStart != seamAtStart;
+}

@@ -798,18 +798,38 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
       seamSide: stacked ? const Offset(0, 1) : Offset(rtl ? 1 : -1, 0),
       extraBottom: fab,
     );
+    // The Verify half as a pane of its own (a style with a pane tint,
+    // STY-04): a fill from the seam to the window's edge and a seam line,
+    // under both panes.
+    final palette = AppTokens.of(context).palette;
+    Widget tinted(Widget panes) =>
+        palette.paneTint == null && palette.seamLine == null
+            ? panes
+            : Stack(
+                children: [
+                  Positioned.fill(
+                    child: PaneTint(
+                      layout: layout,
+                      pane: stacked || rtl ? 0 : 1,
+                      fill: palette.paneTint,
+                      line: palette.seamLine,
+                    ),
+                  ),
+                  Positioned.fill(child: panes),
+                ],
+              );
     if (!stacked) {
       // Side by side: the list on the reading side's start, Verify next to
       // it (mirrored in RTL).
-      return SplitPanes(
+      return tinted(SplitPanes(
         layout: layout,
         first: rtl ? verify : list,
         second: rtl ? list : verify,
-      );
+      ));
     }
     // Stacked: read on top, decide below — the buttons right under the
     // seam, the queue under them.
-    return SplitPanes(
+    return tinted(SplitPanes(
       layout: layout,
       first: verify,
       second: LayoutBuilder(
@@ -834,7 +854,7 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -901,7 +921,44 @@ class _VerifyArea extends ConsumerWidget {
         }
       }
     }
+    // What Approve asks for (DUO-69), said under the buttons: Touch ID on
+    // the iPhone Duo (a hinge), biometrics elsewhere.
+    final l = AppLocalizations.of(context)!;
+    final duo = ref.watch(duoGeometryServiceProvider);
+    final asks = ref.watch(approveBiometricProvider);
+    return ValueListenableBuilder<DuoState?>(
+      valueListenable: duo.state,
+      builder: (context, state, _) => _pane(
+        live,
+        gone,
+        outcome,
+        history,
+        loading,
+        approve,
+        deny,
+        clock,
+        !asks
+            ? null
+            : (state?.hasHinge ?? false)
+                ? l.approveAsksTouchId
+                : l.approveAsksBiometrics,
+      ),
+    );
+  }
+
+  Widget _pane(
+    AuthRequest? live,
+    AuthRequest? gone,
+    HistoryEntry? outcome,
+    List<HistoryEntry> history,
+    bool loading,
+    VoidCallback approve,
+    VoidCallback deny,
+    DateTime Function() clock,
+    String? caption,
+  ) {
     return VerifyPane(
+      approveCaption: caption,
       request: live,
       vanished: gone,
       outcome: outcome,
@@ -1241,6 +1298,22 @@ class _PendingView extends ConsumerWidget {
           );
         }
 
+        final select = onSelect;
+        if (select != null) {
+          return RefreshIndicator(
+            edgeOffset: refreshEdgeOffset(context),
+            onRefresh: () => ref.read(authRequestsProvider.notifier).refresh(),
+            child: _PaneList(
+              header: header,
+              requests: requests,
+              selectedRequestId: selectedRequestId,
+              onSelect: select,
+              ipTrust: (r) => _ipTrustStatus(r.requestIpAddress, history),
+              clock: ref.read(requestClockProvider),
+            ),
+          );
+        }
+
         return RefreshIndicator(
           // Body extends behind the glass bar; start the spinner below it.
           edgeOffset: refreshEdgeOffset(context),
@@ -1261,16 +1334,6 @@ class _PendingView extends ConsumerWidget {
               itemBuilder: (context, index) {
                 if (index == 0) return _ListHeader(header, cardMargin: 8);
                 final request = requests[index - 1];
-                final select = onSelect;
-                if (select != null) {
-                  return RequestRow(
-                    request: request,
-                    index: index - 1,
-                    selected: request.id == selectedRequestId,
-                    clock: ref.read(requestClockProvider),
-                    onTap: () => select(request.id),
-                  );
-                }
                 return AuthRequestCard(
                   request: request,
                   clock: ref.read(requestClockProvider),
@@ -1282,6 +1345,93 @@ class _PendingView extends ConsumerWidget {
               },
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// The pending list in a pane (two-pane tiers): the Vault picker, the
+/// requests as [RequestRow]s (under [RequestTableHeader] in a table
+/// style), and at the pane's foot the reminder that requests expire and
+/// that only a request you started yourself may be approved.
+class _PaneList extends StatelessWidget {
+  const _PaneList({
+    required this.header,
+    required this.requests,
+    required this.selectedRequestId,
+    required this.onSelect,
+    required this.ipTrust,
+    required this.clock,
+  });
+
+  final Widget header;
+  final List<AuthRequest> requests;
+  final String? selectedRequestId;
+  final ValueChanged<String> onSelect;
+  final bool? Function(AuthRequest) ipTrust;
+  final DateTime Function() clock;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final table =
+        AppTokens.of(context).components.requestList == RequestListLayout.table;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final padding = _listPadding(
+          context,
+          width: constraints.maxWidth,
+          bottom: demoActive ? _fabClearance : 16,
+        );
+        return CustomScrollView(
+          // Keeps its scroll offset across a fold or resize (DUO-24).
+          key: const PageStorageKey<String>('vault_pending'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: padding.copyWith(bottom: 0),
+              sliver: SliverList.list(
+                children: [
+                  _ListHeader(header, cardMargin: 8),
+                  if (table) const RequestTableHeader(),
+                  for (var i = 0; i < requests.length; i++)
+                    RequestRow(
+                      request: requests[i],
+                      index: i,
+                      selected: requests[i].id == selectedRequestId,
+                      ipTrust: ipTrust(requests[i]),
+                      clock: clock,
+                      onTap: () => onSelect(requests[i].id),
+                    ),
+                ],
+              ),
+            ),
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  padding.left + RequestRow.gutter + 4,
+                  16,
+                  padding.right + RequestRow.gutter + 4,
+                  padding.bottom,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.bottomStart,
+                  child: Semantics(
+                    identifier: 'text_requests_expire_hint',
+                    child: Text(
+                      AppLocalizations.of(context)!.requestsExpireHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -1777,6 +1927,7 @@ class _SettingsSheet extends ConsumerWidget {
     final l = AppLocalizations.of(context)!;
     final currentTimeout = ref.watch(lockTimeoutProvider);
     final currentTheme = ref.watch(themeModeProvider);
+    final currentStyle = ref.watch(appStyleProvider);
     final currentPoll = ref.watch(pollIntervalProvider);
     final currentLocale = ref.watch(localeProvider);
 
@@ -1825,6 +1976,19 @@ class _SettingsSheet extends ConsumerWidget {
 
         // Server (read-only) + client certificate of this server
         ..._serverSection(context, ref, theme, l),
+
+        // Style (plan STY-03): restyles at once, nothing restarts.
+        SectionHeader(l.styleSection),
+        const SizedBox(height: 4),
+        OptionPills<AppStyle>(
+          options: kAppStyleOptions,
+          identifiers: [
+            for (final o in kAppStyleOptions) 'setting_style_${o.value.name}',
+          ],
+          selected: currentStyle,
+          onSelected: (v) => ref.read(appStyleProvider.notifier).state = v,
+        ),
+        const SizedBox(height: 20),
 
         // Theme
         SectionHeader(l.themeSection),

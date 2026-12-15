@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -210,168 +211,190 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
       color: cs.onSurfaceVariant,
     );
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Header: device (left) + timing (right). The timing takes at
+        // most half the row: with large text it wraps instead of pushing
+        // the row over the card's edge.
+        LayoutBuilder(
+          builder: (context, box) => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DeviceIcon(
+                deviceName: request.requestDeviceType,
+                typeValue: request.requestDeviceTypeValue,
+                size: 36,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    request.requestDeviceType,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (request.hasCreationDate)
+                      Text(
+                        requestAgeText(l, request.age(now)),
+                        style: secondary,
+                        textAlign: TextAlign.end,
+                      ),
+                    Semantics(
+                      identifier: 'text_request_countdown',
+                      child: Text(
+                        expired
+                            ? l.requestExpired
+                            : l.requestTimeLeft(formatCountdown(remaining)),
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: expired || urgent
+                              ? cs.error
+                              : cs.onSurfaceVariant,
+                          fontWeight:
+                              expired || urgent ? tokens.text.semibold : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // IP on its own line so long IPv6 addresses aren't squeezed, plus
+        // the trust status in words (A7) — the frame colour alone is not
+        // accessible. Merged: since Flutter 3.50 the status's own id makes
+        // it a separate node, which would split the line in two.
+        MergeSemantics(
+          child: Semantics(
+            identifier: 'text_request_ip',
+            container: true,
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.public, size: 16, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      request.requestIpAddress,
+                      style: secondary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (ipTrust != null) ...[
+                    const SizedBox(width: 8),
+                    // At most half the row, wrapping under large text.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                      child: TrustStatus(trusted: ipTrust),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        // Fingerprint phrase (look unchanged; now the SDK algorithm, F3).
+        if (fingerprint != null) ...[
+          Text(
+            tokens.text.labelText(l.fingerprintLabel),
+            style: tokens.text.label(theme.textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant)),
+          ),
+          const SizedBox(height: 6),
+          FingerprintPhrase(phrase: fingerprint),
+          const SizedBox(height: 16),
+        ] else ...[
+          Semantics(
+            identifier: 'text_fingerprint_unavailable',
+            child: RequestNotice(
+              icon: Icons.gpp_bad_outlined,
+              text: l.fingerprintUnavailable,
+              color: cs.error,
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (expired) ...[
+          RequestNotice(
+            icon: Icons.timer_off_outlined,
+            text: l.requestExpiredHint,
+            color: cs.onSurfaceVariant,
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (captured && !expired && fingerprint != null) ...[
+          const CaptureBlockedNotice(),
+          const SizedBox(height: 12),
+        ],
+        // Deny + Approve: side by side at the end of the card, or stacked
+        // full width when large text leaves no room for both (no
+        // overflow at 2x on a 320-pt phone). Approve is the only accent.
+        DecisionButtons(
+          children: requestDecisionButtons(
+            l: l,
+            cs: cs,
+            isLoading: widget.isLoading,
+            canApprove: canApprove,
+            onDeny: () {
+              if (_guard.armed) widget.onDeny();
+            },
+            onApprove: () {
+              if (_guard.armed) widget.onApprove();
+            },
+          ),
+        ),
+      ],
+    );
+    if (tokens.components.requestList == RequestListLayout.table) {
+      // A table style on a phone: a compact row between hairlines, its
+      // trust in the frame's colour along the start edge.
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: tokens.palette.hairline)),
+        ),
+        child: Container(
+          padding: const EdgeInsetsDirectional.only(start: 12),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(color: trustBorder, width: 2),
+            ),
+          ),
+          child: content,
+        ),
+      );
+    }
     return ContentCard(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       borderColor: trustBorder,
       borderWidth: AuthRequestCard.trustFrameWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: device (left) + timing (right). The timing takes at
-          // most half the row: with large text it wraps instead of pushing
-          // the row over the card's edge.
-          LayoutBuilder(
-            builder: (context, box) => Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DeviceIcon(
-                  deviceName: request.requestDeviceType,
-                  typeValue: request.requestDeviceTypeValue,
-                  size: 36,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      request.requestDeviceType,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (request.hasCreationDate)
-                        Text(
-                          requestAgeText(l, request.age(now)),
-                          style: secondary,
-                          textAlign: TextAlign.end,
-                        ),
-                      Semantics(
-                        identifier: 'text_request_countdown',
-                        child: Text(
-                          expired
-                              ? l.requestExpired
-                              : l.requestTimeLeft(formatCountdown(remaining)),
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: expired || urgent
-                                ? cs.error
-                                : cs.onSurfaceVariant,
-                            fontWeight:
-                                expired || urgent ? tokens.text.semibold : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          // IP on its own line so long IPv6 addresses aren't squeezed, plus
-          // the trust status in words (A7) — the frame colour alone is not
-          // accessible. Merged: since Flutter 3.50 the status's own id makes
-          // it a separate node, which would split the line in two.
-          MergeSemantics(
-            child: Semantics(
-              identifier: 'text_request_ip',
-              container: true,
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.public, size: 16, color: cs.onSurfaceVariant),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        request.requestIpAddress,
-                        style: secondary,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (ipTrust != null) ...[
-                      const SizedBox(width: 8),
-                      // At most half the row, wrapping under large text.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-                        child: TrustStatus(trusted: ipTrust),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Fingerprint phrase (look unchanged; now the SDK algorithm, F3).
-          if (fingerprint != null) ...[
-            Text(
-              l.fingerprintLabel,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 6),
-            FingerprintPhrase(phrase: fingerprint),
-            const SizedBox(height: 16),
-          ] else ...[
-            Semantics(
-              identifier: 'text_fingerprint_unavailable',
-              child: RequestNotice(
-                icon: Icons.gpp_bad_outlined,
-                text: l.fingerprintUnavailable,
-                color: cs.error,
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (expired) ...[
-            RequestNotice(
-              icon: Icons.timer_off_outlined,
-              text: l.requestExpiredHint,
-              color: cs.onSurfaceVariant,
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (captured && !expired && fingerprint != null) ...[
-            const CaptureBlockedNotice(),
-            const SizedBox(height: 12),
-          ],
-          // Deny + Approve: side by side at the end of the card, or stacked
-          // full width when large text leaves no room for both (no
-          // overflow at 2x on a 320-pt phone). Approve is the only accent.
-          DecisionButtons(
-            children: requestDecisionButtons(
-              l: l,
-              cs: cs,
-              isLoading: widget.isLoading,
-              canApprove: canApprove,
-              onDeny: () {
-                if (_guard.armed) widget.onDeny();
-              },
-              onApprove: () {
-                if (_guard.armed) widget.onApprove();
-              },
-            ),
-          ),
-        ],
-      ),
+      child: content,
     );
   }
 }
 
 /// Deny and Approve for a [DecisionButtons] row, with their Maestro ids.
 /// [canApprove] = the request can still be approved (live, verifiable, not
-/// already being answered); Deny only waits for [isLoading].
+/// already being answered); Deny only waits for [isLoading]. [height] and
+/// [labelStyle] make them roomier (the foot of a tinted Verify pane).
 List<Widget> requestDecisionButtons({
   required AppLocalizations l,
   required ColorScheme cs,
@@ -379,6 +402,8 @@ List<Widget> requestDecisionButtons({
   required bool canApprove,
   required VoidCallback onDeny,
   required VoidCallback onApprove,
+  double? height,
+  TextStyle? labelStyle,
 }) =>
     [
       // ControlId: the id lands on the button's own node (its
@@ -388,8 +413,9 @@ List<Widget> requestDecisionButtons({
         child: Pressable(
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(48, 48),
+              minimumSize: Size(48, height ?? 48),
               padding: const EdgeInsets.symmetric(horizontal: 24),
+              textStyle: labelStyle,
               // Neutral: the decision's accent belongs to Approve.
               foregroundColor: cs.onSurface,
             ),
@@ -403,8 +429,9 @@ List<Widget> requestDecisionButtons({
         child: Pressable(
           child: FilledButton(
             style: FilledButton.styleFrom(
-              minimumSize: const Size(48, 48),
+              minimumSize: Size(48, height ?? 48),
               padding: const EdgeInsets.symmetric(horizontal: 28),
+              textStyle: labelStyle,
               // The accent: filled buttons are neutral by default
               // (appTheme), Approve alone is blue.
               backgroundColor: cs.primary,
@@ -425,9 +452,13 @@ List<Widget> requestDecisionButtons({
 
 /// "Known IP" / "Denied IP" next to the address (A7).
 class TrustStatus extends StatelessWidget {
-  const TrustStatus({super.key, required this.trusted});
+  const TrustStatus({super.key, required this.trusted, this.chip = false});
 
   final bool trusted;
+
+  /// In the Verify pane's trust chip: the words alone, a size larger (the
+  /// chip's shield is the icon).
+  final bool chip;
 
   @override
   Widget build(BuildContext context) {
@@ -435,6 +466,22 @@ class TrustStatus extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = AppTokens.of(context);
     final color = trusted ? tokens.palette.success : theme.colorScheme.error;
+    if (chip) {
+      // The text-safe green (≥ 4.5:1 on the light pane too).
+      final ok = trusted ? tokens.palette.pinOkText : color;
+      return Semantics(
+        identifier: 'text_ip_trust',
+        child: Text(
+          trusted ? l.ipTrusted : l.ipDenied,
+          textAlign: TextAlign.end,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: ok,
+            fontSize: tokens.text.footnote,
+            fontWeight: tokens.text.semibold,
+          ),
+        ),
+      );
+    }
     return Semantics(
       identifier: 'text_ip_trust',
       child: Row(
@@ -509,18 +556,28 @@ class RequestNotice extends StatelessWidget {
 /// order, so the reading and focus order never change. Mirrors in RTL. The
 /// buttons keep their own 48-pt minimum size in both layouts.
 class DecisionButtons extends MultiChildRenderObjectWidget {
-  const DecisionButtons({super.key, required super.children});
+  const DecisionButtons({super.key, this.flex, required super.children});
+
+  /// Side by side, the buttons share the whole width in these proportions
+  /// (one per button; never narrower than their natural width) instead of
+  /// sitting at their natural widths at the end. Null = natural widths.
+  final List<double>? flex;
 
   @override
   RenderDecisionButtons createRenderObject(BuildContext context) =>
-      RenderDecisionButtons(textDirection: Directionality.of(context));
+      RenderDecisionButtons(
+        textDirection: Directionality.of(context),
+        flex: flex,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderDecisionButtons renderObject,
   ) =>
-      renderObject.textDirection = Directionality.of(context);
+      renderObject
+        ..textDirection = Directionality.of(context)
+        ..flex = flex;
 }
 
 class _DecisionButtonsParentData extends ContainerBoxParentData<RenderBox> {}
@@ -531,8 +588,18 @@ class RenderDecisionButtons extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _DecisionButtonsParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _DecisionButtonsParentData> {
-  RenderDecisionButtons({required TextDirection textDirection})
-      : _textDirection = textDirection;
+  RenderDecisionButtons({
+    required TextDirection textDirection,
+    List<double>? flex,
+  })  : _textDirection = textDirection,
+        _flex = flex;
+
+  List<double>? _flex;
+  set flex(List<double>? value) {
+    if (listEquals(value, _flex)) return;
+    _flex = value;
+    markNeedsLayout();
+  }
 
   /// Gap between the buttons in a row, and between stacked buttons.
   static const double spacing = 12;
@@ -628,6 +695,39 @@ class RenderDecisionButtons extends RenderBox
     final maxWidth = constraints.maxWidth;
     final rowWidth = _rowWidth;
     final rtl = _textDirection == TextDirection.rtl;
+    final flex = _flex;
+    if (rowWidth <= maxWidth &&
+        flex != null &&
+        flex.length == buttons.length &&
+        constraints.hasBoundedWidth) {
+      if (!dry) _stacked = false;
+      // The whole width in [flex] proportions; when a share is narrower
+      // than its button, natural widths plus an equal part of the rest.
+      final free = maxWidth - spacing * (buttons.length - 1);
+      final total = flex.fold<double>(0, (a, b) => a + b);
+      final natural = [
+        for (final b in buttons) b.getMaxIntrinsicWidth(double.infinity),
+      ];
+      var widths = [for (final f in flex) free * f / total];
+      if ([for (var i = 0; i < widths.length; i++) widths[i] < natural[i]]
+          .any((short) => short)) {
+        final extra = (maxWidth - rowWidth) / buttons.length;
+        widths = [for (final w in natural) w + extra];
+      }
+      final sizes = [
+        for (var i = 0; i < buttons.length; i++)
+          lay(buttons[i], BoxConstraints.tightFor(width: widths[i])),
+      ];
+      final height = sizes.map((s) => s.height).reduce(math.max);
+      var x = 0.0;
+      for (var i = 0; i < buttons.length; i++) {
+        final s = sizes[i];
+        final left = rtl ? maxWidth - x - s.width : x;
+        place(buttons[i], Offset(left, (height - s.height) / 2));
+        x += s.width + spacing;
+      }
+      return constraints.constrain(Size(maxWidth, height));
+    }
     if (rowWidth <= maxWidth) {
       if (!dry) _stacked = false;
       final loose = BoxConstraints(maxWidth: maxWidth);
