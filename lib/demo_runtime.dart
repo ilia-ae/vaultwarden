@@ -80,3 +80,35 @@ DemoTheme? demoThemeFor(String define, {required bool demo}) {
 
 /// This build's `DEMO_THEME`, see [demoThemeFor].
 DemoTheme? get demoTheme => demoThemeFor(_demoThemeDefine, demo: isDemoMode);
+
+/// `--dart-define=DEMO_PIN=fill`.
+const String _demoPinDefine = String.fromEnvironment('DEMO_PIN');
+
+/// Whether [define] asks the PIN tools to open filled with the fixed demo
+/// inputs below (`fill`, case-insensitive), only in a compile-time demo
+/// build ([demo], `DEMO_MODE` ≠ off): false for a production build, an
+/// empty or unknown value. The tester's runtime demo never reads it.
+///
+/// The inputs are typed into the fields as if by hand and nothing more:
+/// they are never saved (no vector, no preference, no secure storage), and
+/// every wipe clears them like typed ones.
+bool demoPinFillFor(String define, {required bool demo}) =>
+    demo && define.trim().toLowerCase() == 'fill';
+
+/// This build's `DEMO_PIN`, see [demoPinFillFor].
+bool get demoPinFill => demoPinFillFor(_demoPinDefine, demo: isDemoMode);
+
+/// PIN Shift's demo base PIN (`DEMO_PIN=fill`): eight digits, so the
+/// default length fits.
+const String kDemoShiftPin = '12345678';
+
+/// PIN Shift's demo shift vector (`DEMO_PIN=fill`).
+const String kDemoShiftVector = '90817263';
+
+/// PIN 24's demo seed phrase (`DEMO_PIN=fill`): the public all-zero-entropy
+/// BIP39 test vector, which no real wallet should hold.
+const String kDemoPin24Seed = 'abandon abandon abandon abandon abandon '
+    'abandon abandon abandon abandon abandon abandon about';
+
+/// PIN 24's demo nickname (`DEMO_PIN=fill`).
+const String kDemoPin24Nickname = 'demo';

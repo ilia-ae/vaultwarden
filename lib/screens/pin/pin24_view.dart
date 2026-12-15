@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo_runtime.dart';
 import '../../glass.dart' show appSpring;
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/bip39.dart';
@@ -181,7 +182,19 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         ));
       });
     }
+    if (ref.read(pinDemoFillProvider)) _fillDemo();
     _session.touch();
+  }
+
+  /// Screenshot builds (`DEMO_PIN=fill`): the public test phrase and a demo
+  /// nickname, as if typed, so a PIN shows without any typing. Not saved
+  /// anywhere; a wipe clears them as usual.
+  void _fillDemo() {
+    _seedCtrl.text = kDemoPin24Seed;
+    _lastSeedText = kDemoPin24Seed;
+    _analysis = analyzeSeedText(kDemoPin24Seed);
+    _nickCtrl.text = kDemoPin24Nickname;
+    _inputsChanged();
   }
 
   void _onCachedSeedChanged() {

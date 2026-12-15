@@ -15,10 +15,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/demo_fixtures.dart';
+import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/layout/adaptive.dart';
 import 'package:vault_approver/layout/panes.dart';
 import 'package:vault_approver/models/auth_request.dart';
+import 'package:vault_approver/pin_tools/pin_shift.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/screens/requests_screen.dart';
@@ -153,13 +155,18 @@ Future<void> _pump(
   Locale locale = const Locale('en'),
   Widget home = const RequestsScreen(),
   List<Override> overrides = const [],
+  ThemeMode themeMode = ThemeMode.dark,
+  bool reduceTransparency = false,
 }) async {
   _setWindow(tester, s);
   mockPrivacyChannel(tester);
   DuoGeometryService? service;
   if (s.bridge == _Bridge.reports) {
     _messenger.setMockMethodCallHandler(
-        _duo, (call) async => call.method == 'start' ? _report(s) : null);
+        _duo,
+        (call) async => call.method == 'start'
+            ? {..._report(s), 'reduceTransparency': reduceTransparency}
+            : null);
     addTearDown(() => _messenger.setMockMethodCallHandler(_duo, null));
     service = DuoGeometryService(supported: true);
     addTearDown(service.dispose);
@@ -182,7 +189,7 @@ Future<void> _pump(
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               locale: ref.watch(localeProvider) ?? locale,
-              themeMode: ThemeMode.dark,
+              themeMode: themeMode,
               theme: appTheme(Brightness.light),
               darkTheme: appTheme(Brightness.dark),
               builder: (context, child) =>
@@ -527,6 +534,51 @@ void main() {
       }
     }
   });
+  group('Settings panel is opaque', () {
+    // Owner feedback: the glass let the blue Approve button behind the panel
+    // read through as a blurred blob (at "Lock timeout", worst in light).
+    final land = _scenes[2]; // 951×669 fold + bar trailing
+    final port = _scenes[5]; // 669×951 fold
+    for (final s in [land, port]) {
+      for (final mode in const [ThemeMode.light, ThemeMode.dark]) {
+        for (final solid in const [false, true]) {
+          final name = '${s.name}, ${mode.name}'
+              '${solid ? ', Reduce Transparency' : ''}';
+          testWidgets(name, (tester) async {
+            await _pump(tester, s, themeMode: mode, reduceTransparency: solid);
+            await _openSettings(tester);
+            _expectPanel(tester, s);
+            final backing = find.descendant(
+                of: _panel, matching: find.byKey(settingsPanelBackingKey));
+            expect(backing, findsOneWidget);
+            // It fills the whole panel.
+            expect(tester.getRect(backing), tester.getRect(_panel));
+            final decoration = tester.widget<DecoratedBox>(backing).decoration;
+            final color = (decoration as ShapeDecoration).color!;
+            expect(color.a, greaterThanOrEqualTo(0.94), reason: '$color');
+            // The theme's own panel tint, not a foreign colour.
+            final brightness =
+                mode == ThemeMode.light ? Brightness.light : Brightness.dark;
+            expect(color.withValues(alpha: 1),
+                solidChromeColor(appGlassFor(brightness)));
+            expect(_layout(tester).reduceTransparency, solid);
+            if (solid) {
+              // Reduce Transparency: the surface under it is fully opaque.
+              final surface = find.ancestor(
+                  of: backing,
+                  matching: find.byWidgetPredicate((w) =>
+                      w is DecoratedBox &&
+                      w.decoration is ShapeDecoration &&
+                      (w.decoration as ShapeDecoration).color?.a == 1));
+              expect(surface, findsOneWidget);
+            }
+            expect(tester.takeException(), isNull);
+            await _unmount(tester);
+          });
+        }
+      }
+    }
+  });
   group('DEMO_TAB (screenshot builds)', () {
     test('only in a compile-time demo build, only known names', () {
       expect(demoStartTabFor('settings', demo: true), DemoStartTab.settings);
@@ -570,6 +622,28 @@ void main() {
           await _unmount(tester);
         });
       }
+    }
+
+    // DEMO_TAB=pin + DEMO_PIN=fill: the filled PIN Shift tool with its
+    // result, without any typing.
+    for (final s in [_scenes[2], _scenes[5], _scenes[6]]) {
+      testWidgets('${s.name}: pin + DEMO_PIN=fill', (tester) async {
+        await _pump(tester, s, overrides: [
+          demoStartTabProvider.overrideWith((ref) => DemoStartTab.pin),
+          pinDemoFillProvider.overrideWithValue(true),
+        ]);
+        await _settle(tester);
+        expect(byId('pin_shift_view'), findsOneWidget);
+        final digits = tester
+            .widgetList<Text>(find.descendant(
+                of: byId('pin_shift_output'), matching: find.byType(Text)))
+            .map((t) => t.data ?? '')
+            .join()
+            .replaceAll(RegExp(r'[^0-9]'), '');
+        expect(digits, shiftPin(kDemoShiftPin, kDemoShiftVector));
+        expect(tester.takeException(), isNull);
+        await _unmount(tester);
+      });
     }
   });
 }

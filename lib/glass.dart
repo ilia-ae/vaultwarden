@@ -205,6 +205,15 @@ bool solidChromeOf(BuildContext context) =>
 Color solidChromeColor(LiquidGlassSettings settings) =>
     settings.glassColor.withValues(alpha: 1);
 
+/// The backing of a glass overlay that holds content (the Settings side
+/// panel): [settings]' tint at ~98 % — content is opaque in this design, like
+/// [ContentCard] — so a bright control behind the overlay (the blue Approve
+/// button) does not read through the glass as a blurred blob. The glass
+/// stays underneath for its edge; under Reduce Transparency the surface is
+/// fully opaque anyway ([ChromeSurface]).
+Color overlayBackingColor(LiquidGlassSettings settings) =>
+    solidChromeColor(settings).withValues(alpha: 0.98);
+
 /// The 1 pt line Increase Contrast draws where chrome meets content.
 Color chromeEdgeColor(ColorScheme cs) => cs.onSurface.withValues(alpha: 0.45);
 

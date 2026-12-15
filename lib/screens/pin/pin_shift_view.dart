@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
+import '../../demo_runtime.dart';
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/pin_shift.dart';
 import '../../services/shift_vectors.dart';
@@ -229,7 +230,21 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
       _vaultLoad = _VaultLoad.loading;
       unawaited(_fetchVault());
     }
+    if (ref.read(pinDemoFillProvider)) _fillDemo();
     _session.touch();
+  }
+
+  /// Screenshot builds (`DEMO_PIN=fill`): the demo PIN and vector, typed by
+  /// hand at their own length, so the result shows without any typing. Not
+  /// saved anywhere (not even the length); a wipe clears them as usual.
+  void _fillDemo() {
+    _length = clampPinShiftLength(kDemoShiftPin.length);
+    _decode = false;
+    // Typing by hand even if a saved vector shows up later.
+    _picked = true;
+    _selectedId = null;
+    _pinCtrl.text = kDemoShiftPin;
+    _vecCtrl.text = kDemoShiftVector;
   }
 
   @override

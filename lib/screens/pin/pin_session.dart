@@ -8,6 +8,8 @@
 ///   shared by PIN 24 and the YubiKey-from-Ledger tool.
 /// * [pinToolProvider]: which tool is shown (not sensitive).
 /// * [pinComputeRunnerProvider]: where derivations run (`Isolate.run`).
+/// * [pinDemoFillProvider]: open the tools filled with demo inputs
+///   (screenshot builds only).
 ///
 /// The session also keeps what must outlive a single tool: the "a pasted
 /// secret is still on the clipboard" flag (it survives wipes, so the reminder
@@ -26,6 +28,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
+import '../../demo_runtime.dart';
 import 'nickname_backup.dart';
 import 'pin24_engine.dart';
 import 'yubikey_engine.dart';
@@ -48,6 +51,13 @@ enum PinTool {
 /// Which tool the PIN tab shows: PIN Shift until the user picks another one.
 /// Survives tab switches within a run; not persisted, not secret.
 final pinToolProvider = StateProvider<PinTool>((_) => PinTool.pinShift);
+
+/// Whether PIN Shift and PIN 24 open filled with the fixed demo inputs
+/// (`--dart-define=DEMO_PIN=fill`, compile-time demo builds only, see
+/// [demoPinFillFor]), so store screenshots need no typing. Read once by each
+/// tool when it is built; the inputs are never saved and every wipe clears
+/// them. Tests override it.
+final pinDemoFillProvider = Provider<bool>((_) => demoPinFill);
 
 /// Runs derivations off the UI isolate. Widget tests override it with an
 /// inline runner, because their fake clock cannot drive a real isolate.

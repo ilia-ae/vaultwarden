@@ -1619,8 +1619,9 @@ class _SettingsPanelRoute extends RawDialogRoute<void> {
       );
 }
 
-/// Settings as a side panel over the second pane (two-pane tiers): glass,
-/// like the sheet it replaces there, kept clear of the fold. It follows the
+/// Settings as a side panel over the second pane (two-pane tiers): a glass
+/// edge over a nearly opaque backing (it holds content, so nothing behind it
+/// reads through), kept clear of the fold. It follows the
 /// window: folded while open, it becomes a panel along the bottom.
 class _SettingsPanel extends StatefulWidget {
   const _SettingsPanel({required this.onLogout});
@@ -1667,6 +1668,10 @@ class _SettingsPanel extends StatefulWidget {
   State<_SettingsPanel> createState() => _SettingsPanelState();
 }
 
+/// The Settings side panel's opaque backing (see [overlayBackingColor]).
+@visibleForTesting
+const Key settingsPanelBackingKey = ValueKey('settings_panel_backing');
+
 class _SettingsPanelState extends State<_SettingsPanel> {
   final _scroll = ScrollController();
 
@@ -1679,6 +1684,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   @override
   Widget build(BuildContext context) {
     final rect = _SettingsPanel.rectFor(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final glass = appGlassFor(Theme.of(context).brightness);
     return Stack(
       children: [
         Positioned.fromRect(
@@ -1689,20 +1696,39 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             explicitChildNodes: true,
             child: ChromeSurface(
               clipBehavior: Clip.antiAlias,
-              settings: appGlassFor(Theme.of(context).brightness),
-              child: Material(
-                type: MaterialType.transparency,
-                // The panel sits inside the safe area: no insets of its own.
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeLeft: true,
-                  removeTop: true,
-                  removeRight: true,
-                  removeBottom: true,
-                  child: _SettingsSheet(
-                    onLogout: widget.onLogout,
-                    scrollController: _scroll,
-                    panel: true,
+              settings: glass,
+              // A content surface: the panel's own tint, nearly opaque, so
+              // what is behind it (the blue Approve button) does not read
+              // through; a hairline keeps the glass edge.
+              child: DecoratedBox(
+                key: settingsPanelBackingKey,
+                decoration: ShapeDecoration(
+                  color: overlayBackingColor(glass),
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      width: 0.5,
+                      color: dark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.black.withValues(alpha: 0.06),
+                    ),
+                  ),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  // The panel sits inside the safe area: no insets of its
+                  // own.
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeLeft: true,
+                    removeTop: true,
+                    removeRight: true,
+                    removeBottom: true,
+                    child: _SettingsSheet(
+                      onLogout: widget.onLogout,
+                      scrollController: _scroll,
+                      panel: true,
+                    ),
                   ),
                 ),
               ),
