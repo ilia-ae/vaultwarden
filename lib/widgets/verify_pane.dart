@@ -180,7 +180,8 @@ class CountdownRing extends StatelessWidget {
             // A tenth of the ring: 4 pt for the Verify pane's 40 pt ring.
             stroke: size >= 32 ? size / 10 : 2.5,
             color: cs.onSurfaceVariant,
-            track: cs.outlineVariant.withValues(alpha: 0.45),
+            track: cs.outlineVariant.withValues(
+                alpha: AppTokens.of(context).palette.ringTrackAlpha),
           ),
         ),
       ),
@@ -288,17 +289,31 @@ class RequestRow extends StatelessWidget {
           )
               .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         );
-        final address = Text(
-          request.requestIpAddress,
-          style: (table
-                  ? t.text
+        final Widget address = table
+            // A table cell: the whole address on one line, scaled down to
+            // its column rather than cut (a long IPv6, large text).
+            ? FittedBox(
+                key: const ValueKey('request_row_address'),
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  request.requestIpAddress,
+                  style: t.text
                       .monoStyle(size: t.text.footnote, weight: t.text.medium)
-                  : theme.textTheme.bodySmall)
-              ?.copyWith(color: cs.onSurfaceVariant),
-          textDirection: TextDirection.ltr,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        );
+                      .copyWith(color: cs.onSurfaceVariant),
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              )
+            : Text(
+                request.requestIpAddress,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant),
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              );
         final trust = ipTrust;
         final Widget content = table
             ? _tableRow(context, t, theme, l, address, trust, time)
@@ -340,7 +355,8 @@ class RequestRow extends StatelessWidget {
           side: selected
               ? BorderSide(
                   color: t.palette.selectedFrame ??
-                      cs.onSurface.withValues(alpha: 0.55),
+                      cs.onSurface
+                          .withValues(alpha: t.palette.selectedFrameAlpha),
                   width: 1.5)
               : BorderSide(
                   color: contrast
@@ -356,6 +372,8 @@ class RequestRow extends StatelessWidget {
               deviceName: request.requestDeviceType,
               typeValue: request.requestDeviceTypeValue,
               size: 40,
+              // The selected request's tile in the accent (mockups A, C).
+              tint: selected ? cs.primary : null,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -421,6 +439,9 @@ class RequestRow extends StatelessWidget {
           address,
           Text(
             t.text.labelText(trust ? l.ipTrusted : l.ipDenied),
+            semanticsLabel: AppTypography.spoken(
+                trust ? l.ipTrusted : l.ipDenied,
+                t.text.labelText(trust ? l.ipTrusted : l.ipDenied)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: t.text.label(theme.textTheme.labelSmall?.copyWith(
@@ -487,6 +508,148 @@ class RequestRow extends StatelessWidget {
   }
 }
 
+/// The column titles of the history as a table (a table style, mockup B):
+/// device, address, answer. Skipped by screen readers like
+/// [RequestTableHeader]; each row says it all.
+class HistoryTableHeader extends StatelessWidget {
+  const HistoryTableHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
+    final style = t.text.label(theme.textTheme.labelSmall
+        ?.copyWith(color: theme.colorScheme.onSurfaceVariant));
+    Widget cell(String text, int i, {bool end = false}) => Expanded(
+          flex: RequestTableHeader.flex[i],
+          child: Text(
+            t.text.labelText(text),
+            style: style,
+            textAlign: end ? TextAlign.end : TextAlign.start,
+          ),
+        );
+    return Semantics(
+      identifier: 'history_table_header',
+      container: true,
+      child: ExcludeSemantics(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: RequestRow.gutter),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: t.palette.hairline)),
+          ),
+          child: Row(
+            children: [
+              cell(l.requestTableDevice, 0),
+              const SizedBox(width: 8),
+              cell(l.requestTableAddress, 1),
+              const SizedBox(width: 8),
+              cell(l.requestTableAnswer, 2, end: true),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One answered request as a table row (a table style): the device, the
+/// address (whole, scaled into its column), and the answer with when.
+class HistoryTableRow extends StatelessWidget {
+  const HistoryTableRow({super.key, required this.entry, required this.ago});
+
+  final HistoryEntry entry;
+
+  /// When it was answered, as text ("2 min ago").
+  final String ago;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final t = AppTokens.of(context);
+    final answer = entry.approved ? l.approved : l.denied;
+    final color = entry.approved ? t.palette.successText : cs.error;
+    return MergeSemantics(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: RequestRow.gutter),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: t.palette.hairline)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              flex: RequestTableHeader.flex[0],
+              child: Row(
+                children: [
+                  DeviceIcon(deviceName: entry.deviceType, size: 24),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      entry.deviceType,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(fontWeight: t.text.semibold),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: RequestTableHeader.flex[1],
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    entry.ipAddress,
+                    style: t.text
+                        .monoStyle(size: t.text.footnote, weight: t.text.medium)
+                        .copyWith(color: cs.onSurfaceVariant),
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: RequestTableHeader.flex[2],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    t.text.labelText(answer),
+                    semanticsLabel:
+                        AppTypography.spoken(answer, t.text.labelText(answer)),
+                    textAlign: TextAlign.end,
+                    style: t.text.label(
+                        theme.textTheme.labelSmall?.copyWith(color: color)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    ago,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// The column headers over the list pane's [RequestRow]s when the style
 /// lists requests as a table ([RequestListLayout.table]).
 class RequestTableHeader extends StatelessWidget {
@@ -510,10 +673,14 @@ class RequestTableHeader extends StatelessWidget {
             textAlign: end ? TextAlign.end : TextAlign.start,
           ),
         );
+    // Column titles only repeat what each row says (its device, address,
+    // time left are read with it): screen readers skip them. The id stays
+    // on an empty node for UI tests.
     return Semantics(
       identifier: 'request_table_header',
       container: true,
-      child: Container(
+      child: ExcludeSemantics(
+          child: Container(
         margin: const EdgeInsets.symmetric(horizontal: RequestRow.gutter),
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
         decoration: BoxDecoration(
@@ -528,7 +695,7 @@ class RequestTableHeader extends StatelessWidget {
             cell(l.requestTableTimeLeft, 2, end: true),
           ],
         ),
-      ),
+      )),
     );
   }
 }
@@ -767,13 +934,16 @@ class VerifyPane extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = AppTokens.of(context);
     final onPane = onPaneOf(context);
+    // Already large: at most 1.6× under big text, and up to three lines,
+    // so a long device name is never cut at text ×2.
     final name = Text(
       r.requestDeviceType,
       style: theme.textTheme.titleLarge?.copyWith(
         fontSize: tokens.text.title2,
         fontWeight: tokens.text.bold,
       ),
-      maxLines: 2,
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6),
+      maxLines: 3,
       overflow: TextOverflow.ellipsis,
     );
     return LayoutBuilder(
@@ -986,7 +1156,12 @@ class VerifyPane extends StatelessWidget {
                             color: cs.onSurface,
                           )
                         : theme.textTheme.bodyMedium,
+                    // An address reads left to right, but sits next to its
+                    // icon: at the start of the line in either direction.
                     textDirection: TextDirection.ltr,
+                    textAlign: Directionality.of(context) == TextDirection.rtl
+                        ? TextAlign.right
+                        : TextAlign.left,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1029,9 +1204,13 @@ class VerifyPane extends StatelessWidget {
         children: [
           if (onPane)
             Text(
-              tokens.text.eyebrowText(l.fingerprintLabel),
+              tokens.components.askCopy
+                  ? l.verifySameWords
+                  : tokens.text.eyebrowText(l.fingerprintLabel),
               // Read as the label it is, not spelled out in capitals.
-              semanticsLabel: l.fingerprintLabel,
+              semanticsLabel: tokens.components.askCopy
+                  ? l.verifySameWords
+                  : l.fingerprintLabel,
               style: tokens.text.eyebrow(secondary?.copyWith(
                 fontSize: tokens.text.footnote,
               )),
@@ -1067,9 +1246,24 @@ class VerifyPane extends StatelessWidget {
       );
     }
 
+    // Daylight asks (mockup C): the question over the request.
+    final ask = onPane && tokens.components.askCopy;
     Widget info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (ask) ...[
+          Semantics(
+            identifier: 'text_verify_question',
+            header: true,
+            child: Text(
+              l.verifyIsThisYou,
+              style: tokens.text.eyebrow(secondary?.copyWith(
+                fontSize: tokens.text.footnote,
+              )),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         header,
         if (stacked) ...[
           const SizedBox(height: 12),
@@ -1113,13 +1307,14 @@ class VerifyPane extends StatelessWidget {
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DecisionButtons(
+                  decisionFocusGroup(DecisionButtons(
                     flex: const [1, 1.4],
                     stack: tokens.components.stackDecision,
                     children: requestDecisionButtons(
                       l: l,
                       cs: cs,
                       tonalDeny: tokens.components.stackDecision,
+                      asks: tokens.components.askCopy,
                       isLoading: isLoading,
                       canApprove: canApprove,
                       onDeny: onDeny,
@@ -1130,7 +1325,7 @@ class VerifyPane extends StatelessWidget {
                         fontWeight: tokens.text.semibold,
                       ),
                     ),
-                  ),
+                  )),
                   if (caption != null) ...[
                     const SizedBox(height: 10),
                     Semantics(
@@ -1144,7 +1339,7 @@ class VerifyPane extends StatelessWidget {
                   ],
                 ],
               )
-            : DecisionButtons(
+            : decisionFocusGroup(DecisionButtons(
                 stack: tokens.components.stackDecision,
                 children: requestDecisionButtons(
                   l: l,
@@ -1158,7 +1353,7 @@ class VerifyPane extends StatelessWidget {
                   onDeny: onDeny,
                   onApprove: onApprove,
                 ),
-              );
+              ));
 
     return Semantics(
       identifier: 'verify_pane',
@@ -1232,8 +1427,9 @@ class _OutcomeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    // The text-safe green: the icon and the word ≥ 4.5:1 (FIN-P11).
     final color = approved
-        ? AppTokens.of(context).palette.success
+        ? AppTokens.of(context).palette.successText
         : theme.colorScheme.error;
     final instant = MediaQuery.disableAnimationsOf(context);
     return Row(
@@ -1287,6 +1483,7 @@ class VerifyDecisionBar extends StatelessWidget {
     if (live == null) return const SizedBox.shrink();
     final l = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
+    final tokens = AppTokens.of(context);
     final padding = MediaQuery.paddingOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1301,11 +1498,16 @@ class VerifyDecisionBar extends StatelessWidget {
               identifier: 'verify_decision',
               container: true,
               explicitChildNodes: true,
-              child: DecisionButtons(
+              child: decisionFocusGroup(DecisionButtons(
+                stack: tokens.components.stackDecision,
                 children: requestDecisionButtons(
                   l: l,
                   cs: cs,
-                  tonalDeny: AppTokens.of(context).components.stackDecision,
+                  tonalDeny: tokens.components.stackDecision,
+                  asks: tokens.components.askCopy,
+                  height: tokens.components.stackDecision
+                      ? tokens.density.paneButtonHeight
+                      : null,
                   isLoading: isLoading,
                   canApprove: live.isActionableAt(now) &&
                       live.fingerprint != null &&
@@ -1314,7 +1516,7 @@ class VerifyDecisionBar extends StatelessWidget {
                   onDeny: onDeny,
                   onApprove: onApprove,
                 ),
-              ),
+              )),
             ),
           ),
         );

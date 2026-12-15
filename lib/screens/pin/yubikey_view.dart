@@ -10,6 +10,7 @@ import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../pin_tools/yubikey_ledger.dart';
 import '../../pin_tools/yubikey_secrets.dart';
 import '../../services/privacy_service.dart';
+import '../../theme/app_tokens.dart';
 import '../../widgets/control_id.dart';
 import '../../widgets/option_pills.dart';
 import 'pin24_engine.dart';
@@ -1380,7 +1381,8 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
           defaultColumnWidth: const IntrinsicColumnWidth(),
           border: TableBorder(
             horizontalInside: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+              color: theme.colorScheme.outlineVariant.withValues(
+                  alpha: AppTokens.of(context).palette.dividerAlpha),
             ),
           ),
           children: [

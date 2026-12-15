@@ -188,7 +188,8 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
         caps ? t.text.label(plain.copyWith(fontSize: t.text.caption1))! : plain;
     // Measured at the selected (heavier) weight, so selecting a segment
     // never reflows its label.
-    final measureStyle = base.copyWith(fontWeight: t.text.semibold);
+    final measureStyle =
+        t.text.weighted(base.copyWith(fontWeight: t.text.semibold));
     final n = widget.segments.length;
     final selected = _selectedIndex;
 
@@ -340,9 +341,10 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
     required bool selected,
   }) {
     final ids = widget.identifiers;
+    final written = widget.segments[index].label;
     final label = type.labelStyle == LabelStyle.monoCaps
-        ? type.labelText(widget.segments[index].label)
-        : widget.segments[index].label;
+        ? type.labelText(written)
+        : written;
     final count = _count(index);
     return Semantics(
       container: true,
@@ -364,11 +366,11 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                 // 1 under the selected segment, fading with its distance.
                 final active =
                     (1 - (_position.value - index).abs()).clamp(0.0, 1.0);
-                final style = base.copyWith(
+                final style = type.weighted(base.copyWith(
                   fontWeight:
                       FontWeight.lerp(type.medium, type.semibold, active),
                   color: Color.lerp(cs.onSurfaceVariant, cs.onSurface, active),
-                );
+                ));
                 return fit.build(
                   TextSpan(
                     text: label,
@@ -381,14 +383,20 @@ class _SegmentedTabsState<T> extends State<SegmentedTabs<T>>
                           style: TextStyle(
                             color: cs.onSurfaceVariant,
                             fontWeight: type.medium,
+                            fontVariations: base.fontFamily == type.mono
+                                ? type.monoAxes(type.medium)
+                                : null,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                     ],
                   ),
                   style,
-                  // "Pending, 1": the count is read with the label.
-                  semanticsLabel: count > 0 ? '$label, $count' : null,
+                  // "Pending, 1": the count is read with the label, both
+                  // as written (capitals can be spelled out).
+                  semanticsLabel: count > 0
+                      ? '$written, $count'
+                      : AppTypography.spoken(written, label),
                 );
               },
             ),

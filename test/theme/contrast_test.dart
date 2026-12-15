@@ -12,11 +12,12 @@
 //   Approve fill on its surface, status icons, Increase Contrast's edges —
 //   ≥ 3:1.
 //
-// A failing pair is fixed in the palette, not here. Night Glass's only
-// exceptions are listed in [_nightGlassExceptions], each with its reason:
-// the owner keeps Night Glass's look unchanged (STY-02/04), so its
-// pre-existing shortfalls are recorded, not silently passed. Console and
-// Daylight have none.
+// A failing pair is fixed in the palette, not here. Night Glass's one
+// exception is listed in [_nightGlassExceptions] with its reason: white on
+// the system blue (Approve), the platform's own pairing. Its other former
+// shortfalls (the empty cell's dot, green / orange status icons on white,
+// the swipe-to-delete icon, the light Increase Contrast card edge) are
+// fixed (FIN-P11). Console and Daylight have none.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -47,19 +48,6 @@ const Map<String, String> _nightGlassExceptions = {
   // app_colors.dart: white on system blue, the platform's own filled
   // button; Increase Contrast switches to the accessible blues (7.4:1+).
   'label on accent': 'documented: white on #007AFF / #0A84FF (4.02 / 3.65)',
-  // The PIN tools' "empty" grey marks a cell that holds nothing yet
-  // (a dot); the cell's border and the field above carry the state.
-  'empty cell text on card': 'placeholder dot, not readable text',
-  // The scene's system green is a frame / icon colour; the words "Known
-  // IP" use successText, the warning orange only fills tints and frames.
-  'success icon on card': 'system green frame, the words use successText',
-  'warning icon on card': 'system orange: the text uses pinWarningText',
-  // Material's dark error tone under the swipe-to-delete icon: the row
-  // also says "Delete" to assistive tech, and the swipe reveals it.
-  'icon on danger fill': "white on the seed's error tone (dark 1.70:1)",
-  // Increase Contrast's card edge on the light scene (black at 35 %):
-  // the card's white fill and its shadow already part it from the scene.
-  'high-contrast card edge': 'black @ 35 % on #F5F5F7 (2.42:1)',
 };
 
 void main() {
@@ -152,10 +140,41 @@ void main() {
           check('empty cell text on card', p.pinEmptyText, card, 4.5);
 
           // Status icons and frames (non-text, 3:1).
-          check('success icon on card', p.success, card, 3);
-          check('warning icon on card', p.warning, card, 3);
+          // Status icons use the text-safe tones (FIN-P11); the plain
+          // success / warning colours only frame and tint.
+          check('success icon on card', p.successText, card, 3);
+          check('warning icon on card', p.pinWarningText, card, 3);
+          check('approved mark on card', p.approvedMark, card, 4.5);
           check('danger icon on card', p.danger, card, 3);
           check('icon on danger fill', p.onDangerFill, p.danger, 3);
+
+          // Filled fields (FIN-V3): the value and its label inside the box,
+          // and, under Increase Contrast, the box's edge.
+          if (t.components.filledFields) {
+            final field = _over(p.fieldFill ?? p.surfaceRaised, card);
+            check('primary text on field', p.textPrimary, field, 4.5);
+            check('secondary text on field', p.textSecondary, field, 4.5);
+            if (hc) {
+              check(
+                  'high-contrast field edge', p.hairlineHighContrast, field, 3);
+            }
+          }
+
+          // A PIN result's inverse card (FIN-P3): this palette's text and
+          // status colours on the surface it takes there.
+          final inverse = p.inverseCard;
+          if (inverse != null) {
+            for (final e in {
+              'primary text': p.textPrimary,
+              'secondary text': p.textSecondary,
+              'ok text': p.pinOkText,
+              'warning text': p.pinWarningText,
+              'info text': p.pinInfoText,
+              'error text': p.danger,
+            }.entries) {
+              check('${e.key} on the inverse card', e.value, inverse, 4.5);
+            }
+          }
 
           // SnackBar.
           check('snack bar text', p.onSnackBar, _over(p.snackBar, scene), 4.5);
@@ -174,7 +193,7 @@ void main() {
   test('the documented exceptions are only Night Glass ones', () {
     // Console and Daylight pass every pair; the map above only applies to
     // Night Glass at the default contrast.
-    expect(_nightGlassExceptions, hasLength(6));
+    expect(_nightGlassExceptions, hasLength(1));
   });
 
   test('ratios: known WCAG values', () {

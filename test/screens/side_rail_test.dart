@@ -1012,7 +1012,8 @@ void main() {
         final dark = brightness == Brightness.dark;
         expect(await edgeAlpha(), closeTo(dark ? 0.10 : 0.05, 0.005));
         contrast(tester);
-        expect(await edgeAlpha(), closeTo(dark ? 0.40 : 0.35, 0.005));
+        // Light: 60 %, ≥ 3:1 on the scene (FIN-P11; it was 35 %).
+        expect(await edgeAlpha(), closeTo(dark ? 0.40 : 0.60, 0.005));
       });
     }
   });

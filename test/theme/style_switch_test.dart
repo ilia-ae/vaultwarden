@@ -7,6 +7,7 @@
 // pane (STY-04, mockup A) is the pane itself: no card, buttons at its foot,
 // nothing tappable in the seam band.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/demo_fixtures.dart';
+import 'package:vault_approver/demo_runtime.dart';
 import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/layout/adaptive.dart';
@@ -26,10 +28,10 @@ import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/screens/requests_screen.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
-import 'package:vault_approver/services/duo_geometry.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/theme/app_tokens.dart';
+import 'package:vault_approver/theme/console.dart' show kAppMonoFamily;
 import 'package:vault_approver/widgets/fingerprint_phrase.dart';
 import 'package:vault_approver/widgets/login_dialogs.dart';
 import 'package:vault_approver/widgets/option_pills.dart';
@@ -548,15 +550,15 @@ void main() {
           expect(tile1.top, moreOrLessEquals(tile0.top));
           expect(tile1.left, greaterThan(tile0.right));
           expect(tile2.top, greaterThan(tile0.bottom));
-          // The help line, the eyebrow, the trust chip, the caption.
+          // The help line, the eyebrow, the trust chip (the caption under
+          // Approve only where a prompt comes, not in this demo: FIN-S7).
           final l =
               AppLocalizations.of(tester.element(find.byType(RequestsScreen)))!;
           expect(find.text(l.verifyPhraseHelp), findsOneWidget);
           expect(find.text(t.text.eyebrowText(l.fingerprintLabel)),
               findsOneWidget);
           expect(find.byKey(const ValueKey('verify_ip_frame')), findsOneWidget);
-          expect(byId('text_approve_caption'), findsOneWidget);
-          expect(find.text(l.approveAsksBiometrics), findsOneWidget);
+          expect(byId('text_approve_caption'), findsNothing);
           expect(byId('text_requests_expire_hint'), findsOneWidget);
 
           // Deny and Approve side by side at the pane's foot, Approve the
@@ -568,8 +570,6 @@ void main() {
           expect(approve.width, greaterThan(deny.width));
           expect(rtl ? approve.right < deny.left : approve.left > deny.right,
               isTrue);
-          final caption = tester.getRect(byId('text_approve_caption'));
-          expect(caption.top, moreOrLessEquals(approve.bottom + 10));
           expect(approve.bottom, greaterThan(pane.top + pane.height * 0.7));
           expect(pane.contains(approve.center) && pane.contains(deny.center),
               isTrue);
@@ -592,46 +592,21 @@ void main() {
       }
     }
 
-    testWidgets('on the iPhone Duo (a hinge) Approve asks for Touch ID',
+    // The caption with a real prompt (Touch ID on the Duo, biometrics
+    // elsewhere): test/screens/decision_order_test.dart (FIN-S7).
+    testWidgets('the runtime demo never asks, so it says nothing (FIN-S7)',
         (tester) async {
       _setWindow(tester, _inner);
-      const channel = MethodChannel(DuoGeometryService.channelName);
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        channel,
-        (call) async => call.method == 'start'
-            ? {
-                'seq': 1,
-                'hinge': 'fullyOpen',
-                'division': [
-                  {
-                    'x': 455.5,
-                    'y': 0.0,
-                    'width': 40.0,
-                    'height': 669.0,
-                    'active': false,
-                  },
-                ],
-                'occlusion': const [],
-                'verticalBarEdge': 'trailing',
-                'layoutDirection': 'ltr',
-                'reduceTransparency': false,
-                'window': [951.0, 669.0],
-              }
-            : null,
-      );
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final duo = DuoGeometryService(supported: true);
-      addTearDown(duo.dispose);
-      await duo.start();
-      expect(duo.state.value?.hasHinge, isTrue);
-      await _pumpScreen(tester, AppStyle.nightGlass,
-          overrides: [duoGeometryServiceProvider.overrideWithValue(duo)]);
-      final l =
-          AppLocalizations.of(tester.element(find.byType(RequestsScreen)))!;
-      expect(find.text(l.approveAsksTouchId), findsOneWidget);
-      expect(find.text(l.approveAsksBiometrics), findsNothing);
+      // The demo's own scope alone says so (the app-wide flag aside), even
+      // with biometrics ready on the device.
+      final wasDemo = demoRuntime.value;
+      demoRuntime.value = false;
+      addTearDown(() => demoRuntime.value = wasDemo);
+      await _pumpScreen(tester, AppStyle.nightGlass, overrides: [
+        biometricServiceProvider.overrideWithValue(FakeBiometrics()),
+      ]);
+      expect(byId('btn_approve'), findsOneWidget);
+      expect(byId('text_approve_caption'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -673,6 +648,7 @@ Future<Map<String, List<String>>> _everyScreen(
     final overflows = await _overflowsDuring(body);
     final exception = tester.takeException();
     if (exception != null) overflows.add('$exception');
+    overflows.addAll(monoWeightMismatches(tester));
     if (overflows.isNotEmpty) where[name] = overflows;
   }
 
@@ -822,4 +798,38 @@ void _expectVariants(
           .decoration as ShapeDecoration;
       expect(d.shape, t.shapes.rounded(t.shapes.segmented));
   }
+}
+
+/// Text set in the bundled variable mono whose 'wght' axis is not its
+/// weight (FIN-S9): a w500/w600 label that would render at the default
+/// axis value. One entry per text.
+List<String> monoWeightMismatches(WidgetTester tester) {
+  final found = <String>[];
+  void visit(InlineSpan span, TextStyle inherited) {
+    final style = span.style == null ? inherited : inherited.merge(span.style);
+    if (span is TextSpan) {
+      final text = span.text;
+      if (text != null &&
+          text.trim().isNotEmpty &&
+          style.fontFamily == kAppMonoFamily) {
+        final weight = (style.fontWeight ?? FontWeight.w400).value.toDouble();
+        final axis = style.fontVariations
+            ?.where((v) => v.axis == 'wght')
+            .map((v) => v.value)
+            .firstOrNull;
+        if (axis != weight) {
+          found.add('mono "$text": weight $weight, wght axis $axis');
+        }
+      }
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        visit(child, style);
+      }
+    }
+  }
+
+  for (final paragraph
+      in tester.allRenderObjects.whereType<RenderParagraph>()) {
+    visit(paragraph.text, const TextStyle());
+  }
+  return found;
 }

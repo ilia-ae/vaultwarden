@@ -45,6 +45,29 @@ final List<_Rule> _rules = [
   ),
   (name: 'BoxShadow literal', pattern: RegExp(r'\bBoxShadow\(')),
   (name: 'glass settings literal', pattern: RegExp(r'\bLiquidGlassSettings\(')),
+  // Opacity is a colour decision too (a token's alpha, or a palette
+  // colour with its alpha in it). 0 and 1 (255) are "clear" and "opaque",
+  // like Colors.transparent.
+  (
+    name: 'alpha literal',
+    pattern:
+        RegExp(r'\.withValues\(\s*alpha:\s*(?![01](?:\.0*)?\s*[,)])-?\.?\d'),
+  ),
+  (
+    name: 'withAlpha literal',
+    pattern: RegExp(r'\.withAlpha\(\s*(?!(?:0|255)\s*\))\d')
+  ),
+  (name: 'withOpacity literal', pattern: RegExp(r'\.withOpacity\(\s*\.?\d')),
+  (
+    name: 'blur sigma literal',
+    pattern: RegExp(r'\bsigma[XY]:\s*(?!0\b)\.?\d'),
+  ),
+  // 0 is "flat", not a design value.
+  (
+    name: 'elevation literal',
+    pattern: RegExp(r'\belevation:\s*(?:[1-9]|0\.\d*[1-9])'),
+  ),
+  (name: 'CupertinoColors constant', pattern: RegExp(r'\bCupertinoColors\.')),
 ];
 
 /// Allowed exceptions: file → line fragments that may match, with why.
@@ -69,6 +92,11 @@ const Map<String, List<({String fragment, String reason})>> _allow = {
   ],
   'lib/debug/duo_probe.dart': [
     (
+      fragment: 'elevation: 6',
+      reason: 'the diagnostics probe (TestFlight only) floats its panel '
+          'the same way in every style',
+    ),
+    (
       fragment: "fontFamily: 'Menlo'",
       reason: 'the diagnostics probe (TestFlight only) reads like a '
           'terminal in every style',
@@ -88,6 +116,29 @@ String _stripComments(String source) {
       .join('\n');
 }
 
+/// The violations in [source] (the file at [path]). The whole file at once,
+/// so a literal split over lines (`fontSize:` on one line, the number on
+/// the next) is caught too.
+List<String> _scan(String path, String source) {
+  final found = <String>[];
+  final text = _stripComments(source);
+  final lines = text.split('\n');
+  for (final rule in _rules) {
+    for (final m in rule.pattern.allMatches(text)) {
+      final first = '\n'.allMatches(text.substring(0, m.start)).length;
+      final last = first + '\n'.allMatches(m[0]!).length;
+      final span = lines.sublist(first, last + 1).join('\n');
+      final allowed =
+          (_allow[path] ?? const []).any((a) => span.contains(a.fragment));
+      if (!allowed) {
+        found.add('$path:${first + 1}: ${rule.name}: '
+            '${span.trim().replaceAll(RegExp(r'\s+'), ' ')}');
+      }
+    }
+  }
+  return found;
+}
+
 /// Every violation in lib/ outside lib/theme/ and lib/l10n/.
 List<String> _violations() {
   final found = <String>[];
@@ -102,16 +153,7 @@ List<String> _violations() {
     if (path.startsWith('lib/theme/') || path.startsWith('lib/l10n/')) {
       continue;
     }
-    final lines = _stripComments(file.readAsStringSync()).split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      for (final rule in _rules) {
-        if (!rule.pattern.hasMatch(line)) continue;
-        final allowed =
-            (_allow[path] ?? const []).any((a) => line.contains(a.fragment));
-        if (!allowed) found.add('$path:${i + 1}: ${rule.name}: ${line.trim()}');
-      }
-    }
+    found.addAll(_scan(path, file.readAsStringSync()));
   }
   return found;
 }
@@ -147,7 +189,15 @@ void main() {
       'font weight literal': 'fontWeight: FontWeight.w600,',
       'BoxShadow literal': 'BoxShadow(blurRadius: 4)',
       'glass settings literal': 'LiquidGlassSettings(blur: 4)',
+      'alpha literal': 'color.withValues(alpha: 0.5)',
+      'withAlpha literal': 'color.withAlpha(128)',
+      'withOpacity literal': 'color.withOpacity(.5)',
+      'blur sigma literal': 'ImageFilter.blur(sigmaX: 44, sigmaY: 44)',
+      'elevation literal': 'elevation: 2,',
+      'CupertinoColors constant': 'CupertinoColors.systemGreen',
     };
+    // Every kind has its rule (a dropped rule fails here) …
+    expect({for (final r in _rules) r.name}, samples.keys.toSet());
     for (final rule in _rules) {
       expect(rule.pattern.hasMatch(samples[rule.name]!), isTrue,
           reason: rule.name);
@@ -158,8 +208,27 @@ void main() {
       'BorderRadius.circular(t.shapes.card)',
       'LiquidRoundedRectangle(borderRadius: 0)',
       'fontSize: t.text.title2,',
+      'color.withValues(alpha: t.palette.statusTintAlpha)',
+      'elevation: 0,',
+      'sigmaX: t.chrome.blur',
+      'color.withValues(alpha: 0)',
+      'settings.glassColor.withValues(alpha: 1);',
+      'color.withAlpha(255)',
     ]) {
       expect(_rules.any((r) => r.pattern.hasMatch(ok)), isFalse, reason: ok);
     }
+  });
+
+  test('a literal split over lines is caught (the file is scanned whole)', () {
+    for (final split in [
+      'TextStyle(\n  fontSize:\n      22,\n)',
+      'cs.error.withValues(\n  alpha: 0.4)',
+      'ImageFilter.blur(\n  sigmaX:\n    44)',
+    ]) {
+      expect(_scan('lib/sample.dart', split), isNotEmpty, reason: split);
+    }
+    // Reported at the line where the literal starts.
+    expect(_scan('lib/sample.dart', 'a;\nb(fontSize:\n 3)').single,
+        startsWith('lib/sample.dart:2: fontSize literal'));
   });
 }

@@ -314,6 +314,8 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
         if (fingerprint != null) ...[
           Text(
             tokens.text.labelText(l.fingerprintLabel),
+            semanticsLabel: AppTypography.spoken(
+                l.fingerprintLabel, tokens.text.labelText(l.fingerprintLabel)),
             style: tokens.text.label(theme.textTheme.labelSmall
                 ?.copyWith(color: cs.onSurfaceVariant)),
           ),
@@ -346,7 +348,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
         // Deny + Approve: side by side at the end of the card, or stacked
         // full width when large text leaves no room for both (no
         // overflow at 2x on a 320-pt phone). Approve is the only accent.
-        DecisionButtons(
+        decisionFocusGroup(DecisionButtons(
           stack: tokens.components.stackDecision,
           children: requestDecisionButtons(
             l: l,
@@ -364,7 +366,7 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
               if (_guard.armed) widget.onApprove();
             },
           ),
-        ),
+        )),
       ],
     );
     if (tokens.components.requestList == RequestListLayout.table) {
@@ -400,6 +402,8 @@ class _AuthRequestCardState extends State<AuthRequestCard> {
 /// [canApprove] = the request can still be approved (live, verifiable, not
 /// already being answered); Deny only waits for [isLoading]. [height] and
 /// [labelStyle] make them roomier (the foot of a tinted Verify pane).
+/// [asks]: the answers to "Is this you?" ("Yes, approve" / "No, deny",
+/// [AppComponents.askCopy]) instead of the plain verbs.
 List<Widget> requestDecisionButtons({
   required AppLocalizations l,
   required ColorScheme cs,
@@ -410,54 +414,69 @@ List<Widget> requestDecisionButtons({
   double? height,
   TextStyle? labelStyle,
   bool tonalDeny = false,
+  bool asks = false,
 }) =>
     [
       // ControlId: the id lands on the button's own node (its
       // frame, label and tap), not on a screen-sized iOS container.
       ControlId(
         'btn_deny',
-        child: Pressable(
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(48, height ?? 48),
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              textStyle: labelStyle,
-              // Neutral: the decision's accent belongs to Approve.
-              foregroundColor: cs.onSurface,
-              // A soft filled capsule under Approve ([tonalDeny]).
-              backgroundColor: tonalDeny ? cs.surfaceContainerHighest : null,
-              side: tonalDeny ? BorderSide.none : null,
+        sortKey: const OrdinalSortKey(0, name: kDecisionOrder),
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(0),
+          child: Pressable(
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: Size(48, height ?? 48),
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                textStyle: labelStyle,
+                // Neutral: the decision's accent belongs to Approve.
+                foregroundColor: cs.onSurface,
+                // A soft filled capsule under Approve ([tonalDeny]).
+                backgroundColor: tonalDeny ? cs.surfaceContainerHighest : null,
+                side: tonalDeny ? BorderSide.none : null,
+              ),
+              onPressed: isLoading ? null : onDeny,
+              child:
+                  Text(asks ? l.denyNo : l.deny, textAlign: TextAlign.center),
             ),
-            onPressed: isLoading ? null : onDeny,
-            child: Text(l.deny, textAlign: TextAlign.center),
           ),
         ),
       ),
       ControlId(
         'btn_approve',
-        child: Pressable(
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: Size(48, height ?? 48),
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              textStyle: labelStyle,
-              // The accent: filled buttons are neutral by default
-              // (appTheme), Approve alone is blue.
-              backgroundColor: cs.primary,
-              foregroundColor: cs.onPrimary,
+        sortKey: const OrdinalSortKey(1, name: kDecisionOrder),
+        child: FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: Pressable(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: Size(48, height ?? 48),
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                textStyle: labelStyle,
+                // The accent: filled buttons are neutral by default
+                // (appTheme), Approve alone is blue.
+                backgroundColor: cs.primary,
+                foregroundColor: cs.onPrimary,
+              ),
+              onPressed: canApprove ? onApprove : null,
+              child: isLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(asks ? l.approveYes : l.approve,
+                      textAlign: TextAlign.center),
             ),
-            onPressed: canApprove ? onApprove : null,
-            child: isLoading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l.approve, textAlign: TextAlign.center),
           ),
         ),
       ),
     ];
+
+/// The sort-key name that keeps Deny before Approve for screen readers
+/// wherever [DecisionButtons] draws them.
+const String kDecisionOrder = 'decision';
 
 /// "Known IP" / "Denied IP" next to the address (A7).
 class TrustStatus extends StatelessWidget {
@@ -565,8 +584,16 @@ class RequestNotice extends StatelessWidget {
 /// The decision buttons (Deny, Approve). Side by side at the end of the
 /// card when both fit at their natural width; otherwise — large text on a
 /// narrow phone — stacked, each the full width of the card, in the same
-/// order, so the reading and focus order never change. Mirrors in RTL. The
-/// buttons keep their own 48-pt minimum size in both layouts.
+/// order. A style that always stacks ([stack], Daylight) draws Approve on
+/// top. Mirrors in RTL. The buttons keep their own 48-pt minimum size in
+/// both layouts.
+///
+/// The reading and focus order is Deny, then Approve, in every layout —
+/// also where Approve is drawn first: the buttons form one semantics
+/// container ([RenderDecisionButtons] is a semantics boundary) and carry
+/// ordinal sort keys ([kDecisionOrder]) and numeric focus orders
+/// ([requestDecisionButtons]); wrap the row in [decisionFocusGroup] so
+/// keyboard focus follows them too.
 class DecisionButtons extends MultiChildRenderObjectWidget {
   const DecisionButtons({
     super.key,
@@ -797,4 +824,21 @@ class RenderDecisionButtons extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+
+  /// One container for the two buttons, so their sort keys order them
+  /// against each other (Deny first) whatever their drawn positions.
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    config
+      ..isSemanticBoundary = true
+      ..explicitChildNodes = true;
+  }
 }
+
+/// [buttons] (a [DecisionButtons]) in a focus group that follows their
+/// numeric focus order: Deny, then Approve, whatever the layout.
+Widget decisionFocusGroup(Widget buttons) => FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: buttons,
+    );

@@ -1020,7 +1020,9 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
         foregroundColor: cs.error,
-        side: BorderSide(color: cs.error.withAlpha(128)),
+        side: BorderSide(
+            color: cs.error.withValues(
+                alpha: AppTokens.of(context).palette.dangerOutlineAlpha)),
       ),
       onPressed: _confirmWipeAll,
       icon: const Icon(Icons.delete_forever_outlined, size: 18),
@@ -1577,7 +1579,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                 color: Theme.of(context)
                     .colorScheme
                     .surfaceContainerHighest
-                    .withValues(alpha: 0.5),
+                    .withValues(
+                        alpha: AppTokens.of(context).palette.subtleFillAlpha),
                 borderRadius:
                     BorderRadius.circular(AppTokens.of(context).shapes.cell),
               ),
@@ -1626,7 +1629,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
                 color: Theme.of(context)
                     .colorScheme
                     .surfaceContainerHighest
-                    .withValues(alpha: 0.5),
+                    .withValues(
+                        alpha: AppTokens.of(context).palette.subtleFillAlpha),
                 borderRadius:
                     BorderRadius.circular(AppTokens.of(context).shapes.cell),
               ),

@@ -65,9 +65,11 @@ AppTokens nightGlassTokens(
     hairline: dark
         ? Colors.white.withValues(alpha: 0.10)
         : Colors.black.withValues(alpha: 0.05),
+    // Increase Contrast's card edge: ≥ 3:1 on the scene (light: black at
+    // 60 %, 5.6:1 on #F5F5F7; it was 35 %, 2.42:1).
     hairlineHighContrast: dark
         ? Colors.white.withValues(alpha: 0.40)
-        : Colors.black.withValues(alpha: 0.35),
+        : Colors.black.withValues(alpha: 0.60),
     raisedHairline: dark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.08),
@@ -79,6 +81,9 @@ AppTokens nightGlassTokens(
     // The segment greys: the lighter thumb in the dark theme, the track grey
     // in the light one.
     pillSelected: dark ? const Color(0xFF3B3B40) : const Color(0xFFE4E4E9),
+    // The selected request in a two-pane list: framed in the accent
+    // (mockup A).
+    selectedFrame: accentFor(brightness, highContrast: highContrast),
     // Two panes (plan STY-04, mockup A): the Verify half is the pane
     // itself, lifted a hair off the scene from the seam to the rail, with a
     // faint line along the seam.
@@ -95,8 +100,12 @@ AppTokens nightGlassTokens(
     // text-safe green (5.97:1 on white, STY-07).
     successText: dark ? const Color(0xFF34C759) : const Color(0xFF137333),
     warning: const Color(0xFFFF9500),
-    approvedMark: Colors.green,
-    onDangerFill: Colors.white,
+    // The history's "Approved" (its icon and the word): the text-safe green
+    // (Material green was 2.8:1 on white).
+    approvedMark: dark ? const Color(0xFF34C759) : const Color(0xFF137333),
+    // The swipe-to-delete icon on the error fill: the scheme's onError
+    // (white on the dark theme's light error tone was 1.70:1).
+    onDangerFill: seeded.onError,
     trustFrameAlpha: 0.5,
     unknownTrustAlpha: 0.6,
     statusTintAlpha: 0.12,
@@ -112,7 +121,8 @@ AppTokens nightGlassTokens(
     pinWarningText: dark ? const Color(0xFFE89A3C) : const Color(0xFF9A4D00),
     pinInfoText: dark ? const Color(0xFF7C95FF) : const Color(0xFF2F4FD8),
     pinEmptyBorder: dark ? const Color(0xFF3F4756) : seeded.outlineVariant,
-    pinEmptyText: const Color(0xFF5A6273),
+    // An empty cell's dot: ≥ 4.5:1 on the dark card too (5.3:1).
+    pinEmptyText: dark ? const Color(0xFF8B93A5) : const Color(0xFF5A6273),
     panelBarrier: Colors.black.withValues(alpha: 0.24),
     lockVeil: dark ? Colors.black : Colors.white,
     lockVeilAlpha: dark ? 0.35 : 0.45,
@@ -273,6 +283,9 @@ AppTokens nightGlassTokens(
       requestList: components.requestList,
       buttons: components.buttons,
       segmented: components.segmented,
+      // Folded (dense) PIN tools: the result framed in the accent
+      // (mockup A-folded-pin).
+      resultAccentFrame: true,
     ),
   );
 }

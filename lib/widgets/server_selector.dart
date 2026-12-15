@@ -109,7 +109,7 @@ class _RegionPill extends StatelessWidget {
                       AppTokens.of(context).components.buttons,
                       side: selected
                           ? BorderSide.none
-                          : OptionPill.unselectedSide(cs),
+                          : OptionPill.unselectedSide(context),
                     ),
               ),
               child: FittedBox(

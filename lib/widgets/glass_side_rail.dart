@@ -71,6 +71,10 @@ class GlassSideRail extends StatelessWidget {
 
   final SideRail rail;
 
+  /// The active-tab mark behind tab [index] in a style without the
+  /// underline ([RailIndicator.cell], [RailIndicator.pill]).
+  static Key activeMarkKey(int index) => ValueKey('rail_active_$index');
+
   /// The screen's tab controller: [tabs] select its pages, in order.
   final TabController controller;
   final List<SideRailItem> tabs;
@@ -330,6 +334,8 @@ class _ItemFace extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     type.labelText(label),
+                    semanticsLabel:
+                        AppTypography.spoken(label, type.labelText(label)),
                     maxLines: 1,
                     softWrap: false,
                     style: type.label(TextStyle(
@@ -398,6 +404,34 @@ class _TabCell extends StatelessWidget {
               builder: (context, _) {
                 final active =
                     (1 - (animation.value - index).abs()).clamp(0.0, 1.0);
+                final t = AppTokens.of(context);
+                final mark = t.components.railIndicator;
+                if (mark != RailIndicator.underline) {
+                  // A filled cell (Console) or a tinted pill (Daylight)
+                  // behind the active item, fading with the distance.
+                  final fill = mark == RailIndicator.cell
+                      ? t.palette.surfaceRaised
+                      : t.palette.pillSelected;
+                  return DecoratedBox(
+                    key: GlassSideRail.activeMarkKey(index),
+                    decoration: ShapeDecoration(
+                      color: fill.withValues(alpha: fill.a * active),
+                      shape: mark == RailIndicator.cell
+                          ? t.shapes.rounded(t.shapes.cell)
+                          : t.shapes.rounded(t.shapes.control),
+                    ),
+                    child: _ItemFace(
+                      icon: item.icon,
+                      label: item.label,
+                      color: Color.lerp(
+                        cs.onSurface
+                            .withValues(alpha: mutedLabelAlpha(context)),
+                        cs.onSurface,
+                        active,
+                      )!,
+                    ),
+                  );
+                }
                 return _ItemFace(
                   icon: item.icon,
                   label: item.label,
@@ -453,7 +487,8 @@ class _ActionCell extends StatelessWidget {
             icon: item.icon,
             label: item.label,
             color: onPressed == null
-                ? cs.onSurface.withValues(alpha: 0.38)
+                ? cs.onSurface.withValues(
+                    alpha: AppTokens.of(context).palette.disabledAlpha)
                 : cs.onSurface,
           ),
         ),

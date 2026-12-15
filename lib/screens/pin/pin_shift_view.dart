@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../demo_runtime.dart';
+import '../../glass.dart' show appSpring;
+import '../../layout/adaptive.dart' show AdaptiveScope;
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/pin_shift.dart';
 import '../../services/shift_vectors.dart';
@@ -837,11 +839,70 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
             _vectorCard(l, step: 2),
             PinResultSlot(child: _resultCard(l, pin, vec, step: 3)),
           ],
-          PinSideSlot(child: _settingsCard(l, step: 4)),
+          // Folded (dense, one column): a link under the result to the
+          // settings and notes below it (mockups A–C).
+          if (PinViewport.denseOf(context) &&
+              !AdaptiveScope.of(context).isSplit)
+            _moreLink(l),
+          PinSideSlot(
+            child: KeyedSubtree(
+                key: _settingsKey, child: _settingsCard(l, step: 4)),
+          ),
           PinSideSlot(child: _aboutCard(l)),
           PinSideSlot(child: _paperCard(l)),
           PinSideSlot(child: _threatCard(l)),
         ],
+      ),
+    );
+  }
+
+  /// The settings card, for [_moreLink] to scroll to.
+  final _settingsKey = GlobalKey(debugLabel: 'pin_shift_settings');
+
+  /// "Direction, notes and threat model ›": scrolls the settings card (and
+  /// the notes under it) into view.
+  Widget _moreLink(AppLocalizations l) {
+    final theme = Theme.of(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(PinCard.gutter, 2, PinCard.gutter, 6),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          identifier: 'pin_shift_more',
+          link: true,
+          child: TextButton(
+            onPressed: () {
+              final target = _settingsKey.currentContext;
+              if (target == null) return;
+              Scrollable.ensureVisible(
+                target,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 450),
+                curve: appSpring,
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    l.pinShiftMoreLink,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Icon(
+                  rtl ? Icons.chevron_left : Icons.chevron_right,
+                  size: 18,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1757,8 +1818,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
               defaultColumnWidth: const IntrinsicColumnWidth(),
               border: TableBorder(
                 horizontalInside: BorderSide(
-                  color:
-                      theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: AppTokens.of(context).palette.dividerAlpha),
                 ),
               ),
               children: [
@@ -1989,8 +2050,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.5),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+                alpha: AppTokens.of(context).palette.subtleFillAlpha),
             borderRadius:
                 BorderRadius.circular(AppTokens.of(context).shapes.cell),
           ),

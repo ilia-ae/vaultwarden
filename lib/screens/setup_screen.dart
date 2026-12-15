@@ -22,6 +22,7 @@ import '../widgets/client_cert_section.dart';
 import '../widgets/control_id.dart';
 import '../widgets/glass_top_bar.dart';
 import '../widgets/login_dialogs.dart';
+import '../widgets/option_pills.dart' show SectionHeader;
 import '../widgets/server_selector.dart';
 
 /// Inputs of one login attempt. Snapshotted when the user taps "Set Up", so
@@ -663,7 +664,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       padding: const EdgeInsets.only(bottom: 20),
       child: ContentCard(
         padding: const EdgeInsets.all(14),
-        borderColor: theme.colorScheme.error.withValues(alpha: 0.6),
+        borderColor: theme.colorScheme.error
+            .withValues(alpha: AppTokens.of(context).palette.dangerFrameAlpha),
         borderWidth: 1,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -788,13 +790,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   /// The inner padding of the form's cards.
   static const EdgeInsets _cardPadding = EdgeInsets.fromLTRB(16, 14, 16, 16);
 
-  /// A card's heading ("Server", "Account").
-  Widget _sectionLabel(ThemeData theme, String text) => Text(
-        text,
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      );
+  /// A card's heading ("Server", "Account"): the style's section caption
+  /// ([SectionHeader]; Console's monospaced capitals).
+  Widget _sectionLabel(ThemeData theme, String text) =>
+      SectionHeader(text, padding: EdgeInsets.zero);
 
   @override
   Widget build(BuildContext context) {
@@ -1110,7 +1109,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         child: Text(
           _appVersion,
           style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            color: theme.colorScheme.onSurfaceVariant.withValues(
+                alpha: AppTokens.of(context).palette.faintTextAlpha),
           ),
         ),
       ),

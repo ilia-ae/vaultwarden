@@ -38,6 +38,11 @@ enum RequestListLayout { cards, table }
 /// The shape of the app's buttons: capsules or (barely) rounded rectangles.
 enum ButtonShape { pill, rect }
 
+/// How the side rail marks its active tab: an accent underline under the
+/// label (Night Glass), a filled cell (Console, mockup B) or a tinted pill
+/// (Daylight, mockup C).
+enum RailIndicator { underline, cell, pill }
+
 /// The look of the inner switchers ([SegmentedTabs]): a flat track with an
 /// inset thumb, a capsule track with a capsule thumb, or text tabs with an
 /// underline.

@@ -232,6 +232,9 @@ AppTokens consoleTokens(Brightness brightness, {bool highContrast = false}) {
       requestList: RequestListLayout.table,
       buttons: ButtonShape.rect,
       segmented: SegmentedStyle.underline,
+      digitLine: true,
+      railIndicator: RailIndicator.cell,
+      inkSwitches: true,
     ),
   );
 }

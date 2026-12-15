@@ -17,6 +17,23 @@ SnackBarThemeData _snackBarTheme(AppTokens t) => SnackBarThemeData(
       insetPadding: t.density.snackBarInset,
     );
 
+/// Dialogs in a flat style ([AppChrome.glass] off): the overlay corner in
+/// the style's geometry (Console's barely rounded 6, Daylight's 28), the
+/// opaque card surface, and the chrome's hairline as their edge. Glass
+/// (Night Glass) keeps Material's own dialogs, as before the styles.
+DialogThemeData? _dialogTheme(AppTokens t) {
+  if (t.chrome.glass) return null;
+  final edge = t.chrome.flatEdge;
+  return DialogThemeData(
+    shape: t.shapes.rounded(
+      t.shapes.overlay,
+      side: edge == null ? BorderSide.none : BorderSide(color: edge),
+    ),
+    backgroundColor: t.palette.cardOpaque,
+    surfaceTintColor: Colors.transparent,
+  );
+}
+
 /// The app's theme for [brightness] in [style]. One definition for the light
 /// and dark variants (and for widget tests that need the real dialog, snack
 /// bar and app bar styling), built from the style's tokens ([tokensFor]),
@@ -29,7 +46,9 @@ SnackBarThemeData _snackBarTheme(AppTokens t) => SnackBarThemeData(
 ///
 /// The accent rule: the blue is only for the active top tab's underline
 /// (and the side rail's indicator, which does the same job) and Approve,
-/// which sets it itself ([requestDecisionButtons]). Material would put
+/// which sets it itself ([requestDecisionButtons]) — plus, from the
+/// mockups, the selected request's frame and tile in a two-pane list and
+/// Night Glass's folded PIN result frame. Material would put
 /// `primary` on every text, outlined and filled button, on a focused
 /// field's border and label and on spinners, so those defaults are neutral
 /// here. Blue text would also miss 4.5:1 on the dialog surface (#007AFF on
@@ -42,6 +61,11 @@ ThemeData appTheme(
   final tokens = tokensFor(style, brightness, highContrast: highContrast);
   final cs = tokens.colorScheme;
   final focusedSide = BorderSide(color: cs.onSurface, width: 2);
+  final filled = tokens.components.filledFields;
+  InputBorder filledBorder(BorderSide side) => UnderlineInputBorder(
+        borderRadius: BorderRadius.circular(tokens.shapes.control),
+        borderSide: side,
+      );
   // Pill: Material's own stadium (null); rect: the style's corner.
   final buttonShape = tokens.shapes.buttonBorder(tokens.components.buttons);
   final theme = ThemeData(
@@ -52,6 +76,7 @@ ThemeData appTheme(
     fontFamily: tokens.text.uiFamily,
     extensions: [tokens],
     snackBarTheme: _snackBarTheme(tokens),
+    dialogTheme: _dialogTheme(tokens),
     // A transparent AppBar would otherwise pick light icons (it reads
     // its see-through colour as dark): white on the light scene.
     appBarTheme: AppBarTheme(
@@ -82,28 +107,21 @@ ThemeData appTheme(
     inputDecorationTheme: InputDecorationTheme(
       // Every app field is outlined with the default radius; a field with
       // its own shape sets its own focusedBorder (PinTextField). A style
-      // with filled fields (Daylight) draws soft boxes, outlined only when
-      // focused.
-      filled: tokens.components.filledFields ? true : null,
-      fillColor:
-          tokens.components.filledFields ? cs.surfaceContainerHighest : null,
-      enabledBorder: tokens.components.filledFields
-          ? OutlineInputBorder(
-              borderRadius: BorderRadius.circular(tokens.shapes.control),
-              borderSide: BorderSide.none,
-            )
+      // with filled fields (Daylight) draws soft boxes with the label
+      // inside (Material's filled field), an underline when focused, and —
+      // under Increase Contrast — a visible edge at rest.
+      filled: filled ? true : null,
+      fillColor: filled
+          ? tokens.palette.fieldFill ?? cs.surfaceContainerHighest
           : null,
-      border: tokens.components.filledFields
-          ? OutlineInputBorder(
-              borderRadius: BorderRadius.circular(tokens.shapes.control),
-              borderSide: BorderSide.none,
-            )
+      enabledBorder: filled
+          ? filledBorder(highContrast
+              ? BorderSide(color: tokens.palette.hairlineHighContrast)
+              : BorderSide.none)
           : null,
-      focusedBorder: tokens.components.filledFields
-          ? OutlineInputBorder(
-              borderRadius: BorderRadius.circular(tokens.shapes.control),
-              borderSide: focusedSide,
-            )
+      border: filled ? filledBorder(BorderSide.none) : null,
+      focusedBorder: filled
+          ? filledBorder(focusedSide)
           : OutlineInputBorder(borderSide: focusedSide),
       floatingLabelStyle: WidgetStateTextStyle.resolveWith(
         (states) => TextStyle(

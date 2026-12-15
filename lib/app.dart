@@ -43,11 +43,20 @@ final settingsServiceProvider = Provider<SettingsService>(
   (_) => throw UnimplementedError('settingsServiceProvider must be overridden'),
 );
 
+/// What a compile-time demo build pins for its run (`DEMO_STYLE`,
+/// `DEMO_THEME`; null = not pinned). Cloud sync neither uploads a pinned
+/// value nor lets a synced one replace it (FIN-S6).
+typedef DemoAppearance = ({AppStyle? style, ThemeMode? theme});
+
+final demoAppearanceProvider = Provider<DemoAppearance>(
+  (_) => (style: demoStyle, theme: themeModeForDemo(demoTheme)),
+);
+
 /// Theme mode: system (default), light, or dark. Persisted locally.
 /// A demo build's `DEMO_THEME` (store screenshots) wins for that run.
 final themeModeProvider = StateProvider<ThemeMode>(
   (ref) =>
-      themeModeForDemo(demoTheme) ??
+      ref.watch(demoAppearanceProvider).theme ??
       ref.watch(settingsServiceProvider).themeMode,
 );
 
@@ -55,7 +64,9 @@ final themeModeProvider = StateProvider<ThemeMode>(
 /// Daylight. Persisted locally and cloud-synced with the theme. A demo
 /// build's `DEMO_STYLE` (store screenshots) wins for that run.
 final appStyleProvider = StateProvider<AppStyle>(
-  (ref) => demoStyle ?? ref.watch(settingsServiceProvider).style,
+  (ref) =>
+      ref.watch(demoAppearanceProvider).style ??
+      ref.watch(settingsServiceProvider).style,
 );
 
 /// The style choices of the Settings "Style" row: their proper names, the
@@ -451,7 +462,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         themeModeProvider, (_, next) => settings.setThemeMode(next));
     ref.listen<AppStyle>(appStyleProvider, (_, next) {
       // A demo build's DEMO_STYLE is never saved.
-      if (demoStyle == null) settings.setStyle(next);
+      if (ref.read(demoAppearanceProvider).style == null) {
+        settings.setStyle(next);
+      }
     });
     ref.listen<Locale?>(localeProvider, (_, next) {
       if (_demoLocale.isEmpty) settings.setLocale(next);
@@ -586,20 +599,59 @@ class AppFrame extends StatelessWidget {
     final theme = Theme.of(context);
     return AdaptiveRoot(
       geometry: duoGeometry,
-      child: Theme(
-        data: theme.copyWith(
-          dialogTheme: theme.dialogTheme.copyWith(
-            constraints: dialogConstraintsFor(MediaQuery.sizeOf(context)),
-            insetPadding: dialogInsetFor(MediaQuery.sizeOf(context)),
+      child: Builder(
+        builder: (context) => Theme(
+          data: theme.copyWith(
+            dialogTheme: theme.dialogTheme.copyWith(
+              constraints: dialogConstraintsFor(MediaQuery.sizeOf(context)),
+              insetPadding: dialogInsetFor(MediaQuery.sizeOf(context)),
+            ),
+            snackBarTheme: theme.snackBarTheme.copyWith(
+              insetPadding: snackBarInsetFor(
+                AdaptiveScope.of(context),
+                theme.snackBarTheme.insetPadding ??
+                    AppTokens.of(context).density.snackBarInset,
+                Directionality.of(context),
+              ),
+            ),
           ),
-        ),
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: systemOverlayStyleFor(theme.brightness),
-          child: AppBackground(child: child),
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: systemOverlayStyleFor(theme.brightness),
+            child: AppBackground(child: child),
+          ),
         ),
       ),
     );
   }
+}
+
+/// The index in [AdaptiveLayout.panes] of the pane that holds the request
+/// list: side by side the start one (the right one in RTL); stacked the
+/// lower one (Verify reads on top; Deny, Approve and the queue below).
+int listPaneIndex(AdaptiveLayout layout, TextDirection direction) =>
+    switch (layout.tier) {
+      LayoutTier.splitVertical => direction == TextDirection.rtl ? 1 : 0,
+      LayoutTier.splitHorizontal => 1,
+      LayoutTier.compact => 0,
+    };
+
+/// Where a floating SnackBar keeps from the window's edges: [base] on one
+/// pane; on two panes [base] inside the list's pane ([listPaneIndex]), so
+/// a message never covers the Verify pane (side by side) or the fold.
+EdgeInsets snackBarInsetFor(
+  AdaptiveLayout layout,
+  EdgeInsets base,
+  TextDirection direction,
+) {
+  if (!layout.isSplit || layout.panes.length < 2) return base;
+  final list = layout.panes[listPaneIndex(layout, direction)];
+  final size = layout.size;
+  return EdgeInsets.fromLTRB(
+    list.left + base.left,
+    base.top,
+    size.width - list.right + base.right,
+    size.height - list.bottom + base.bottom,
+  );
 }
 
 /// The space a dialog keeps from the window's edges: Material's default

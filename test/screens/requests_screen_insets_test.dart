@@ -128,7 +128,12 @@ void main() {
     expect(card.left, side + 20,
         reason: 'island inset + column centring + card gutter');
     expect(card.right, width - side - 20);
-    expect(card.top - picker.bottom, 14, reason: 'as under the PIN picker');
+    // Pending: the list's title (host, sign-ins waiting, FIN-P2) under the
+    // picker, the cards 14 pt under its text.
+    final title = tester.getRect(byId('text_list_title'));
+    expect(title.top, greaterThanOrEqualTo(picker.bottom));
+    expect(card.top - title.bottom, 14 - SegmentedTabs.tapMargin,
+        reason: 'as under the PIN picker');
 
     await _tab(tester, 'tab_history');
     expect(_picker(tester, 'tab_pending', 'tab_history'), picker);

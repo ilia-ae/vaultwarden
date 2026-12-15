@@ -668,6 +668,9 @@ class PinDigitCells extends StatelessWidget {
 
   static const _cellGap = 4.0;
 
+  /// The single line's key ([AppComponents.digitLine]).
+  static const Key lineKey = ValueKey('pin_digit_line');
+
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
@@ -687,6 +690,41 @@ class PinDigitCells extends StatelessWidget {
       for (var g = 0; g < chars.length; g += 4)
         chars.sublist(g, math.min(g + 4, chars.length)),
     ];
+
+    if (t.components.digitLine) {
+      // One bordered line, the groups a space apart, scaled down to the
+      // width rather than wrapped (mockup B).
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          key: lineKey,
+          height: height,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: ShapeDecoration(
+            shape: t.shapes.rounded(
+              t.shapes.control,
+              side: BorderSide(color: t.palette.raisedHairline),
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              [for (final g in groups) g.join()].join(' '),
+              maxLines: 1,
+              softWrap: false,
+              style: pinMono(
+                context,
+                size: fontSize,
+                weight: t.text.bold,
+                color: textColor,
+                letterSpacing: t.text.digitTrackingWide,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -721,7 +759,9 @@ class PinDigitCells extends StatelessWidget {
                           color.withValues(alpha: t.palette.iconTileTintAlpha),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(t.shapes.cell),
-                        side: BorderSide(color: color.withValues(alpha: 0.55)),
+                        side: BorderSide(
+                            color: color.withValues(
+                                alpha: t.palette.cellOutlineAlpha)),
                       ),
                     ),
                     child: FittedBox(
@@ -868,7 +908,8 @@ class PinBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.pinWarning.withValues(alpha: p.noticeTintAlpha),
         borderRadius: BorderRadius.circular(t.shapes.banner),
-        border: Border.all(color: p.pinWarning.withValues(alpha: 0.45)),
+        border: Border.all(
+            color: p.pinWarning.withValues(alpha: p.bannerOutlineAlpha)),
       ),
       clipBehavior: Clip.antiAlias,
       child: IntrinsicHeight(
@@ -915,17 +956,21 @@ class PinWarningChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
     final p = t.palette;
+    final capsule = t.components.capsuleChips;
+    final side =
+        BorderSide(color: p.pinWarning.withValues(alpha: p.chipOutlineAlpha));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: ShapeDecoration(
         color: p.pinWarning.withValues(alpha: p.statusTintAlpha),
-        shape: t.shapes.capsule(
-          t.components.buttons,
-          side: BorderSide(color: p.pinWarning.withValues(alpha: 0.5)),
-        ),
+        shape: capsule
+            ? t.shapes.capsule(t.components.buttons, side: side)
+            : t.shapes.rounded(t.shapes.control, side: side),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            capsule ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
           Icon(Icons.warning_amber_rounded, size: 16, color: p.pinWarningText),
           const SizedBox(width: 6),
@@ -956,12 +1001,17 @@ class PinCard extends StatelessWidget {
     this.title,
     this.trailing,
     this.result = false,
+    this.resultFrame = false,
     required this.children,
   });
 
   /// The tool's result: on an inverse card in a style that wants one
   /// ([InverseResult]).
   final bool result;
+
+  /// (Set by [result].) Framed in the accent in the dense layout where the
+  /// style asks for it ([AppComponents.resultAccentFrame]).
+  final bool resultFrame;
 
   final String? title;
 
@@ -978,13 +1028,25 @@ class PinCard extends StatelessWidget {
     final dense = PinViewport.denseOf(context);
     if (result) {
       return InverseResult(
-        child: PinCard(title: title, trailing: trailing, children: children),
+        child: PinCard(
+          title: title,
+          trailing: trailing,
+          resultFrame: true,
+          children: children,
+        ),
       );
     }
     final titleText =
         title == null ? null : Text(title!, style: theme.textTheme.titleMedium);
     final trailingText = trailing;
+    final t = AppTokens.of(context);
+    final accentFrame = resultFrame && dense && t.components.resultAccentFrame;
     return ContentCard(
+      borderColor: accentFrame
+          ? theme.colorScheme.primary
+              .withValues(alpha: t.palette.resultFrameAlpha)
+          : null,
+      borderWidth: accentFrame ? 1 : null,
       margin: EdgeInsets.symmetric(horizontal: gutter, vertical: dense ? 4 : 7),
       padding: dense
           ? const EdgeInsets.fromLTRB(16, 12, 16, 12)
@@ -1134,9 +1196,11 @@ class PinSwitchRow extends StatelessWidget {
     // Approve): the Material switch would paint `primary` when on. iOS and
     // macOS keep the system Cupertino switch.
     final cupertino = switch (theme.platform) {
-      TargetPlatform.iOS || TargetPlatform.macOS => true,
-      _ => false,
-    };
+          TargetPlatform.iOS || TargetPlatform.macOS => true,
+          _ => false,
+        } &&
+        // A monochrome style (Console) tints them in the ink everywhere.
+        !AppTokens.of(context).components.inkSwitches;
     final cs = theme.colorScheme;
     return Semantics(
       identifier: identifier,
@@ -1229,7 +1293,8 @@ class _PinCopyableState extends State<PinCopyable> {
                   child: Container(
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surface.withValues(alpha: 0.88),
+                      color: theme.colorScheme.surface.withValues(
+                          alpha: AppTokens.of(context).palette.scrimAlpha),
                       borderRadius: BorderRadius.circular(
                           AppTokens.of(context).shapes.banner),
                     ),

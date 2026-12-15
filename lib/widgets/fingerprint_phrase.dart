@@ -53,6 +53,9 @@ class FingerprintPhrase extends StatelessWidget {
   /// layout.
   static Key tileKey(int index) => ValueKey('fingerprint_tile_$index');
 
+  /// The number column of the list layout's row [index].
+  static Key numberKey(int index) => ValueKey('fingerprint_number_$index');
+
   /// The words of the hero grid per row at most (the roomy pane).
   static const int roomyColumns = 2;
 
@@ -106,11 +109,12 @@ class FingerprintPhrase extends StatelessWidget {
             ),
             child: Text(
               words[i],
-              style: TextStyle(
+              style: t.text.weighted(TextStyle(
                 fontSize: t.text.footnote,
                 fontFamily: t.text.mono,
+                fontFamilyFallback: t.text.monoFallback,
                 color: cs.onSurface,
-              ),
+              )),
             ),
           ),
       ],
@@ -121,17 +125,16 @@ class FingerprintPhrase extends StatelessWidget {
   Widget _list(
       BuildContext context, AppTokens t, List<String> words, double size) {
     final cs = Theme.of(context).colorScheme;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final number = TextStyle(
+    final number = t.text.weighted(TextStyle(
       fontSize: math.max(t.text.caption1, size * 0.55),
       fontFamily: t.text.mono,
       fontFamilyFallback: t.text.monoFallback,
       fontFeatures: const [FontFeature.tabularFigures()],
       color: cs.onSurfaceVariant,
-    );
+    ));
     final word = t.text.monoStyle(size: size, color: cs.onSurface);
     Widget row(int i, {required bool first}) =>
-        _listRow(t, words, i, number, word, rtl, first: first);
+        _listRow(t, words, i, number, word, first: first);
     Widget column(int from, int to) => Column(
           // Rows across the whole width, so their hairlines are.
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -157,8 +160,8 @@ class FingerprintPhrase extends StatelessWidget {
 
   /// [_list]'s row [i]: its number and word, a hairline above unless it is
   /// the [first] of its column.
-  Widget _listRow(AppTokens t, List<String> words, int i, TextStyle number,
-      TextStyle word, bool rtl,
+  Widget _listRow(
+      AppTokens t, List<String> words, int i, TextStyle number, TextStyle word,
       {required bool first}) {
     return Container(
       key: tileKey(i),
@@ -167,15 +170,47 @@ class FingerprintPhrase extends StatelessWidget {
         border:
             first ? null : Border(top: BorderSide(color: t.palette.hairline)),
       ),
-      child: Text.rich(
-        TextSpan(children: [
-          TextSpan(
-              text: '${(i + 1).toString().padLeft(2, '0')} ', style: number),
-          TextSpan(text: words[i], style: word),
-        ]),
-        semanticsLabel: words[i],
-        textAlign: rtl ? TextAlign.end : TextAlign.start,
-      ),
+      // The number in a fixed column of its own at the start, the word
+      // beside it, in every language: the phrase reads left to right (see
+      // [build]), and right-aligned rows would leave the numbers ragged.
+      child: Builder(builder: (context) {
+        final digits = TextPainter(
+          text: TextSpan(text: '00', style: number),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        // A hair of slack: the column never wraps its two digits.
+        final column = digits.width.ceilToDouble() + 1;
+        digits.dispose();
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            SizedBox(
+              key: numberKey(i),
+              width: column,
+              child: ExcludeSemantics(
+                child: Text(
+                  (i + 1).toString().padLeft(2, '0'),
+                  style: number,
+                  maxLines: 1,
+                  softWrap: false,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+            SizedBox(width: t.density.phraseChipGap * 2),
+            Expanded(
+              child: Text(
+                words[i],
+                style: word,
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 
@@ -185,22 +220,50 @@ class FingerprintPhrase extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Container(
+      // The whole width, like the tiles and the list (mockup C).
+      width: double.infinity,
       padding: hero ? t.density.paneTilePadding : t.density.noticePadding,
       decoration: ShapeDecoration(
         color: cs.surfaceContainerHighest,
         shape: t.shapes.rounded(t.shapes.control),
       ),
-      child: Text.rich(
-        TextSpan(children: [
-          for (var i = 0; i < words.length; i++)
-            TextSpan(text: i == 0 ? words[i] : ' ${words[i]}'),
-        ]),
-        key: tileKey(0),
-        textAlign: rtl ? TextAlign.end : TextAlign.start,
-        style: t.text
+      // On one line when it fits; otherwise over as few lines as fit,
+      // the words shared out evenly (3 + 2) and never one alone on the
+      // last line.
+      child: LayoutBuilder(builder: (context, box) {
+        final style = t.text
             .monoStyle(size: size, color: cs.onSurface)
-            .copyWith(height: 1.35),
-      ),
+            .copyWith(height: 1.35);
+        final scaler = MediaQuery.textScalerOf(context);
+        bool fits(String line) {
+          final painter = TextPainter(
+            text: TextSpan(text: line, style: style),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout(maxWidth: box.maxWidth);
+          final ok = !painter.didExceedMaxLines;
+          painter.dispose();
+          return ok;
+        }
+
+        final breaks = balancedLines(words, fits);
+        return Text.rich(
+          TextSpan(children: [
+            for (var i = 0; i < words.length; i++)
+              TextSpan(
+                text: i == 0
+                    ? words[i]
+                    : breaks.contains(i)
+                        ? '\n${words[i]}'
+                        : ' ${words[i]}',
+              ),
+          ]),
+          key: tileKey(0),
+          textAlign: rtl ? TextAlign.end : TextAlign.start,
+          style: style,
+        );
+      }),
     );
   }
 }
@@ -224,14 +287,14 @@ class _Grid extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
     final cs = Theme.of(context).colorScheme;
-    final number = TextStyle(
+    final number = t.text.weighted(TextStyle(
       fontSize: t.text.caption1,
       fontFamily: t.text.mono,
       fontFamilyFallback: t.text.monoFallback,
       fontFeatures: const [FontFeature.tabularFigures()],
       color: cs.onSurfaceVariant,
       fontWeight: t.text.medium,
-    );
+    ));
     final word = t.text.monoStyle(size: size, color: cs.onSurface).copyWith(
         height: 1.2, fontFeatures: const [FontFeature.tabularFigures()]);
     final padding =
@@ -330,4 +393,41 @@ class _Grid extends StatelessWidget {
       );
     });
   }
+}
+
+/// Where [words] break into lines (the indexes that start a new line):
+/// none when they [fits] on one line; else the fewest lines that fit, the
+/// words shared out evenly, more on the first lines (5 → 3 + 2, else
+/// 2 + 3), and the
+/// last line never holding a single word when there are two or more. Empty
+/// when no split fits (the text then wraps by itself).
+Set<int> balancedLines(List<String> words, bool Function(String) fits) {
+  final n = words.length;
+  if (n < 2 || fits(words.join(' '))) return const {};
+  for (var lines = 2; lines <= n; lines++) {
+    final even = [
+      for (var l = 0; l < lines; l++) n ~/ lines + (l < n % lines ? 1 : 0),
+    ];
+    // More words on the first lines (3 + 2), or — when the long first line
+    // does not fit — on the last ones (2 + 3).
+    for (final sizes in [even, even.reversed.toList()]) {
+      // A lone last word swaps places with the line before it (2 + 2 + 1
+      // → 2 + 1 + 2).
+      if (sizes.last == 1 && lines > 1 && sizes[lines - 2] > 1) {
+        final before = sizes[lines - 2];
+        sizes[lines - 2] = 1;
+        sizes[lines - 1] = before;
+      }
+      final starts = <int>{};
+      var at = 0;
+      var ok = true;
+      for (final size in sizes) {
+        if (at > 0) starts.add(at);
+        if (!fits(words.sublist(at, at + size).join(' '))) ok = false;
+        at += size;
+      }
+      if (ok) return starts;
+    }
+  }
+  return const {};
 }

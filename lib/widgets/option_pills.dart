@@ -27,6 +27,7 @@ class SectionHeader extends StatelessWidget {
       padding: padding,
       child: Text(
         type.labelText(title),
+        semanticsLabel: AppTypography.spoken(title, type.labelText(title)),
         style: type.label(theme.textTheme.labelLarge?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         )),
@@ -162,8 +163,12 @@ class OptionPill extends StatelessWidget {
       selected ? cs.onSurface : cs.onSurfaceVariant;
 
   /// Outline of an unselected pill; a selected one has none.
-  static BorderSide unselectedSide(ColorScheme cs) =>
-      BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6));
+  static BorderSide unselectedSide(BuildContext context) => BorderSide(
+        color: Theme.of(context)
+            .colorScheme
+            .outlineVariant
+            .withValues(alpha: AppTokens.of(context).palette.pillOutlineAlpha),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -200,7 +205,7 @@ class OptionPill extends StatelessWidget {
                   : Colors.transparent,
               shape: AppTokens.of(context).shapes.capsule(
                     AppTokens.of(context).components.buttons,
-                    side: selected ? BorderSide.none : unselectedSide(cs),
+                    side: selected ? BorderSide.none : unselectedSide(context),
                   ),
             ),
             child: _content(theme, cs, AppTokens.of(context).text),

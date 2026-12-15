@@ -1035,5 +1035,13 @@
   "requestedAgo": "Запрошено {ago}",
   "requestTableDevice": "Устройство",
   "requestTableAddress": "Адрес",
-  "requestTableTimeLeft": "Осталось"
+  "requestTableTimeLeft": "Осталось",
+  "listWaiting": "{count, plural, =0{Нет ожидающих входов} one{{count} вход ожидает} few{{count} входа ожидают} many{{count} входов ожидают} other{{count} входа ожидают}}",
+  "verifyIsThisYou": "Это вы?",
+  "verifySameWords": "Те же слова на другом экране?",
+  "approveYes": "Да, одобрить",
+  "denyNo": "Нет, отклонить",
+  "pinShiftMoreLink": "Направление, заметки и модель угроз",
+  "historyPaneHint": "Запросы на вход, на которые вы уже ответили. Здесь ничего не нужно решать.",
+  "requestTableAnswer": "Ответ"
 }

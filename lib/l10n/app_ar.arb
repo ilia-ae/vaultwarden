@@ -1092,5 +1092,13 @@
   "requestedAgo": "طُلب {ago}",
   "requestTableDevice": "الجهاز",
   "requestTableAddress": "العنوان",
-  "requestTableTimeLeft": "الوقت المتبقي"
+  "requestTableTimeLeft": "الوقت المتبقي",
+  "listWaiting": "{count, plural, =0{لا طلبات دخول بانتظارك} =1{طلب دخول واحد بانتظارك} =2{طلبا دخول بانتظارك} few{{count} طلبات دخول بانتظارك} many{{count} طلب دخول بانتظارك} other{{count} طلب دخول بانتظارك}}",
+  "verifyIsThisYou": "هل هذا أنت؟",
+  "verifySameWords": "هل الكلمات نفسها على شاشتك الأخرى؟",
+  "approveYes": "نعم، موافقة",
+  "denyNo": "لا، رفض",
+  "pinShiftMoreLink": "الاتجاه والملاحظات ونموذج التهديد",
+  "historyPaneHint": "طلبات الدخول التي أجبت عنها. لا شيء هنا يحتاج إلى قرار.",
+  "requestTableAnswer": "الرد"
 }

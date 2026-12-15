@@ -67,6 +67,7 @@ Future<(ProviderContainer, _FakeSync)> _signedInSync(
   Map<String, Object> prefs = const {},
   AuthService? auth,
   Stream<User?>? users,
+  List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final settings = SettingsService(await SharedPreferences.getInstance());
@@ -76,6 +77,7 @@ Future<(ProviderContainer, _FakeSync)> _signedInSync(
     settingsSyncServiceProvider.overrideWithValue(sync),
     authStateProvider.overrideWith((ref) => users ?? Stream.value(_FakeUser())),
     if (auth != null) authServiceProvider.overrideWithValue(auth),
+    ...overrides,
   ]);
   container.read(settingsSyncCoordinatorProvider);
   await tester.pump(); // signed-in user arrives, remote doc subscribed
@@ -236,6 +238,70 @@ void main() {
       sync.deliver(null);
       await tester.pump();
       expect(sync.pushes.single['style'], 'console');
+      c.dispose();
+    });
+  });
+
+  group('a demo build pins DEMO_STYLE / DEMO_THEME (FIN-S6)', () {
+    final pinned = [
+      demoAppearanceProvider.overrideWithValue(
+          (style: AppStyle.daylight, theme: ThemeMode.light)),
+    ];
+
+    testWidgets('the first upload carries the saved values, not the pins',
+        (tester) async {
+      final (c, sync) = await _signedInSync(tester,
+          prefs: {'settings.style': 'console', 'settings.theme_mode': 'dark'},
+          overrides: pinned);
+      expect(c.read(appStyleProvider), AppStyle.daylight);
+      expect(c.read(themeModeProvider), ThemeMode.light);
+      sync.deliver(null);
+      await tester.pump();
+      expect(sync.pushes.single['style'], 'console');
+      expect(sync.pushes.single['themeMode'], 'dark');
+      c.dispose();
+    });
+
+    testWidgets('a later upload passes the cloud values through',
+        (tester) async {
+      final (c, sync) = await _signedInSync(tester, overrides: pinned);
+      sync.deliver(
+          {'themeMode': 'system', 'pollInterval': 15, 'style': 'nightGlass'});
+      await tester.pump();
+      // Another setting changes: the upload keeps the cloud's style and
+      // theme, never the pinned ones.
+      c.read(pollIntervalProvider.notifier).state = 60;
+      await tester.pump(const Duration(seconds: 1));
+      expect(sync.pushes.last['pollInterval'], 60);
+      expect(sync.pushes.last['style'], 'nightGlass');
+      expect(sync.pushes.last['themeMode'], 'system');
+      // Changing the style during the run is not uploaded either.
+      final before = sync.pushes.length;
+      c.read(appStyleProvider.notifier).state = AppStyle.console;
+      await tester.pump(const Duration(seconds: 1));
+      expect(sync.pushes.skip(before).map((p) => p['style']),
+          everyElement('nightGlass'));
+      c.dispose();
+    });
+
+    testWidgets('synced values do not replace the pins', (tester) async {
+      final (c, sync) = await _signedInSync(tester, overrides: pinned);
+      sync.deliver(
+          {'themeMode': 'dark', 'pollInterval': 30, 'style': 'console'});
+      await tester.pump();
+      expect(c.read(appStyleProvider), AppStyle.daylight);
+      expect(c.read(themeModeProvider), ThemeMode.light);
+      expect(c.read(pollIntervalProvider), 30, reason: 'the rest still syncs');
+      c.dispose();
+    });
+
+    testWidgets('without pins the synced values apply', (tester) async {
+      final (c, sync) = await _signedInSync(tester);
+      sync.deliver(
+          {'themeMode': 'dark', 'pollInterval': 30, 'style': 'console'});
+      await tester.pump();
+      expect(c.read(appStyleProvider), AppStyle.console);
+      expect(c.read(themeModeProvider), ThemeMode.dark);
       c.dispose();
     });
   });

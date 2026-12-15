@@ -438,7 +438,8 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
                       fontSize: AppTokens.of(context).text.code,
                       letterSpacing: AppTokens.of(context).text.codeTracking,
                     )
-                  : TextStyle(fontFamily: AppTokens.of(context).text.mono),
+                  : AppTokens.of(context).text.weighted(
+                      TextStyle(fontFamily: AppTokens.of(context).text.mono)),
               inputFormatters: [
                 if (numeric) FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(_kind.maxLength),

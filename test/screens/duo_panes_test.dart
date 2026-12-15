@@ -1346,11 +1346,9 @@ void main() {
           final rtl = locale == _ar;
           final (first, second) = _regions(window);
           final pane = _paneSafe(window, rtl ? first : second);
-          // The demo '+' floats over the Verify pane's foot; the card stops
-          // above it.
-          final fab = find.byType(FloatingActionButton).evaluate().isEmpty
-              ? 0.0
-              : 56 + 16 + 16;
+          // The demo '+' floats over the list pane (FIN-V9), never over
+          // the Verify pane: nothing to keep clear at its foot.
+          const fab = 0.0;
           final approve = tester.getRect(_sem('btn_approve'));
           final deny = tester.getRect(_sem('btn_deny'));
           final phrase = tester.getRect(byId('fingerprint_phrase'));
@@ -1363,7 +1361,18 @@ void main() {
               ? 0.0
               : tester.getRect(caption).height + 10;
           final foot = bottom - captionBlock;
-          if (phrase.bottom + 24 + approve.height <= foot) {
+          // Whether the request fits its pane (else it scrolls, buttons
+          // after the phrase).
+          final scrolls = tester
+                  .state<ScrollableState>(find
+                      .descendant(
+                          of: find.byType(VerifyPane),
+                          matching: find.byType(Scrollable))
+                      .first)
+                  .position
+                  .maxScrollExtent >
+              0;
+          if (!scrolls && phrase.bottom + 24 + approve.height <= foot) {
             if (caption.evaluate().isNotEmpty) {
               expect(tester.getRect(caption).bottom,
                   moreOrLessEquals(bottom, epsilon: 0.5));

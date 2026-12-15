@@ -131,8 +131,12 @@ void main() {
         'auth_request_card.dart',
         'glass_side_rail.dart',
         'glass_top_bar.dart',
+        // The folded PIN result's frame (Night Glass, mockup A, FIN-P6).
+        'pin_widgets.dart',
         // The underline variant's active-tab indicator (Console, STY-05).
         'segmented_tabs.dart',
+        // The selected request's tile (mockups A and C, FIN-P4).
+        'verify_pane.dart',
       ]);
     });
   });

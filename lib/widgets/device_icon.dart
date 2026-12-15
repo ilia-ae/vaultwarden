@@ -187,17 +187,23 @@ class DeviceIcon extends StatelessWidget {
     required this.deviceName,
     this.typeValue,
     this.size = 40,
+    this.tint,
   });
 
   final String deviceName;
   final int? typeValue;
   final double size;
 
+  /// The tile's colour instead of the brand's or the neutral one (the
+  /// selected request's accent); null = those.
+  final Color? tint;
+
   @override
   Widget build(BuildContext context) {
     final d = describeDevice(deviceName, typeValue);
     final t = AppTokens.of(context);
-    final color = browserBrandColor(d.brand, t.palette.brandTints) ??
+    final color = tint ??
+        browserBrandColor(d.brand, t.palette.brandTints) ??
         Theme.of(context).colorScheme.onSurfaceVariant;
     return ExcludeSemantics(
       child: Container(

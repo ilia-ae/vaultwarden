@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/semantics.dart' show OrdinalSortKey, SemanticsRole;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -47,6 +47,10 @@ import '../theme/app_tokens.dart';
 ///
 /// Under Reduce Transparency or Increase Contrast the glass is opaque
 /// ([ChromeSurface], DUO-33).
+/// The sort-key name that orders a screen's navigation (top bar 0, side
+/// rail 0) before its content (1) for screen readers.
+const String kScreenOrder = 'screen';
+
 class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
   const GlassTopBar({
     super.key,
@@ -104,9 +108,17 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
     // beside the title, the tab row's margins) reached whatever card was
     // scrolled beneath it — e.g. its Approve button. Like a UIKit bar, the
     // whole bar now takes its own pointers.
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      child: _bar(context, theme),
+    //
+    // Screen readers meet the bar (title, tabs, actions) before the
+    // content, although the content starts under it ([kScreenOrder]).
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      sortKey: const OrdinalSortKey(0, name: kScreenOrder),
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: _bar(context, theme),
+      ),
     );
   }
 
@@ -145,9 +157,23 @@ class GlassTopBar extends StatelessWidget implements PreferredSizeWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             tokens.text.barTitleText(title),
+                            semanticsLabel: AppTypography.spoken(
+                                title, tokens.text.barTitleText(title)),
                             maxLines: 1,
-                            style: tokens.text
-                                .barTitleStyle(theme.textTheme.titleLarge),
+                            // A mono title in capitals (Console) is wide:
+                            // under large text it grows only so far and
+                            // drops its tracking, so the bar's FittedBox
+                            // never shrinks it below the tabs.
+                            textScaler: tokens.text.barTitleMono
+                                ? MediaQuery.textScalerOf(context)
+                                    .clamp(maxScaleFactor: 1.6)
+                                : null,
+                            style: tokens.text.barTitleStyle(
+                              theme.textTheme.titleLarge,
+                              tight: MediaQuery.textScalerOf(context)
+                                      .scale(tokens.text.barTitle) >
+                                  tokens.text.barTitle * 1.3,
+                            ),
                           ),
                         ),
                       ),
@@ -402,7 +428,10 @@ class _TextTabs extends StatelessWidget {
                 child: Row(
                   children: [
                     for (var i = 0; i < n; i++)
-                      Expanded(child: _tab(context, i, labels[i], style, cs)),
+                      Expanded(
+                          child: _tab(context, i, labels[i], style, cs,
+                              spoken: AppTypography.spoken(
+                                  this.labels[i], labels[i]))),
                   ],
                 ),
               ),
@@ -444,7 +473,8 @@ class _TextTabs extends StatelessWidget {
   }
 
   Widget _tab(BuildContext context, int i, String label, TextStyle style,
-      ColorScheme cs) {
+      ColorScheme cs,
+      {String? spoken}) {
     final ids = identifiers;
     final animation = controller.animation!;
     return Semantics(
@@ -480,6 +510,8 @@ class _TextTabs extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     label,
+                    // The tab's name as written, not spelled out in capitals.
+                    semanticsLabel: spoken,
                     maxLines: 1,
                     softWrap: false,
                     style: style.copyWith(

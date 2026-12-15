@@ -68,6 +68,13 @@ final demoStartTabProvider =
 /// Approve also needs a fresh biometric check, unless the user turned that
 /// off (plan DUO-69), and is unavailable while the screen is being captured
 /// or mirrored ([ApproveBlock], DUO-66). Deny needs neither.
+/// Whether Approve's biometric check can show its prompt on this device
+/// (biometrics enrolled and not locked out). Re-read when the app comes
+/// back (Settings may have changed it meanwhile).
+final approvePromptAvailableProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(biometricServiceProvider).isAvailable(),
+);
+
 class RequestsScreen extends ConsumerStatefulWidget {
   const RequestsScreen({super.key});
 
@@ -114,6 +121,8 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
   Size? _lastSize;
   LayoutTier? _lastTier;
   EdgeInsets? _lastContentPadding;
+  AppStyle? _lastStyle;
+  TextScaler? _lastTextScaler;
 
   /// Whether this screen holds a FLAG_SECURE request for the PIN tab.
   bool _pinSecureHeld = false;
@@ -207,15 +216,24 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
     final layout = AdaptiveScope.of(context);
     final tier = layout.tier;
     final content = layout.contentPadding;
+    // A style change (here or synced from another device) or a text-size
+    // change moves them too: Daylight stacks Approve above Deny where the
+    // other styles put them side by side.
+    final style = AppTokens.of(context).style;
+    final textScaler = MediaQuery.textScalerOf(context);
     if (_lastSize != null &&
         (size != _lastSize ||
             tier != _lastTier ||
-            content != _lastContentPadding)) {
+            content != _lastContentPadding ||
+            style != _lastStyle ||
+            textScaler != _lastTextScaler)) {
       _decisions.disarm();
     }
     _lastSize = size;
     _lastTier = tier;
     _lastContentPadding = content;
+    _lastStyle = style;
+    _lastTextScaler = textScaler;
   }
 
   void _select(String requestId) {
@@ -259,6 +277,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
       _requests.pause();
     } else if (state == AppLifecycleState.resumed) {
       _requests.resume();
+      ref.invalidate(approvePromptAvailableProvider);
     }
   }
 
@@ -441,6 +460,9 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
           prev?.valueOrNull?.map((r) => r.id).toList() ?? const <String>[];
       if (!listEquals(before, after)) _decisions.disarm();
     });
+    // The style setting changes the buttons' layout before the theme
+    // reaches this screen (cloud sync can switch it under the finger).
+    ref.listen<AppStyle>(appStyleProvider, (_, __) => _decisions.disarm());
     ref.listen<bool>(openPendingRequestedProvider, (_, asked) {
       if (asked) {
         WidgetsBinding.instance
@@ -471,6 +493,28 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
       }
     }
     final rail = layout.rail;
+    // Demo-only: a '+' to inject fresh incoming requests into the list —
+    // only where that list is, Vault › Pending; not in store screenshots.
+    final showFab = demoActive &&
+        !storeScreenshotBuild &&
+        _tabIndex == _vaultTab &&
+        _vaultView == VaultView.pending;
+    final demoFab = showFab
+        ? Semantics(
+            identifier: 'btn_add_demo',
+            child: FloatingActionButton(
+              heroTag: 'demo_add',
+              tooltip: l.demoAddRequest,
+              // Neutral: the accent is kept for Approve.
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              onPressed: () =>
+                  ref.read(authRequestsProvider.notifier).addDemoRequest(),
+              child: const Icon(Icons.add),
+            ),
+          )
+        : null;
     final scaffold = Scaffold(
       // Content scrolls UNDER the glass bar — the bar refracts it.
       extendBodyBehindAppBar: true,
@@ -497,54 +541,47 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
           ),
         ],
       ),
-      // Demo-only: a '+' to inject fresh incoming requests into the list —
-      // only where that list is, Vault › Pending; not in store screenshots.
-      floatingActionButton: demoActive &&
-              !storeScreenshotBuild &&
-              _tabIndex == _vaultTab &&
-              _vaultView == VaultView.pending
-          ? Semantics(
-              identifier: 'btn_add_demo',
-              child: FloatingActionButton(
-                heroTag: 'demo_add',
-                tooltip: l.demoAddRequest,
-                // Neutral: the accent is kept for Approve.
-                backgroundColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-                onPressed: () =>
-                    ref.read(authRequestsProvider.notifier).addDemoRequest(),
-                child: const Icon(Icons.add),
-              ),
-            )
-          : null,
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _VaultTab(
-            key: _vaultKey,
-            layout: layout,
-            selected: selected,
-            vanished: vanished,
-            selectedRequestId: _selectedRequestId,
-            onSelect: _select,
-            pickerKey: _vaultPickerKey,
-            view: _vaultView,
-            onViewChanged: (view) {
-              if (view != _vaultView) setState(() => _vaultView = view);
-            },
-            loadingRequestId: _loadingRequestId,
-            onApprove: _approve,
-            onDeny: _deny,
-            onDecisionMoved: _decisions.disarm,
-          ),
-          PinSection(
-            key: _pinKey,
-            twoPane: layout.isSplit,
-            // Asked only when the phone is closed (DUO-56).
-            wipeOnFold: () => ref.read(wipePinOnFoldProvider),
-          ),
-        ],
+      // One pane: Material's corner. Two panes: in the list's pane
+      // ([_VaultTab.listFab]), never over Verify and its buttons.
+      floatingActionButton: layout.isCompact ? demoFab : null,
+      // After the top bar for screen readers (see [kScreenOrder]).
+      body: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        sortKey: const OrdinalSortKey(1, name: kScreenOrder),
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _VaultTab(
+              key: _vaultKey,
+              layout: layout,
+              selected: selected,
+              vanished: vanished,
+              selectedRequestId: _selectedRequestId,
+              onSelect: _select,
+              pickerKey: _vaultPickerKey,
+              view: _vaultView,
+              onViewChanged: (view) {
+                if (view == _vaultView) return;
+                // Deny and Approve leave or come back (two panes): wait
+                // again before they take a tap.
+                _decisions.disarm();
+                setState(() => _vaultView = view);
+              },
+              loadingRequestId: _loadingRequestId,
+              onApprove: _approve,
+              onDeny: _deny,
+              onDecisionMoved: _decisions.disarm,
+              listFab: layout.isSplit ? demoFab : null,
+            ),
+            PinSection(
+              key: _pinKey,
+              twoPane: layout.isSplit,
+              // Asked only when the phone is closed (DUO-56).
+              wipeOnFold: () => ref.read(wipePinOnFoldProvider),
+            ),
+          ],
+        ),
       ),
     );
     // Always the same shape, rail or not, so the scaffold (and its pages)
@@ -554,52 +591,65 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          _ContentInsets(padding: layout.contentPadding, child: scaffold),
+          // The side rail (navigation) before the screen for screen
+          // readers, the top bar before the content inside it.
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            sortKey: const OrdinalSortKey(1, name: kScreenOrder),
+            child:
+                _ContentInsets(padding: layout.contentPadding, child: scaffold),
+          ),
           if (rail != null)
             Positioned.fill(
-              child: GlassSideRail(
-                rail: rail,
-                controller: _tabController,
-                // Under the title-only top bar where the rail has a column
-                // of its own; in the system's strip the status is lower.
-                clearTop: MediaQuery.paddingOf(context).top +
-                    GlassTopBar.toolbarHeight +
-                    kSideRailGap,
-                // HIG order: no Back/Close at this level; the primary action
-                // first, then the tabs, then the rest.
-                primary: [
-                  SideRailItem(
-                    icon: Icons.refresh,
-                    label: l.railRefresh,
-                    identifier: 'btn_refresh',
-                    // Stays in place on the PIN tab (dimmed) so the tabs do
-                    // not jump when switching.
-                    onPressed: _tabIndex == _pinTab
-                        ? null
-                        : () =>
-                            ref.read(authRequestsProvider.notifier).refresh(),
-                  ),
-                ],
-                tabs: [
-                  SideRailItem(
-                    icon: Icons.shield_outlined,
-                    label: l.vaultTab,
-                    identifier: 'tab_vault',
-                  ),
-                  SideRailItem(
-                    icon: Icons.dialpad,
-                    label: l.pinTab,
-                    identifier: 'tab_pin',
-                  ),
-                ],
-                secondary: [
-                  SideRailItem(
-                    icon: Icons.settings,
-                    label: l.settings,
-                    identifier: 'btn_open_settings',
-                    onPressed: _showSettings,
-                  ),
-                ],
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                sortKey: const OrdinalSortKey(0, name: kScreenOrder),
+                child: GlassSideRail(
+                  rail: rail,
+                  controller: _tabController,
+                  // Under the title-only top bar where the rail has a column
+                  // of its own; in the system's strip the status is lower.
+                  clearTop: MediaQuery.paddingOf(context).top +
+                      GlassTopBar.toolbarHeight +
+                      kSideRailGap,
+                  // HIG order: no Back/Close at this level; the primary action
+                  // first, then the tabs, then the rest.
+                  primary: [
+                    SideRailItem(
+                      icon: Icons.refresh,
+                      label: l.railRefresh,
+                      identifier: 'btn_refresh',
+                      // Stays in place on the PIN tab (dimmed) so the tabs do
+                      // not jump when switching.
+                      onPressed: _tabIndex == _pinTab
+                          ? null
+                          : () =>
+                              ref.read(authRequestsProvider.notifier).refresh(),
+                    ),
+                  ],
+                  tabs: [
+                    SideRailItem(
+                      icon: Icons.shield_outlined,
+                      label: l.vaultTab,
+                      identifier: 'tab_vault',
+                    ),
+                    SideRailItem(
+                      icon: Icons.dialpad,
+                      label: l.pinTab,
+                      identifier: 'tab_pin',
+                    ),
+                  ],
+                  secondary: [
+                    SideRailItem(
+                      icon: Icons.settings,
+                      label: l.settings,
+                      identifier: 'btn_open_settings',
+                      onPressed: _showSettings,
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -663,7 +713,13 @@ class _VaultTab extends ConsumerStatefulWidget {
     required this.onApprove,
     required this.onDeny,
     required this.onDecisionMoved,
+    this.listFab,
   });
+
+  /// Two panes: the demo's "+", floating at the bottom end corner of the
+  /// list's pane (the Scaffold's own would sit over the Verify pane, and
+  /// lift SnackBars above it); null = none.
+  final Widget? listFab;
 
   /// The window's layout: one list, or list and Verify pane.
   final AdaptiveLayout layout;
@@ -750,11 +806,19 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
       selected: widget.view,
       onSelected: widget.onViewChanged,
     );
+    // Pending: which server, and how many sign-ins wait (the mockups'
+    // list header), in every style and layout — under the picker, which
+    // stays where the PIN tab's tool picker is.
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [picker, _ListTitle(waiting: pending)],
+    );
     final layout = widget.layout;
     if (layout.isCompact) {
       return switch (widget.view) {
         VaultView.pending => _PendingView(
-            header: picker,
+            header: header,
             loadingRequestId: widget.loadingRequestId,
             onApprove: widget.onApprove,
             onDeny: widget.onDeny,
@@ -768,9 +832,9 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
       };
     }
 
-    final list = switch (widget.view) {
+    final listView = switch (widget.view) {
       VaultView.pending => _PendingView(
-          header: picker,
+          header: header,
           loadingRequestId: widget.loadingRequestId,
           onApprove: widget.onApprove,
           onDeny: widget.onDeny,
@@ -779,25 +843,43 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
         ),
       VaultView.history => _HistoryView(header: picker, inPane: true),
     };
+    // The demo's "+" over the list, at its pane's bottom end corner; the
+    // list keeps room for it at its foot.
+    final fab = widget.listFab;
+    final list = Stack(
+      children: [
+        Positioned.fill(child: listView),
+        if (fab != null)
+          Builder(builder: (context) {
+            // Inside the pane's own safe area (the seam side has none).
+            final padding = MediaQuery.paddingOf(context);
+            final rtl = Directionality.of(context) == TextDirection.rtl;
+            return PositionedDirectional(
+              end: 16 + (rtl ? padding.left : padding.right),
+              bottom: 16 + padding.bottom,
+              child: fab,
+            );
+          }),
+      ],
+    );
     final stacked = layout.tier == LayoutTier.splitHorizontal;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    // The demo '+' floats at the bottom end corner: over the Verify pane
-    // side by side, over the list when stacked (which already clears it).
-    final fab = demoActive && widget.view == VaultView.pending && !stacked
-        ? _fabClearance
-        : 0.0;
-    final verify = _VerifyArea(
-      selected: widget.selected,
-      vanished: widget.vanished,
-      loadingRequestId: widget.loadingRequestId,
-      onApprove: widget.onApprove,
-      onDeny: widget.onDeny,
-      showDecision: !stacked || !_readFits,
-      stacked: stacked,
-      onFitChanged: stacked ? _onReadFit : null,
-      seamSide: stacked ? const Offset(0, 1) : Offset(rtl ? 1 : -1, 0),
-      extraBottom: fab,
-    );
+    // History in the list: the Verify side has nothing to decide (no
+    // Deny, no Approve), only what the list is.
+    final history = widget.view == VaultView.history;
+    final verify = history
+        ? const _HistoryPanePlaceholder()
+        : _VerifyArea(
+            selected: widget.selected,
+            vanished: widget.vanished,
+            loadingRequestId: widget.loadingRequestId,
+            onApprove: widget.onApprove,
+            onDeny: widget.onDeny,
+            showDecision: !stacked || !_readFits,
+            stacked: stacked,
+            onFitChanged: stacked ? _onReadFit : null,
+            seamSide: stacked ? const Offset(0, 1) : Offset(rtl ? 1 : -1, 0),
+          );
     // The Verify half as a pane of its own (a style with a pane tint,
     // STY-04): a fill from the seam to the window's edge and a seam line,
     // under both panes.
@@ -835,26 +917,70 @@ class _VaultTabState extends ConsumerState<_VaultTab> {
       second: LayoutBuilder(
         builder: (context, constraints) => Column(
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
-              child: SingleChildScrollView(
-                child: _VerifyArea(
-                  selected: widget.selected,
-                  vanished: widget.vanished,
-                  loadingRequestId: widget.loadingRequestId,
-                  onApprove: widget.onApprove,
-                  onDeny: widget.onDeny,
-                  decisionOnly: true,
-                  // In the upper pane instead (see [_readFits]).
-                  showDecision: _readFits,
+            if (!history)
+              ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxHeight: constraints.maxHeight / 2),
+                child: SingleChildScrollView(
+                  child: _VerifyArea(
+                    selected: widget.selected,
+                    vanished: widget.vanished,
+                    loadingRequestId: widget.loadingRequestId,
+                    onApprove: widget.onApprove,
+                    onDeny: widget.onDeny,
+                    decisionOnly: true,
+                    // In the upper pane instead (see [_readFits]).
+                    showDecision: _readFits,
+                  ),
                 ),
               ),
-            ),
             Expanded(child: list),
           ],
         ),
       ),
     ));
+  }
+}
+
+/// The Verify side while the list shows History: a quiet placeholder,
+/// nothing to approve.
+class _HistoryPanePlaceholder extends StatelessWidget {
+  const _HistoryPanePlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Semantics(
+      identifier: 'verify_history_placeholder',
+      container: true,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.history,
+                size: 48,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(l.historyTab,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium),
+              const SizedBox(height: 6),
+              Text(
+                l.historyPaneHint,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -873,7 +999,6 @@ class _VerifyArea extends ConsumerWidget {
     this.stacked = false,
     this.onFitChanged,
     this.seamSide = const Offset(-1, 0),
-    this.extraBottom = 0,
   });
 
   final AuthRequest? selected;
@@ -886,7 +1011,6 @@ class _VerifyArea extends ConsumerWidget {
   final bool stacked;
   final ValueChanged<bool>? onFitChanged;
   final Offset seamSide;
-  final double extraBottom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -922,10 +1046,15 @@ class _VerifyArea extends ConsumerWidget {
       }
     }
     // What Approve asks for (DUO-69), said under the buttons: Touch ID on
-    // the iPhone Duo (a hinge), biometrics elsewhere.
+    // the iPhone Duo (a hinge), biometrics elsewhere — only when that
+    // prompt really comes ([_confirmApproval]): the check is on, this is
+    // not a demo, and the device can show it.
     final l = AppLocalizations.of(context)!;
     final duo = ref.watch(duoGeometryServiceProvider);
-    final asks = ref.watch(approveBiometricProvider);
+    final asks = ref.watch(approveBiometricProvider) &&
+        !demoActive &&
+        !ref.watch(runtimeDemoScopeProvider) &&
+        (ref.watch(approvePromptAvailableProvider).valueOrNull ?? false);
     return ValueListenableBuilder<DuoState?>(
       valueListenable: duo.state,
       builder: (context, state, _) => _pane(
@@ -972,7 +1101,6 @@ class _VerifyArea extends ConsumerWidget {
       stacked: stacked,
       onFitChanged: onFitChanged,
       seamSide: seamSide,
-      extraBottom: extraBottom,
     );
   }
 }
@@ -1023,6 +1151,58 @@ double refreshEdgeOffset(BuildContext context) =>
 /// margin the Scaffold keeps below it (16, on top of the home-indicator
 /// inset that [_listPadding] adds anyway) and a 16 pt gap above it.
 const double _fabClearance = 56 + 16 + 16;
+
+/// The list's title above the Vault picker: the server's host and how many
+/// sign-ins wait (mockups B, C), read as one line.
+class _ListTitle extends ConsumerWidget {
+  const _ListTitle({required this.waiting});
+
+  final int waiting;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
+    final url = ref.watch(sessionProvider).valueOrNull?.serverUrl;
+    final host = url == null ? null : Uri.tryParse(url)?.host;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return MergeSemantics(
+      child: Semantics(
+        identifier: 'text_list_title',
+        header: true,
+        child: Padding(
+          // Under the picker's tap margin; the text 14 pt above the first
+          // card, as the picker was.
+          padding:
+              const EdgeInsets.fromLTRB(20, 4, 20, SegmentedTabs.tapMargin),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (host != null && host.isNotEmpty)
+                Text(
+                  host,
+                  // A host reads left to right, at the line's start.
+                  textDirection: TextDirection.ltr,
+                  textAlign: rtl ? TextAlign.right : TextAlign.left,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall
+                      ?.copyWith(fontWeight: t.text.semibold),
+                ),
+              Text(
+                l.listWaiting(waiting),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// The Vault picker as a list's first item. The visible gap from its track
 /// to the first card (the picker's own tap margin, this padding and the
@@ -1515,6 +1695,7 @@ class _HistoryView extends ConsumerWidget {
       );
     }
 
+    final table = tokens.components.requestList == RequestListLayout.table;
     // The picker, history.length entries, a "Clear All" footer.
     return LayoutBuilder(
       builder: (context, constraints) => ListView.builder(
@@ -1523,7 +1704,18 @@ class _HistoryView extends ConsumerWidget {
         padding: _listPadding(context, width: constraints.maxWidth, bottom: 32),
         itemCount: history.length + 2,
         itemBuilder: (context, item) {
-          if (item == 0) return _ListHeader(header, cardMargin: 6);
+          if (item == 0) {
+            // A table style: the history under column titles, like the
+            // pending list (mockup B).
+            if (!table) return _ListHeader(header, cardMargin: 6);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ListHeader(header, cardMargin: 6),
+                const HistoryTableHeader(),
+              ],
+            );
+          }
           final index = item - 1;
           // Last item = "Clear All" button
           if (index == history.length) {
@@ -1549,9 +1741,26 @@ class _HistoryView extends ConsumerWidget {
               : l.responseTimeMinutes(
                   entry.responseTime.inMinutes, responseSeconds % 60);
 
+          final dismissKey =
+              ValueKey(entry.requestId + entry.respondedAt.toIso8601String());
+          if (table) {
+            return Dismissible(
+              key: dismissKey,
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: AlignmentDirectional.centerEnd,
+                padding: const EdgeInsetsDirectional.only(end: 20),
+                color: theme.colorScheme.error,
+                child: Icon(Icons.delete, color: tokens.palette.onDangerFill),
+              ),
+              onDismissed: (_) {
+                ref.read(historyProvider.notifier).removeAt(index);
+              },
+              child: HistoryTableRow(entry: entry, ago: ago),
+            );
+          }
           return Dismissible(
-            key:
-                ValueKey(entry.requestId + entry.respondedAt.toIso8601String()),
+            key: dismissKey,
             direction: DismissDirection.endToStart,
             // Directional: the swipe runs end-to-start, so the delete icon is
             // revealed at the END edge — the left in RTL.
@@ -1680,10 +1889,13 @@ class _HistoryView extends ConsumerWidget {
                         Expanded(
                           child: Text(
                             entry.fingerprint!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontFamily: tokens.text.mono,
-                              fontSize: tokens.text.footnote,
+                            style: tokens.text.weighted(
+                              (theme.textTheme.bodySmall ?? const TextStyle())
+                                  .copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontFamily: tokens.text.mono,
+                                fontSize: tokens.text.footnote,
+                              ),
                             ),
                             // Wraps, never cut: the whole phrase stays
                             // readable at 2.0x text (DUO-35).
@@ -1889,6 +2101,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   }
 }
 
+/// The Settings side panel's title row (its hairline shows once the
+/// settings scroll, FIN-P8).
+const Key settingsHeaderKey = ValueKey('settings_panel_header');
+
 class _SettingsSheet extends ConsumerWidget {
   final VoidCallback onLogout;
   final ScrollController scrollController;
@@ -1961,7 +2177,8 @@ class _SettingsSheet extends ConsumerWidget {
               width: 32,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.colorScheme.onSurfaceVariant.withAlpha(64),
+                color: theme.colorScheme.onSurfaceVariant
+                    .withValues(alpha: tokens.palette.handleAlpha),
                 borderRadius: BorderRadius.circular(tokens.shapes.indicator),
               ),
             ),
@@ -2052,7 +2269,10 @@ class _SettingsSheet extends ConsumerWidget {
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: theme.colorScheme.error,
-                side: BorderSide(color: theme.colorScheme.error.withAlpha(128)),
+                side: BorderSide(
+                    color: theme.colorScheme.error.withValues(
+                        alpha:
+                            AppTokens.of(context).palette.dangerOutlineAlpha)),
               ),
               onPressed: () {
                 Navigator.pop(context);
@@ -2067,9 +2287,33 @@ class _SettingsSheet extends ConsumerWidget {
       ],
     );
     if (!panel) return list;
+    // A hairline under the title row once the settings scroll under it.
+    final hairline = AppTokens.of(context).palette.panelHairline;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [header, Expanded(child: list)],
+      children: [
+        ListenableBuilder(
+          listenable: scrollController,
+          builder: (context, child) {
+            final scrolled = scrollController.hasClients &&
+                scrollController.position.hasPixels &&
+                scrollController.offset > 0;
+            return DecoratedBox(
+              key: settingsHeaderKey,
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: scrolled ? hairline : Colors.transparent,
+                  ),
+                ),
+              ),
+              child: child,
+            );
+          },
+          child: header,
+        ),
+        Expanded(child: list),
+      ],
     );
   }
 

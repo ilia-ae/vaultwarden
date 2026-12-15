@@ -90,7 +90,10 @@ class _UnlockShellState extends State<UnlockShell>
               ignoring: !widget.locked,
               child: ClipRect(
                 child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 44 * t, sigmaY: 44 * t),
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: palette.lockBlurSigma * t,
+                    sigmaY: palette.lockBlurSigma * t,
+                  ),
                   child: Container(
                     color: palette.lockVeil
                         .withValues(alpha: palette.lockVeilAlpha * t),

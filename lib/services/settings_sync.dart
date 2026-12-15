@@ -157,10 +157,15 @@ class SettingsSyncCoordinator {
   }
 
   void _applyRemote(SettingsSnapshot s) {
-    _ref.read(themeModeProvider.notifier).state = _parseTheme(s.themeMode);
+    // A demo build's DEMO_THEME / DEMO_STYLE stay for the run (store
+    // screenshots): the synced values do not replace them.
+    final demo = _ref.read(demoAppearanceProvider);
+    if (demo.theme == null) {
+      _ref.read(themeModeProvider.notifier).state = _parseTheme(s.themeMode);
+    }
     // A document without a (known) style leaves this device's as it is.
     final style = s.style;
-    if (style != null) {
+    if (style != null && demo.style == null) {
       _ref.read(appStyleProvider.notifier).state = appStyleNamed(style);
     }
     _ref.read(localeProvider.notifier).state = _parseLocale(s.locale);
@@ -192,14 +197,26 @@ class SettingsSyncCoordinator {
     _ref.read(settingsSyncServiceProvider).push(uid, s).catchError((_) {});
   }
 
-  /// The local settings as synced: a local "never lock" is not uploaded.
-  SettingsSnapshot _currentSnapshot() => SettingsSnapshot(
-        themeMode: _ref.read(themeModeProvider).name,
-        locale: _ref.read(localeProvider)?.toLanguageTag(),
-        lockTimeout: syncedLockTimeout(_ref.read(lockTimeoutProvider)),
-        pollInterval: sanitizePollInterval(_ref.read(pollIntervalProvider)),
-        style: _ref.read(appStyleProvider).name,
-      );
+  /// The local settings as synced: a local "never lock" is not uploaded,
+  /// and neither is a demo build's pinned theme or style — in their place
+  /// the cloud's value passes through unchanged (or, for a first upload,
+  /// the user's own saved one).
+  SettingsSnapshot _currentSnapshot() {
+    final demo = _ref.read(demoAppearanceProvider);
+    final saved = _ref.read(settingsServiceProvider);
+    final remote = _lastRemote;
+    return SettingsSnapshot(
+      themeMode: demo.theme == null
+          ? _ref.read(themeModeProvider).name
+          : remote?.themeMode ?? saved.themeMode.name,
+      locale: _ref.read(localeProvider)?.toLanguageTag(),
+      lockTimeout: syncedLockTimeout(_ref.read(lockTimeoutProvider)),
+      pollInterval: sanitizePollInterval(_ref.read(pollIntervalProvider)),
+      style: demo.style == null
+          ? _ref.read(appStyleProvider).name
+          : remote?.style ?? saved.style.name,
+    );
+  }
 
   static ThemeMode _parseTheme(String s) => switch (s) {
         'light' => ThemeMode.light,

@@ -341,7 +341,8 @@ class _ClientCertificateSectionState
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final palette = AppTokens.of(context).palette;
-    final warning = palette.warning;
+    // Status icons in the text-safe tones (≥ 3:1 on white, FIN-P11).
+    final warning = palette.pinWarningText;
     final info = _info;
     final hasOrigin = _origin != null;
     final canAct = widget.enabled && hasOrigin && !_busy && !_loading;
@@ -362,7 +363,7 @@ class _ClientCertificateSectionState
       iconColor = warning;
     } else {
       icon = Icons.verified_user_outlined;
-      iconColor = palette.success;
+      iconColor = palette.successText;
     }
 
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -448,7 +449,7 @@ class _ClientCertificateSectionState
                     ? Icons.error_outline
                     : Icons.check_circle_outline,
                 size: 16,
-                color: _statusIsError ? cs.error : palette.success,
+                color: _statusIsError ? cs.error : palette.successText,
               ),
               const SizedBox(width: 6),
               Expanded(

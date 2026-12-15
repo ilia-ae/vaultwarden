@@ -1406,5 +1406,21 @@
   "requestTableTimeLeft": "Time left",
   "@requestTableTimeLeft": {
     "description": "Request table: column header (countdown)."
-  }
+  },
+  "listWaiting": "{count, plural, =0{No sign-ins waiting} =1{1 sign-in waiting} other{{count} sign-ins waiting}}",
+  "@listWaiting": {"description": "List header under the server's host: how many login requests wait (mockup C).", "placeholders": {"count": {"type": "int"}}},
+  "verifyIsThisYou": "Is this you?",
+  "@verifyIsThisYou": {"description": "Daylight Verify pane: the question above the request."},
+  "verifySameWords": "Same words on your other screen?",
+  "@verifySameWords": {"description": "Daylight Verify pane: label above the fingerprint phrase."},
+  "approveYes": "Yes, approve",
+  "@approveYes": {"description": "Daylight: the Approve button, answering 'Is this you?'."},
+  "denyNo": "No, deny",
+  "@denyNo": {"description": "Daylight: the Deny button, answering 'Is this you?'."},
+  "pinShiftMoreLink": "Direction, notes and threat model",
+  "@pinShiftMoreLink": {"description": "PIN Shift, folded (dense) layout: a link under the result that scrolls to the settings and notes cards (mockups A–C)."},
+  "historyPaneHint": "Answered sign-in requests. Nothing here needs a decision.",
+  "@historyPaneHint": {"description": "Two panes, History shown: the Verify pane's placeholder (no Approve)."},
+  "requestTableAnswer": "Answer",
+  "@requestTableAnswer": {"description": "History table (Console): column header — approved or denied, and when."}
 }

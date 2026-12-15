@@ -1092,5 +1092,13 @@
   "requestedAgo": "{ago}发起",
   "requestTableDevice": "设备",
   "requestTableAddress": "地址",
-  "requestTableTimeLeft": "剩余时间"
+  "requestTableTimeLeft": "剩余时间",
+  "listWaiting": "{count, plural, =0{没有等待中的登录} other{{count} 个登录等待处理}}",
+  "verifyIsThisYou": "是你吗？",
+  "verifySameWords": "另一块屏幕上是相同的词吗？",
+  "approveYes": "是，批准",
+  "denyNo": "否，拒绝",
+  "pinShiftMoreLink": "方向、说明与威胁模型",
+  "historyPaneHint": "已答复的登录请求。这里没有需要你决定的事项。",
+  "requestTableAnswer": "处理结果"
 }

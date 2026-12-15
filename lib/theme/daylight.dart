@@ -49,8 +49,9 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
 
   final success = dark ? const Color(0xFF6CC48A) : const Color(0xFF1E8E3E);
   final successText = dark ? const Color(0xFF6CC48A) : const Color(0xFF116329);
-  final warning = dark ? const Color(0xFFE8A55A) : const Color(0xFFC2410C);
-  final warningText = dark ? const Color(0xFFE8A55A) : const Color(0xFFA8380A);
+  // Warnings in amber, clearly apart from the red of errors and Deny.
+  final warning = dark ? const Color(0xFFE8A55A) : const Color(0xFFB45309);
+  final warningText = dark ? const Color(0xFFE8A55A) : const Color(0xFF92400E);
   final danger = dark ? const Color(0xFFF2766B) : const Color(0xFFC4281C);
   final info = dark ? const Color(0xFF86A9F0) : const Color(0xFF0A4FBF);
 
@@ -94,7 +95,8 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
     success: success,
     successText: successText,
     warning: warning,
-    approvedMark: success,
+    // The history's "Approved" is text too: the text-safe green.
+    approvedMark: successText,
     // Dark ink on the light dark-theme red (6:1), white on the deep one.
     onDangerFill: dark ? const Color(0xFF1B1A19) : Colors.white,
     trustFrameAlpha: 0.9,
@@ -120,6 +122,13 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
     demoRibbon: Colors.deepOrange,
     // Calm, neutral device tiles (mockup C): no brand colours.
     brandTints: const {},
+    // Fields: a step darker than the raised grey, so the box reads on the
+    // white card (light); the raised tone in the dark.
+    fieldFill: dark ? raised : const Color(0xFFE8EAEF),
+    // A PIN result's inverse card (mockup C): on the dark page a softer,
+    // warm paper instead of white; on the light page a cool ink, not the
+    // warm charcoal.
+    inverseCard: dark ? const Color(0xFF121318) : const Color(0xFFE9E6E1),
   );
 
   LiquidGlassSettings flat(Color c) => LiquidGlassSettings(
@@ -179,7 +188,9 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
       micro: 10,
       medium: FontWeight.w500,
       semibold: FontWeight.w600,
-      bold: FontWeight.w800,
+      // w700, not heavier: iOS Bold Text sets text in w700 (Flutter's
+      // boldText), which would make a w800 title lighter.
+      bold: FontWeight.w700,
       titleTracking: -0.6,
       codeTracking: 6,
       digitTracking: 1,
@@ -189,7 +200,7 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
       phraseTile: 26,
       eyebrowTracking: 0,
       barTitle: 32,
-      barTitleWeight: FontWeight.w800,
+      barTitleWeight: FontWeight.w700,
       materialDelta: 1,
       eyebrowCaps: false,
     ),
@@ -260,6 +271,9 @@ AppTokens daylightTokens(Brightness brightness, {bool highContrast = false}) {
       inverseResult: true,
       stackDecision: true,
       filledFields: true,
+      capsuleChips: false,
+      askCopy: true,
+      railIndicator: RailIndicator.pill,
     ),
   );
 }

@@ -196,12 +196,121 @@ class AppPalette {
     required this.panelBarrier,
     required this.lockVeil,
     required this.lockVeilAlpha,
+    this.lockBlurSigma = 44,
+    this.subtleFillAlpha = 0.5,
+    this.dividerAlpha = 0.5,
+    this.dangerOutlineAlpha = 128 / 255,
+    this.dangerFrameAlpha = 0.6,
+    this.cellOutlineAlpha = 0.55,
+    this.bannerOutlineAlpha = 0.45,
+    this.chipOutlineAlpha = 0.5,
+    this.pillOutlineAlpha = 0.6,
+    this.scrimAlpha = 0.88,
+    this.handleAlpha = 64 / 255,
+    this.faintTextAlpha = 0.6,
+    this.disabledAlpha = 0.38,
+    this.ringTrackAlpha = 0.45,
+    this.selectedFrameAlpha = 0.55,
+    this.fieldFill,
+    this.inverseCard,
+    this.resultFrameAlpha = 0.35,
     required this.skeleton,
     required this.snackBar,
     required this.onSnackBar,
     required this.demoRibbon,
     required this.brandTints,
   });
+
+  /// This palette as a PIN result's inverse card in the other brightness
+  /// ([AppComponents.inverseResult]): [inverseCard] as the card's surface
+  /// when the style sets one.
+  AppPalette asInverse() {
+    final surface = inverseCard;
+    if (surface == null) return this;
+    return _withCard(surface);
+  }
+
+  AppPalette _withCard(Color surface) {
+    final card = surface;
+    final cardOpaque = surface;
+    return AppPalette(
+      seed: seed,
+      schemeVariant: schemeVariant,
+      surfaceContainer: surfaceContainer,
+      accent: accent,
+      onAccent: onAccent,
+      textPrimary: textPrimary,
+      textSecondary: textSecondary,
+      mutedLabelAlpha: mutedLabelAlpha,
+      mutedLabelAlphaHighContrast: mutedLabelAlphaHighContrast,
+      surface: surface,
+      surfaceRaised: surfaceRaised,
+      outline: outline,
+      outlineVariant: outlineVariant,
+      danger: danger,
+      onDanger: onDanger,
+      sceneBase: sceneBase,
+      sceneGlows: sceneGlows,
+      sceneGrain: sceneGrain,
+      card: card,
+      cardOpaque: cardOpaque,
+      hairline: hairline,
+      hairlineHighContrast: hairlineHighContrast,
+      raisedHairline: raisedHairline,
+      panelHairline: panelHairline,
+      segmentTrack: segmentTrack,
+      segmentThumb: segmentThumb,
+      pillSelected: pillSelected,
+      selectedFrame: selectedFrame,
+      paneTint: paneTint,
+      seamLine: seamLine,
+      success: success,
+      successText: successText,
+      warning: warning,
+      approvedMark: approvedMark,
+      onDangerFill: onDangerFill,
+      trustFrameAlpha: trustFrameAlpha,
+      unknownTrustAlpha: unknownTrustAlpha,
+      statusTintAlpha: statusTintAlpha,
+      noticeTintAlpha: noticeTintAlpha,
+      iconTileTintAlpha: iconTileTintAlpha,
+      pinOk: pinOk,
+      pinWarning: pinWarning,
+      pinDanger: pinDanger,
+      pinInfo: pinInfo,
+      pinOkText: pinOkText,
+      pinWarningText: pinWarningText,
+      pinInfoText: pinInfoText,
+      pinEmptyBorder: pinEmptyBorder,
+      pinEmptyText: pinEmptyText,
+      panelBarrier: panelBarrier,
+      lockVeil: lockVeil,
+      lockVeilAlpha: lockVeilAlpha,
+      lockBlurSigma: lockBlurSigma,
+      subtleFillAlpha: subtleFillAlpha,
+      dividerAlpha: dividerAlpha,
+      dangerOutlineAlpha: dangerOutlineAlpha,
+      dangerFrameAlpha: dangerFrameAlpha,
+      cellOutlineAlpha: cellOutlineAlpha,
+      bannerOutlineAlpha: bannerOutlineAlpha,
+      chipOutlineAlpha: chipOutlineAlpha,
+      pillOutlineAlpha: pillOutlineAlpha,
+      scrimAlpha: scrimAlpha,
+      handleAlpha: handleAlpha,
+      faintTextAlpha: faintTextAlpha,
+      disabledAlpha: disabledAlpha,
+      ringTrackAlpha: ringTrackAlpha,
+      selectedFrameAlpha: selectedFrameAlpha,
+      fieldFill: fieldFill,
+      inverseCard: inverseCard,
+      resultFrameAlpha: resultFrameAlpha,
+      skeleton: skeleton,
+      snackBar: snackBar,
+      onSnackBar: onSnackBar,
+      demoRibbon: demoRibbon,
+      brandTints: brandTints,
+    );
+  }
 
   // ── Material roles (→ colorScheme) ──────────────────────────────────────
 
@@ -331,6 +440,66 @@ class AppPalette {
   /// The lock veil's colour and its opacity when fully locked.
   final Color lockVeil;
   final double lockVeilAlpha;
+
+  /// The lock veil's blur (its sigma) when fully locked.
+  final double lockBlurSigma;
+
+  // ── Opacities of derived colours ───────────────────────────────────────
+  // A role colour at one of these opacities: the same in every style
+  // unless a style sets its own.
+
+  /// A soft fill: the raised surface behind a code box or a vector cell.
+  final double subtleFillAlpha;
+
+  /// Table rules and dividers (outlineVariant).
+  final double dividerAlpha;
+
+  /// The outline of a destructive outlined button (Log out, Wipe all).
+  final double dangerOutlineAlpha;
+
+  /// The frame of a card that reports an error (a session that ended).
+  final double dangerFrameAlpha;
+
+  /// A coloured cell's outline (the PIN tools' digit and word cells).
+  final double cellOutlineAlpha;
+
+  /// A warning banner's outline, and a warning chip's.
+  final double bannerOutlineAlpha;
+  final double chipOutlineAlpha;
+
+  /// An unselected option pill's outline.
+  final double pillOutlineAlpha;
+
+  /// The surface over a result while a message covers it (Copied).
+  final double scrimAlpha;
+
+  /// The bottom sheet's drag handle.
+  final double handleAlpha;
+
+  /// Text that only labels the build (the version line).
+  final double faintTextAlpha;
+
+  /// A disabled control's label and icon (Material's 38 %).
+  final double disabledAlpha;
+
+  /// The countdown ring's track.
+  final double ringTrackAlpha;
+
+  /// A filled text field's box ([AppComponents.filledFields]); null = the
+  /// raised surface.
+  final Color? fieldFill;
+
+  /// The accent's opacity in a result card's frame
+  /// ([AppComponents.resultAccentFrame]).
+  final double resultFrameAlpha;
+
+  /// The card's surface when this palette serves as a PIN result's inverse
+  /// card ([asInverse]); null = [card].
+  final Color? inverseCard;
+
+  /// The selected request's frame where the style sets no
+  /// [selectedFrame]: the text colour at this opacity.
+  final double selectedFrameAlpha;
 
   /// The lock skeleton's silhouettes.
   final Color skeleton;
@@ -555,24 +724,53 @@ class AppTypography {
   /// titles); 0 = Material's own scale.
   final double materialDelta;
 
+  /// Whether [mono] is the bundled variable font (JetBrains Mono): its
+  /// weights live on the 'wght' axis, which a [FontWeight] alone does not
+  /// move — see [weighted].
+  bool get monoIsVariable => mono == kAppMonoFamily;
+
+  /// The 'wght' axis for [weight] when [mono] is variable; null otherwise
+  /// (a static face picks its weight from [TextStyle.fontWeight]). For a
+  /// span that changes only the weight of a mono parent.
+  List<FontVariation>? monoAxes(FontWeight weight) =>
+      monoIsVariable ? [FontVariation('wght', weight.value.toDouble())] : null;
+
+  /// [style] with its weight on the variable mono's 'wght' axis too, when it
+  /// is set in that family (regular when it names no weight), so w500 and
+  /// w600 render as their true weights. Call it last: a later
+  /// `copyWith(fontWeight:)` leaves the axis behind.
+  TextStyle weighted(TextStyle style) =>
+      style.fontFamily == mono && monoIsVariable
+          ? style.copyWith(
+              fontVariations: monoAxes(style.fontWeight ?? FontWeight.w400))
+          : style;
+
+  /// What a screen reader says for [original] shown as [shown] (a label
+  /// in capitals, an eyebrow): the words as written — capitals can be
+  /// spelled out letter by letter — or null when they are the same.
+  static String? spoken(String original, String shown) =>
+      shown == original ? null : original;
+
   /// The top bar's [title] as this style sets it.
   String barTitleText(String title) =>
       barTitleMono ? title.toUpperCase() : title;
 
-  /// The top bar's title style from [base].
-  TextStyle? barTitleStyle(TextStyle? base) => barTitleMono
-      ? base?.copyWith(
-          fontFamily: mono,
-          fontFamilyFallback: monoFallback,
-          fontSize: barTitle,
-          fontWeight: barTitleWeight,
-          letterSpacing: labelTracking,
-        )
-      : base?.copyWith(
-          fontSize: barTitle,
-          fontWeight: barTitleWeight,
-          letterSpacing: titleTracking,
-        );
+  /// The top bar's title style from [base]; [tight] drops a mono title's
+  /// tracking (large text, where every point of width counts).
+  TextStyle? barTitleStyle(TextStyle? base, {bool tight = false}) =>
+      barTitleMono
+          ? weighted((base ?? const TextStyle()).copyWith(
+              fontFamily: mono,
+              fontFamilyFallback: monoFallback,
+              fontSize: barTitle,
+              fontWeight: barTitleWeight,
+              letterSpacing: tight ? base?.letterSpacing : labelTracking,
+            ))
+          : base?.copyWith(
+              fontSize: barTitle,
+              fontWeight: barTitleWeight,
+              letterSpacing: titleTracking,
+            );
 
   /// [text] as a small label in this style's [labelStyle]: as written
   /// ([LabelStyle.sentence]) or in capitals ([LabelStyle.monoCaps]).
@@ -585,11 +783,11 @@ class AppTypography {
   /// ([LabelStyle.sentence]), or monospaced with [labelTracking].
   TextStyle? label(TextStyle? base) => switch (labelStyle) {
         LabelStyle.sentence => base,
-        LabelStyle.monoCaps => (base ?? const TextStyle()).copyWith(
+        LabelStyle.monoCaps => weighted((base ?? const TextStyle()).copyWith(
             fontFamily: mono,
             fontFamilyFallback: monoFallback,
             letterSpacing: labelTracking,
-          ),
+          )),
       };
 
   /// An eyebrow (see [eyebrowTracking]): [text] in capitals, without a
@@ -616,14 +814,14 @@ class AppTypography {
     Color? color,
     double? letterSpacing,
   }) =>
-      TextStyle(
+      weighted(TextStyle(
         fontFamily: mono,
         fontFamilyFallback: monoFallback,
         fontSize: size,
         fontWeight: weight ?? semibold,
         color: color,
         letterSpacing: letterSpacing,
-      );
+      ));
 }
 
 /// Navigation and overlay chrome: glass or flat.
@@ -760,7 +958,39 @@ class AppComponents {
     this.inverseResult = false,
     this.stackDecision = false,
     this.filledFields = false,
+    this.capsuleChips = true,
+    this.digitLine = false,
+    this.askCopy = false,
+    this.railIndicator = RailIndicator.underline,
+    this.resultAccentFrame = false,
+    this.inkSwitches = false,
   });
+
+  /// Whether switches are tinted in the ink (on every platform: Console's
+  /// monochrome, mockup B); false = the platform's (iOS green) on Apple,
+  /// the ink elsewhere.
+  final bool inkSwitches;
+
+  /// Whether a PIN tool's result card is framed in the accent in the dense
+  /// (folded) layout (Night Glass, mockup A-folded-pin).
+  final bool resultAccentFrame;
+
+  /// How the side rail marks its active tab.
+  final RailIndicator railIndicator;
+
+  /// Whether the Verify pane talks to the user (Daylight, mockup C): "Is
+  /// this you?" above the request, "Same words on your other screen?" over
+  /// the phrase, and "Yes, approve" / "No, deny"; false = the plain labels.
+  final bool askCopy;
+
+  /// Whether a PIN is shown as ONE bordered line of digits in groups of
+  /// four ("2468 0246", Console, mockup B); false = a cell per digit.
+  final bool digitLine;
+
+  /// Whether status chips (a PIN tool's warning) are capsules; false =
+  /// rounded rectangles ([AppShapes.control]) whose icon sits by the first
+  /// line, for chips that wrap (Daylight's larger text).
+  final bool capsuleChips;
 
   /// Whether text fields are soft filled boxes without an outline until
   /// focused (Daylight); false = outlined fields.
