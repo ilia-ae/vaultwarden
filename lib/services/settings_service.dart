@@ -24,6 +24,8 @@ class SettingsService {
   static const _kWipePinOnFold = 'settings.wipe_pin_on_fold';
   static const _kLockOnFold = 'settings.lock_on_fold';
   static const _kLiveActivities = 'settings.live_activities';
+  static const _kWordIndexes = 'verify.word_indexes';
+  static const _kDeskKeepAwake = 'settings.desk_keep_awake';
 
   /// Loads the backing store. Call once during app startup.
   static Future<SettingsService> create() async =>
@@ -111,6 +113,22 @@ class SettingsService {
 
   Future<void> setLiveActivities(bool enabled) =>
       _prefs.setBool(_kLiveActivities, enabled);
+
+  // ── Verify (DESIGN.md §5.6): which word each pending request asks for ──
+
+  /// JSON map request id → word number (1–5); not a secret (the words are
+  /// not stored), local only.
+  String? get wordIndexes => _prefs.getString(_kWordIndexes);
+
+  Future<void> setWordIndexes(String json) =>
+      _prefs.setString(_kWordIndexes, json);
+
+  // ── Desk keep-awake (§11 decision 11; off by default; local only) ──
+
+  bool get deskKeepAwake => _prefs.getBool(_kDeskKeepAwake) ?? false;
+
+  Future<void> setDeskKeepAwake(bool enabled) =>
+      _prefs.setBool(_kDeskKeepAwake, enabled);
 }
 
 /// Decodes a BCP-47 tag (produced by [Locale.toLanguageTag]) back into a

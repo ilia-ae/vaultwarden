@@ -39,16 +39,14 @@ import '../widgets/option_pills.dart';
 import '../widgets/segmented_tabs.dart';
 import '../widgets/verify_pane.dart';
 import 'pin/pin_section.dart';
+import '../ui/home/home_state.dart' show demoStartTabProvider;
+export '../ui/home/home_state.dart' show demoStartTabProvider;
 import 'pin/pin_widgets.dart' show PinSwitchRow;
 import '../theme/app_tokens.dart';
 
 /// What the Vault tab shows, switched by the segmented tabs at its top.
 enum VaultView { pending, history }
 
-/// Where the requests screen opens in a demo build (`DEMO_TAB`, see
-/// [demoStartTab]); taken once: the screen clears it when it got there.
-final demoStartTabProvider =
-    StateProvider<DemoStartTab?>((ref) => demoStartTab);
 
 /// The main screen: a Vault tab (login-with-device requests, with its
 /// Pending/History segmented tabs) and the PIN tools tab.

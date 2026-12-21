@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../glass.dart' show systemOverlayStyleFor;
 import 'app_tokens.dart';
+import 'ds.dart';
 
 /// Floating, rounded, dark translucent SnackBar — same in light and dark so the
 /// default Material 3 light bar never jars against the dark theme.
@@ -74,7 +75,7 @@ ThemeData appTheme(
     // The AppBackground scene shows through every screen.
     scaffoldBackgroundColor: Colors.transparent,
     fontFamily: tokens.text.uiFamily,
-    extensions: [tokens],
+    extensions: [tokens, Ds.resolve(brightness, highContrast: highContrast)],
     snackBarTheme: _snackBarTheme(tokens),
     dialogTheme: _dialogTheme(tokens),
     // A transparent AppBar would otherwise pick light icons (it reads

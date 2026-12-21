@@ -9,6 +9,7 @@ import '../app.dart';
 import '../demo_fixtures.dart';
 import '../models/auth_request.dart';
 import '../models/hub_event.dart';
+import '../models/risk.dart';
 import '../models/server_environment.dart';
 import '../models/settings_snapshot.dart';
 import '../models/user_session.dart';
@@ -22,6 +23,26 @@ final authRequestsProvider =
     AsyncNotifierProvider<AuthRequestsNotifier, List<AuthRequest>>(
   AuthRequestsNotifier.new,
 );
+
+/// What the Requests status header says (DESIGN.md §5.13): when the list
+/// was last fetched, whether the last fetch failed, and a fetch in flight.
+@immutable
+class RequestsWatch {
+  const RequestsWatch({this.lastChecked, this.offline = false, this.checking = false});
+
+  final DateTime? lastChecked;
+  final bool offline;
+  final bool checking;
+
+  RequestsWatch copyWith({bool? offline, bool? checking}) => RequestsWatch(
+        lastChecked: lastChecked,
+        offline: offline ?? this.offline,
+        checking: checking ?? this.checking,
+      );
+}
+
+final requestsWatchProvider =
+    StateProvider<RequestsWatch>((_) => const RequestsWatch());
 
 /// The local clock used for the 5-minute window checks (tests override it
 /// with fake time; the server clock offset is applied by [AuthRequest]).
@@ -213,11 +234,37 @@ class AuthRequestsNotifier extends AsyncNotifier<List<AuthRequest>> {
 
   Future<List<AuthRequest>> _fetchRequests() async {
     // F7: demo never reaches the API.
-    if (demoActive) return state.valueOrNull ?? const [];
+    if (demoActive) {
+      _watch((w) => RequestsWatch(lastChecked: _now()));
+      return state.valueOrNull ?? const [];
+    }
     if (_session == null) return const [];
     // The API fills the fingerprint per request (null for a malformed key)
     // and drops answered/expired requests (A1, F5, F8).
-    return ref.read(apiServiceProvider).getPendingRequests();
+    _watch((w) => w.copyWith(checking: true));
+    try {
+      final result = await ref.read(apiServiceProvider).getPendingRequests();
+      _watch((w) => RequestsWatch(lastChecked: _now()));
+      return result;
+    } catch (_) {
+      _watch((w) => w.copyWith(checking: false, offline: true));
+      rethrow;
+    }
+  }
+
+  /// Updates what the status header says (Listening / Offline / Checking).
+  ///
+  /// Deferred to a microtask: the first fetch runs inside [build], where a
+  /// provider may not modify another one.
+  void _watch(RequestsWatch Function(RequestsWatch) f) {
+    scheduleMicrotask(() {
+      try {
+        final n = ref.read(requestsWatchProvider.notifier);
+        n.state = f(n.state);
+      } catch (_) {
+        // Disposed meanwhile (logout): nothing to show.
+      }
+    });
   }
 
   void _startHub(UserSession session) {
@@ -277,6 +324,12 @@ class AuthRequestsNotifier extends AsyncNotifier<List<AuthRequest>> {
     final now = _now();
     final actionable = requests.where((r) => r.isActionableAt(now)).toList();
     if (actionable.length != requests.length) {
+      // Timed out unanswered here: History shows them as Expired (§9 B09).
+      for (final r in requests) {
+        if (!r.isActionableAt(now) && r.isUnanswered && r.hasCreationDate) {
+          _recordHistory(r, approved: false, expired: true);
+        }
+      }
       state = AsyncData(actionable); // listenSelf reschedules
     } else {
       _scheduleExpirySweep(requests);
@@ -514,15 +567,26 @@ class AuthRequestsNotifier extends AsyncNotifier<List<AuthRequest>> {
     state = AsyncData([...requests]..removeWhere((r) => r.id == id));
   }
 
-  void _recordHistory(AuthRequest request, {required bool approved}) {
+  void _recordHistory(
+    AuthRequest request, {
+    required bool approved,
+    bool expired = false,
+  }) {
+    final history = ref.read(historyProvider);
+    final now = _now();
     ref.read(historyProvider.notifier).add(HistoryEntry(
           requestId: request.id,
           deviceType: request.requestDeviceType,
           ipAddress: request.requestIpAddress,
           fingerprint: request.fingerprint,
           approved: approved,
-          respondedAt: DateTime.now(),
+          respondedAt: now,
           requestCreatedAt: request.creationDate,
+          expired: expired,
+          // The signal it carried when answered ("At the time", §9 B43).
+          signal: signalFor(request, history).level.name,
+          deviceTypeValue: request.requestDeviceTypeValue,
+          answerTime: expired ? null : request.age(now),
         ));
   }
 
@@ -548,9 +612,25 @@ class HistoryEntry {
   final String deviceType;
   final String ipAddress;
   final String? fingerprint;
+
+  /// Approved; false = denied (or, with [expired], never answered).
   final bool approved;
   final DateTime respondedAt;
   final DateTime requestCreatedAt;
+
+  /// The request timed out unanswered on this phone (DESIGN.md §9 B09).
+  final bool expired;
+
+  /// The IP signal when it was answered ([RiskLevel] name), for "At the
+  /// time" in History detail. Null for entries of older builds.
+  final String? signal;
+
+  /// Bitwarden `DeviceType` value when the server sent it.
+  final int? deviceTypeValue;
+
+  /// Time to answer, measured on the server clock (creation → answer).
+  /// Null for entries of older builds.
+  final Duration? answerTime;
 
   const HistoryEntry({
     required this.requestId,
@@ -560,10 +640,17 @@ class HistoryEntry {
     required this.approved,
     required this.respondedAt,
     required this.requestCreatedAt,
+    this.expired = false,
+    this.signal,
+    this.deviceTypeValue,
+    this.answerTime,
   });
 
-  /// How long between request creation and our response.
-  Duration get responseTime => respondedAt.difference(requestCreatedAt);
+  /// How long between request creation and our response. Newer entries
+  /// carry it measured on the server clock; older ones fall back to the
+  /// local-vs-server difference.
+  Duration get responseTime =>
+      answerTime ?? respondedAt.difference(requestCreatedAt);
 
   Map<String, dynamic> toJson() => {
         'requestId': requestId,
@@ -573,6 +660,10 @@ class HistoryEntry {
         'approved': approved,
         'respondedAt': respondedAt.toIso8601String(),
         'requestCreatedAt': requestCreatedAt.toIso8601String(),
+        if (expired) 'expired': true,
+        if (signal != null) 'signal': signal,
+        if (deviceTypeValue != null) 'deviceTypeValue': deviceTypeValue,
+        if (answerTime != null) 'answerMs': answerTime!.inMilliseconds,
       };
 
   factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
@@ -586,6 +677,13 @@ class HistoryEntry {
         requestCreatedAt: DateTime.parse(json['requestCreatedAt'] as String? ??
             json['respondedAt'] as String? ??
             json['timestamp'] as String),
+        expired: json['expired'] == true,
+        signal: json['signal'] is String ? json['signal'] as String : null,
+        deviceTypeValue:
+            json['deviceTypeValue'] is int ? json['deviceTypeValue'] as int : null,
+        answerTime: json['answerMs'] is int
+            ? Duration(milliseconds: json['answerMs'] as int)
+            : null,
       );
 }
 

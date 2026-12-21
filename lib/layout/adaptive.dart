@@ -240,6 +240,7 @@ class AdaptiveLayout {
     required this.railEdge,
     this.rail,
     this.reduceTransparency = false,
+    this.hinge = HingeStatus.unknown,
   });
 
   /// The window (logical pt) and its safe-area insets.
@@ -275,6 +276,10 @@ class AdaptiveLayout {
   /// The bridge reports Reduce Transparency (DUO-33).
   final bool reduceTransparency;
 
+  /// The Duo's hinge as last reported (Stand vs Desk, DESIGN.md §4.4);
+  /// [HingeStatus.unknown] without the bridge.
+  final HingeStatus hinge;
+
   /// The insets the content keeps: [padding], with the rail's edge widened
   /// when the rail takes a column of its own.
   EdgeInsets get contentPadding => rail?.contentPadding(padding) ?? padding;
@@ -306,11 +311,12 @@ class AdaptiveLayout {
       other.foldMeasured == foldMeasured &&
       other.railEdge == railEdge &&
       other.rail == rail &&
-      other.reduceTransparency == reduceTransparency;
+      other.reduceTransparency == reduceTransparency &&
+      other.hinge == hinge;
 
   @override
   int get hashCode => Object.hash(size, padding, tier, Object.hashAll(panes),
-      seam, foldMeasured, railEdge, rail, reduceTransparency);
+      seam, foldMeasured, railEdge, rail, reduceTransparency, hinge);
 
   @override
   String toString() => 'AdaptiveLayout($tier, size: $size, padding: $padding, '
@@ -354,6 +360,7 @@ AdaptiveLayout computeLayout(
       railEdge: railEdge,
       rail: rail,
       reduceTransparency: reduceTransparency,
+      hinge: geometry?.hinge ?? HingeStatus.unknown,
     );
   }
 
@@ -393,6 +400,7 @@ AdaptiveLayout computeLayout(
     railEdge: railEdge,
     rail: rail,
     reduceTransparency: reduceTransparency,
+    hinge: geometry?.hinge ?? HingeStatus.unknown,
   );
 }
 
