@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Duo Stand: PIN Shift typing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font:inherit}
+button{color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+input{color:inherit;background:none;border:0;outline:0;margin:0;padding:0}
+input::placeholder{color:#98989F;opacity:1}
+svg{display:block;flex:none}
+.m{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 669px; height: 951px; position: relative; overflow: hidden; background: #000000; color: #FFFFFF; font-family: Inter, -apple-system, system-ui, sans-serif">
+  <div style="position:absolute;left:0;top:0;width:669px;height:475px;background:#1C1C1E"></div>
+  <div aria-hidden="true" style="position:absolute;left:0;top:475px;width:669px;border-top:1px dashed rgba(255,255,255,0.15)"></div>
+
+  <div style="position:absolute;left:24px;top:10px;font-size:15px;line-height:20px;font-weight:600">9:41</div>
+  <svg style="position:absolute;left:621px;top:15px" width="24" height="11" viewBox="0 0 25 12" aria-hidden="true"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="rgba(255,255,255,0.4)"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5" fill="#FFFFFF"/><rect x="23" y="4" width="2" height="4" rx="1" fill="rgba(255,255,255,0.4)"/></svg>
+
+  <button aria-label="Back" style="position:absolute;left:24px;top:46px;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:rgba(58,58,60,0.58);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12),0 8px 24px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.10);backdrop-filter:blur(20px) saturate(160%)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button aria-haspopup="menu" aria-label="PIN Shift, switch tool" style="position:absolute;left:76px;top:44px;height:44px;display:flex;align-items:center;gap:6px"><span style="font-size:20px;line-height:25px;font-weight:600;letter-spacing:-0.3px">PIN Shift</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button aria-label="Wipe" style="position:absolute;left:605px;top:46px;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;background:rgba(58,58,60,0.58);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12),0 8px 24px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.10);backdrop-filter:blur(20px) saturate(160%)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5l5 5-9 9H6l-2.5-2.5z"/><path d="M9 9.5l5 5"/><path d="M10.5 18.5h9"/></svg></button>
+
+  <section aria-label="Result" style="position:absolute;left:24px;top:104px;width:621px;height:127px;box-sizing:border-box;padding-top:16px;border-top:1px solid #38383A;border-bottom:1px solid #38383A;display:flex;flex-direction:column">
+    <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:#98989F">RESULT</span><span style="font-size:13px;line-height:18px;color:#98989F">Hidden</span></div>
+    <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between">
+      <div class="m" aria-label="Result hidden" style="display:flex;gap:12px;font-size:34px;line-height:41px;font-weight:600;letter-spacing:2px;color:#98989F"><span>••••</span><span>••••</span></div>
+      <button style="height:36px;padding:0 14px;border-radius:18px;background:#2C2C2E;display:flex;align-items:center;gap:6px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-0.1px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>Show</button>
+    </div>
+    <div style="margin-top:8px;font-size:13px;line-height:18px;color:#98989F">Updates as you type</div>
+  </section>
+  <label for="pinBase" style="position:absolute;left:40px;top:255px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:#98989F">1 · BASE PIN</label>
+  <div style="position:absolute;left:24px;top:281px;width:621px;height:48px;box-sizing:border-box;padding:0 2px 0 16px;display:flex;align-items:center;border-radius:12px;background:#2C2C2E;"><input id="pinBase" type="text" inputmode="numeric" readonly value="••••" class="m" style="width:49px;font-size:17px;line-height:22px;font-weight:500;letter-spacing:2px"><span style="flex:1"></span><button aria-label="Show" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#98989F"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+  <label for="pinVector" style="position:absolute;left:40px;top:345px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:#98989F">2 · SHIFT VECTOR</label>
+  <div style="position:absolute;left:24px;top:371px;width:621px;height:48px;box-sizing:border-box;padding:0 2px 0 16px;display:flex;align-items:center;border-radius:12px;background:#2C2C2E;box-shadow:inset 0 0 0 2px #3D9DFF;"><input id="pinVector" type="text" inputmode="numeric" readonly value="•••• ••" class="m" style="width:86px;font-size:17px;line-height:22px;font-weight:500;letter-spacing:2px"><span aria-hidden="true" style="width:2px;height:22px;margin-left:1px;border-radius:1px;background:#3D9DFF"></span><span style="flex:1"></span><button aria-label="Show" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:#98989F"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+
+  <div style="position:absolute;left:24px;top:515px;width:621px;border-radius:16px;background:#1C1C1E;overflow:hidden">
+    <button style="width:100%;height:44px;box-sizing:border-box;padding:0 12px 0 16px;display:flex;align-items:center;gap:8px"><span style="flex:1;font-size:17px;line-height:22px;letter-spacing:-0.2px">Saved vectors</span><span style="font-size:17px;line-height:22px;letter-spacing:-0.2px;color:#98989F">2</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#98989F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+
+  <div aria-label="Number pad" style="position:absolute;left:0;top:611px;width:669px;height:340px;background:#1F1F21">
+    <div style="height:44px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;justify-content:flex-end;border-bottom:1px solid #38383A"><button style="height:44px;min-width:44px;padding:0 8px;text-align:right;font-size:17px;line-height:22px;font-weight:600;letter-spacing:-0.2px;color:#3D9DFF">Done</button></div>
+    <div style="padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button aria-label="1" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">1</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC"></span></button><button aria-label="2" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">2</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">ABC</span></button><button aria-label="3" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">3</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">DEF</span></button><button aria-label="4" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">4</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">GHI</span></button><button aria-label="5" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">5</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">JKL</span></button><button aria-label="6" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">6</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">MNO</span></button><button aria-label="7" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">7</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">PQRS</span></button><button aria-label="8" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">8</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">TUV</span></button><button aria-label="9" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">9</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC">WXYZ</span></button><span></span><button aria-label="0" style="height:46px;border-radius:8px;background:#4A4A4C;box-shadow:0 1px 0 rgba(0,0,0,0.3);display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:25px;line-height:30px">0</span><span style="height:13px;font-size:11px;line-height:13px;font-weight:500;letter-spacing:1.5px;color:#C7C7CC"></span></button><button aria-label="Delete" style="height:46px;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5h11.5v13H9L3 12z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg></button></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":669,"height":951}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

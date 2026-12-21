@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spread — Setup, sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button,input{font:inherit}
+button{border:0;margin:0;padding:0;background:none;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none;text-align:left}
+input{border:0;margin:0;outline:none;color:inherit;min-width:0}
+input::placeholder{color:#98989F;opacity:1}
+svg{flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.a{position:absolute}
+.f{display:flex;align-items:center}
+.t1{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.4px}
+.t2{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.3px}
+.t3{font-size:20px;line-height:25px;font-weight:600;letter-spacing:-0.3px}
+.hl{font-size:17px;line-height:22px;font-weight:600;letter-spacing:-0.2px}
+.bd{font-size:17px;line-height:22px;font-weight:400;letter-spacing:-0.2px}
+.sh{font-size:15px;line-height:20px;letter-spacing:-0.1px}
+.fn{font-size:13px;line-height:18px}
+.cp{font-size:13px;line-height:18px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px}
+.c2{font-size:11px;line-height:13px;font-weight:500;letter-spacing:0.1px}
+.m{font-family:'JetBrains Mono',ui-monospace,monospace}
+.nw{white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 951px; height: 669px; position: relative; overflow: hidden; background: #000000; color: #FFFFFF; font-family: Inter, -apple-system, system-ui, sans-serif">
+<div class="a" style="left:475px;top:0;width:392px;height:669px;background:#1C1C1E"></div><span class="a f" aria-hidden="true" style="left:20px;top:24px;width:40px;height:40px;border-radius:9px;background:#000000;border:1px solid #2C2C2E;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="color:#0A68F0;stroke-width:2;"><path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></span><div class="a t2 nw" style="left:20px;top:76px;">Vault Approver</div><div class="a sh" style="left:20px;top:110px;width:250px;color:#98989F">Approve Bitwarden sign-ins from your phone.</div><div class="a f" style="left:20px;top:182px;width:415px;height:44px;padding:0 12px;gap:12px;border-radius:12px;"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="color:#30D158;"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.6"/></svg><span class="bd" style="flex:1;color:#FFFFFF;">Server</span><span class="m fn nw" style="color:#98989F">vault.example.com</span></div><div aria-current="step" class="a f" style="left:20px;top:226px;width:415px;height:44px;padding:0 12px;gap:12px;border-radius:12px;background:#212E3E;"><span class="f" style="flex:none;width:22px;height:22px;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;background:#3D9DFF"></span></span><span class="bd" style="flex:1;color:#3D9DFF;font-weight:600;">Account</span></div><div class="a f" style="left:20px;top:270px;width:415px;height:44px;padding:0 12px;gap:12px;border-radius:12px;"><span class="f" style="flex:none;width:22px;height:22px;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;border:1.5px solid #98989F"></span></span><span class="bd" style="flex:1;color:#98989F;">Two-step</span></div><div class="a f" style="left:20px;top:314px;width:415px;height:44px;padding:0 12px;gap:12px;border-radius:12px;"><span class="f" style="flex:none;width:22px;height:22px;justify-content:center"><span style="width:10px;height:10px;border-radius:50%;border:1.5px solid #98989F"></span></span><span class="bd" style="flex:1;color:#98989F;">Touch ID</span></div><div class="a m fn nw" style="left:20px;top:609px;font-weight:500;color:#98989F">1.2.0 (42)</div><div class="a cp nw" style="left:511px;top:24px;color:#98989F">Step 2 of 4</div><div class="a t1 nw" style="left:511px;top:50px;">Sign in</div><div class="a sh nw" style="left:511px;top:88px;color:#98989F">to vault.example.com</div><label for="em" class="a cp nw" style="left:511px;top:132px;color:#98989F">Email</label><input id="em" class="a bd" type="email" value="alex@example.com" style="left:511px;top:158px;width:340px;height:48px;padding:0 16px;border-radius:12px;background:#2C2C2E"><label for="mp" class="a cp nw" style="left:511px;top:222px;color:#98989F">Master password</label><div class="a f" style="left:511px;top:248px;width:340px;height:48px;padding-left:16px;border-radius:12px;background:#2C2C2E;border:1px solid #FF6961;"><input id="mp" class="bd" type="text" value="••••••••••••" style="flex:1;height:44px;background:none;letter-spacing:1px"><button aria-label="Show master password" class="f" style="width:44px;height:44px;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="color:#98989F;"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><div class="a f fn nw" style="left:511px;top:302px;gap:6px;color:#FF6961"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="color:#FF6961;"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/></svg>Wrong email or master password.</div><button class="a f hl nw" style="left:651px;top:591px;width:200px;height:50px;border-radius:25px;background:#0A68F0;color:#FFFFFF;justify-content:center;gap:8px">Sign in</button><div class="a" style="left:867px;top:0;width:84px;height:669px;background:#1C1C1E"><div class="a nw" style="left:0;right:0;top:14px;text-align:center;font-size:15px;line-height:20px;font-weight:600">9:41</div><svg class="a" style="left:30px;top:40px" width="24" height="11" viewBox="0 0 24 11" aria-hidden="true"><rect x=".5" y=".5" width="21" height="10" rx="3" stroke="#FFFFFF" stroke-opacity=".4" stroke-width="1"/><rect x="2" y="2" width="15" height="7" rx="1.5" fill="#FFFFFF" stroke="none"/><rect x="22" y="3.5" width="2" height="4" rx="1" fill="#FFFFFF" fill-opacity=".4" stroke="none"/></svg><button class="a" style="left:16px;top:64px;width:52px;height:60px;border-radius:26px;background:rgba(58,58,60,0.58);border:1px solid rgba(255,255,255,0.12);box-shadow:0 8px 24px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.10);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%)"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="color:#FFFFFF;position:absolute;left:14px;top:9px"><path d="M15 5l-7 7 7 7"/></svg><span class="a c2" style="left:0;right:0;top:37px;text-align:center">Back</span></button></div><div class="a" style="left:475px;top:0;width:0;height:669px;border-left:1px dashed rgba(255,255,255,0.15);pointer-events:none"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":951,"height":669}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

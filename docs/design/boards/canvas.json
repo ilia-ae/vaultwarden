@@ -1,0 +1,724 @@
+{
+ "v": 3,
+ "attachments": {},
+ "createdOnFiles": {
+  "at": "2026-12-18T11:39:25.640Z",
+  "v": 1
+ },
+ "designSystems": [],
+ "title": "VaultApprover — новый дизайн",
+ "launch": {
+  "view": "canvas",
+  "page": "iphone"
+ },
+ "notes": {
+  "t0": {
+   "x": 0,
+   "y": 0,
+   "text": "iPhone · главное: запрос, проверка, решение",
+   "kind": "title1",
+   "maxW": 3776,
+   "page": "iphone"
+  },
+  "t1": {
+   "x": 0,
+   "y": 1254,
+   "text": "iPhone · история, PIN-инструменты, настройки",
+   "kind": "title1",
+   "maxW": 3776,
+   "page": "iphone"
+  },
+  "t2": {
+   "x": 0,
+   "y": 2508,
+   "text": "iPhone · подключение и диалоги",
+   "kind": "title1",
+   "maxW": 3776,
+   "page": "iphone"
+  },
+  "t3": {
+   "x": 0,
+   "y": 0,
+   "text": "Duo сложенный · проверка запроса одной рукой",
+   "kind": "title1",
+   "maxW": 4288,
+   "page": "folded"
+  },
+  "t4": {
+   "x": 0,
+   "y": 1058,
+   "text": "Duo сложенный · остальные экраны",
+   "kind": "title1",
+   "maxW": 4288,
+   "page": "folded"
+  },
+  "t5": {
+   "x": 0,
+   "y": 0,
+   "text": "Duo раскрытый, альбом · список | проверка",
+   "kind": "title1",
+   "maxW": 8168,
+   "page": "unfolded"
+  },
+  "t6": {
+   "x": 0,
+   "y": 1049,
+   "text": "Duo раскрытый, портрет и «на столе»",
+   "kind": "title1",
+   "maxW": 3665,
+   "page": "unfolded"
+  },
+  "t7": {
+   "x": 0,
+   "y": 0,
+   "text": "Live Activity, Dynamic Island, виджеты",
+   "kind": "title1",
+   "maxW": 1200,
+   "page": "glance"
+  },
+  "t8": {
+   "x": 0,
+   "y": 0,
+   "text": "Как используется Duo",
+   "kind": "title1",
+   "maxW": 1280,
+   "page": "system"
+  },
+  "tsys": {
+   "x": 0,
+   "y": 1180,
+   "text": "Дизайн-система: цвета, части экрана проверки, элементы",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "system"
+  },
+  "tlight": {
+   "x": 0,
+   "y": 0,
+   "text": "Светлая тема · главные экраны",
+   "kind": "title1",
+   "maxW": 3007,
+   "page": "light"
+  }
+ },
+ "pages": [
+  {
+   "id": "iphone",
+   "name": "iPhone"
+  },
+  {
+   "id": "folded",
+   "name": "Duo сложенный"
+  },
+  {
+   "id": "unfolded",
+   "name": "Duo раскрытый"
+  },
+  {
+   "id": "glance",
+   "name": "Виджеты и Live Activity"
+  },
+  {
+   "id": "system",
+   "name": "Дизайн-система и схема Duo"
+  },
+  {
+   "id": "light",
+   "name": "Светлая тема"
+  },
+  {
+   "id": "draft",
+   "name": "Черновик"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Verify A — new IP, type word 3, 1 of 3 (iPhone)",
+   "page": "iphone"
+  },
+  "ph-requests-waiting.dc.html": {
+   "x": 482,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Requests — 3 waiting",
+   "page": "iphone"
+  },
+  "ph-requests-clear.dc.html": {
+   "x": 964,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Requests — all clear",
+   "page": "iphone"
+  },
+  "ph-verify-known.dc.html": {
+   "x": 1446,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Verify B — single request, ready",
+   "page": "iphone"
+  },
+  "ph-verify-approved.dc.html": {
+   "x": 1928,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Verify B — approved",
+   "page": "iphone"
+  },
+  "ph-verify-vanished.dc.html": {
+   "x": 2410,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Verify C — no longer pending",
+   "page": "iphone"
+  },
+  "ph-deny-followup.dc.html": {
+   "x": 2892,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Deny follow-up sheet",
+   "page": "iphone"
+  },
+  "ph-lock.dc.html": {
+   "x": 3374,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Lock — iPhone",
+   "page": "iphone"
+  },
+  "ph-history.dc.html": {
+   "x": 0,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "History list",
+   "page": "iphone"
+  },
+  "ph-secure-account.dc.html": {
+   "x": 482,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "Secure your account",
+   "page": "iphone"
+  },
+  "ph-pin-tools.dc.html": {
+   "x": 964,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "PIN tools list",
+   "page": "iphone"
+  },
+  "ph-pin-shift.dc.html": {
+   "x": 1446,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "PIN Shift — result revealed",
+   "page": "iphone"
+  },
+  "ph-pin24.dc.html": {
+   "x": 1928,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "PIN 24 — output hidden",
+   "page": "iphone"
+  },
+  "ph-yubikey.dc.html": {
+   "x": 2410,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "YubiKey",
+   "page": "iphone"
+  },
+  "ph-pin-legacy.dc.html": {
+   "x": 2892,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "Legacy mask",
+   "page": "iphone"
+  },
+  "ph-settings.dc.html": {
+   "x": 3374,
+   "y": 1514,
+   "w": 402,
+   "h": 874,
+   "title": "Settings root",
+   "page": "iphone"
+  },
+  "ph-setup-welcome.dc.html": {
+   "x": 0,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Welcome",
+   "page": "iphone"
+  },
+  "ph-setup-server.dc.html": {
+   "x": 482,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Server (self-hosted)",
+   "page": "iphone"
+  },
+  "ph-setup-cert.dc.html": {
+   "x": 964,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Client certificate",
+   "page": "iphone"
+  },
+  "ph-setup-account.dc.html": {
+   "x": 1446,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Sign in with keyboard",
+   "page": "iphone"
+  },
+  "ph-setup-2fa-method.dc.html": {
+   "x": 1928,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Two-step method",
+   "page": "iphone"
+  },
+  "ph-setup-2fa-code.dc.html": {
+   "x": 2410,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Setup — Enter the code",
+   "page": "iphone"
+  },
+  "ph-logout-sheet.dc.html": {
+   "x": 2892,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Log out action sheet",
+   "page": "iphone"
+  },
+  "ph-deny-all-sheet.dc.html": {
+   "x": 3374,
+   "y": 2768,
+   "w": 402,
+   "h": 874,
+   "title": "Deny all action sheet",
+   "page": "iphone"
+  },
+  "out-requests-waiting.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Requests, 3 waiting",
+   "page": "folded"
+  },
+  "out-verify-new.dc.html": {
+   "x": 546,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Verify A",
+   "page": "folded"
+  },
+  "out-verify-typing.dc.html": {
+   "x": 1092,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — compare-and-type",
+   "page": "folded"
+  },
+  "out-verify-touchid.dc.html": {
+   "x": 1638,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Touch ID pending",
+   "page": "folded"
+  },
+  "out-verify-approved.dc.html": {
+   "x": 2184,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Approved",
+   "page": "folded"
+  },
+  "out-verify-captured.dc.html": {
+   "x": 2730,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — screen shared",
+   "page": "folded"
+  },
+  "out-verify-vanished.dc.html": {
+   "x": 3276,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — no longer pending",
+   "page": "folded"
+  },
+  "out-lock.dc.html": {
+   "x": 3822,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Lock",
+   "page": "folded"
+  },
+  "out-requests-clear.dc.html": {
+   "x": 0,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — all clear",
+   "page": "folded"
+  },
+  "out-verify-danger.dc.html": {
+   "x": 546,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Verify C, denied here before",
+   "page": "folded"
+  },
+  "out-history.dc.html": {
+   "x": 1092,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — History",
+   "page": "folded"
+  },
+  "out-pin-shift.dc.html": {
+   "x": 1638,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — PIN Shift revealed",
+   "page": "folded"
+  },
+  "out-settings.dc.html": {
+   "x": 2184,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Settings",
+   "page": "folded"
+  },
+  "out-setup-server.dc.html": {
+   "x": 2730,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Setup server",
+   "page": "folded"
+  },
+  "out-deny-followup.dc.html": {
+   "x": 3276,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Deny follow-up",
+   "page": "folded"
+  },
+  "out-verify-ar.dc.html": {
+   "x": 3822,
+   "y": 1318,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover — Verify A in Arabic (RTL)",
+   "page": "folded"
+  },
+  "inL-list-verify.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — Requests | Verify A",
+   "page": "unfolded"
+  },
+  "inL-choose.dc.html": {
+   "x": 1031,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — choose a request",
+   "page": "unfolded"
+  },
+  "inL-history-detail.dc.html": {
+   "x": 2062,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — History | detail",
+   "page": "unfolded"
+  },
+  "inL-pin-shift.dc.html": {
+   "x": 3093,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — PIN Shift",
+   "page": "unfolded"
+  },
+  "inL-settings.dc.html": {
+   "x": 4124,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — Settings",
+   "page": "unfolded"
+  },
+  "inL-setup.dc.html": {
+   "x": 5155,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — Setup",
+   "page": "unfolded"
+  },
+  "inL-lock.dc.html": {
+   "x": 6186,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — Lock",
+   "page": "unfolded"
+  },
+  "inL-deny-followup.dc.html": {
+   "x": 7217,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread — Deny follow-up",
+   "page": "unfolded"
+  },
+  "inP-read-decide.dc.html": {
+   "x": 0,
+   "y": 1309,
+   "w": 669,
+   "h": 951,
+   "title": "Duo Stand — read on top, decide below",
+   "page": "unfolded"
+  },
+  "tab-desk.dc.html": {
+   "x": 749,
+   "y": 1309,
+   "w": 669,
+   "h": 951,
+   "title": "Duo Desk (tabletop) — phrase 30 pt",
+   "page": "unfolded"
+  },
+  "inP-clear.dc.html": {
+   "x": 1498,
+   "y": 1309,
+   "w": 669,
+   "h": 951,
+   "title": "Duo Stand — all clear",
+   "page": "unfolded"
+  },
+  "inP-history.dc.html": {
+   "x": 2247,
+   "y": 1309,
+   "w": 669,
+   "h": 951,
+   "title": "Duo Stand — History detail over list",
+   "page": "unfolded"
+  },
+  "inP-pin-keyboard.dc.html": {
+   "x": 2996,
+   "y": 1309,
+   "w": 669,
+   "h": 951,
+   "title": "Duo Stand — PIN Shift typing",
+   "page": "unfolded"
+  },
+  "ex-live-activity.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Live Activity and Dynamic Island",
+   "page": "glance"
+  },
+  "ex-widgets-control.dc.html": {
+   "x": 482,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Widgets and Control",
+   "page": "glance"
+  },
+  "sys-duo-map.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 1280,
+   "h": 800,
+   "title": "How the Duo is used",
+   "page": "system"
+  },
+  "Artboard-hfs4.dc.html": {
+   "h": 1024,
+   "handmade": true,
+   "title": "Desktop",
+   "w": 1440,
+   "x": 0,
+   "y": 0,
+   "page": "draft"
+  },
+  "sys-tokens.dc.html": {
+   "x": 0,
+   "y": 1440,
+   "w": 1280,
+   "h": 960,
+   "title": "Design tokens — dark and light",
+   "page": "system"
+  },
+  "sys-verify-parts.dc.html": {
+   "x": 1360,
+   "y": 1440,
+   "w": 1280,
+   "h": 960,
+   "title": "Verify parts and dock states",
+   "page": "system"
+  },
+  "sys-controls.dc.html": {
+   "x": 2720,
+   "y": 1440,
+   "w": 1280,
+   "h": 960,
+   "title": "Lists, controls, navigation",
+   "page": "system"
+  },
+  "ph-verify-new-light.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Verify A — Light",
+   "page": "light"
+  },
+  "ph-requests-waiting-light.dc.html": {
+   "x": 482,
+   "y": 260,
+   "w": 402,
+   "h": 874,
+   "title": "Requests, 3 waiting — Light",
+   "page": "light"
+  },
+  "out-verify-new-light.dc.html": {
+   "x": 964,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover Verify A — Light",
+   "page": "light"
+  },
+  "out-requests-waiting-light.dc.html": {
+   "x": 1510,
+   "y": 260,
+   "w": 466,
+   "h": 678,
+   "title": "Duo cover Requests — Light",
+   "page": "light"
+  },
+  "inL-list-verify-light.dc.html": {
+   "x": 2056,
+   "y": 260,
+   "w": 951,
+   "h": 669,
+   "title": "Duo spread Requests | Verify — Light",
+   "page": "light"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "ph-requests-waiting.dc.html",
+  "ph-requests-clear.dc.html",
+  "ph-verify-known.dc.html",
+  "ph-verify-approved.dc.html",
+  "ph-verify-vanished.dc.html",
+  "ph-deny-followup.dc.html",
+  "ph-lock.dc.html",
+  "ph-history.dc.html",
+  "ph-secure-account.dc.html",
+  "ph-pin-tools.dc.html",
+  "ph-pin-shift.dc.html",
+  "ph-pin24.dc.html",
+  "ph-yubikey.dc.html",
+  "ph-pin-legacy.dc.html",
+  "ph-settings.dc.html",
+  "ph-setup-welcome.dc.html",
+  "ph-setup-server.dc.html",
+  "ph-setup-cert.dc.html",
+  "ph-setup-account.dc.html",
+  "ph-setup-2fa-method.dc.html",
+  "ph-setup-2fa-code.dc.html",
+  "ph-logout-sheet.dc.html",
+  "ph-deny-all-sheet.dc.html",
+  "out-requests-waiting.dc.html",
+  "out-verify-new.dc.html",
+  "out-verify-typing.dc.html",
+  "out-verify-touchid.dc.html",
+  "out-verify-approved.dc.html",
+  "out-verify-captured.dc.html",
+  "out-verify-vanished.dc.html",
+  "out-lock.dc.html",
+  "out-requests-clear.dc.html",
+  "out-verify-danger.dc.html",
+  "out-history.dc.html",
+  "out-pin-shift.dc.html",
+  "out-settings.dc.html",
+  "out-setup-server.dc.html",
+  "out-deny-followup.dc.html",
+  "out-verify-ar.dc.html",
+  "inL-list-verify.dc.html",
+  "inL-choose.dc.html",
+  "inL-history-detail.dc.html",
+  "inL-pin-shift.dc.html",
+  "inL-settings.dc.html",
+  "inL-setup.dc.html",
+  "inL-lock.dc.html",
+  "inL-deny-followup.dc.html",
+  "inP-read-decide.dc.html",
+  "tab-desk.dc.html",
+  "inP-clear.dc.html",
+  "inP-history.dc.html",
+  "inP-pin-keyboard.dc.html",
+  "ex-live-activity.dc.html",
+  "ex-widgets-control.dc.html",
+  "sys-duo-map.dc.html",
+  "sys-tokens.dc.html",
+  "sys-verify-parts.dc.html",
+  "sys-controls.dc.html",
+  "ph-verify-new-light.dc.html",
+  "ph-requests-waiting-light.dc.html",
+  "out-verify-new-light.dc.html",
+  "out-requests-waiting-light.dc.html",
+  "inL-list-verify-light.dc.html",
+  "Artboard-hfs4.dc.html"
+ ]
+}

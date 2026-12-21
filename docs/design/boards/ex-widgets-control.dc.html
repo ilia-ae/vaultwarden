@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Widgets and Control</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button,input{font:inherit}
+button{color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+input{color:inherit;background:none;border:0;outline:0;margin:0;padding:0}
+svg{display:block;flex:none}
+.m{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+</style>
+</helmet>
+<div style="width: 402px; height: 874px; position: relative; overflow: hidden; background: #0B0B0D; color: #FFFFFF; font-family: Inter, -apple-system, system-ui, sans-serif">
+  <div style="position:absolute;left:34px;top:16px;font-size:17px;line-height:22px;font-weight:600">9:41</div>
+  <div aria-hidden="true" style="position:absolute;left:139px;top:11px;width:124px;height:36px;border-radius:18px;background:#000000"></div>
+  <svg style="position:absolute;left:350px;top:21px" width="25" height="12" viewBox="0 0 25 12" aria-hidden="true"><rect x="0.5" y="0.5" width="21" height="11" rx="3" fill="none" stroke="rgba(255,255,255,0.4)"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5" fill="#FFFFFF"/><rect x="23" y="4" width="2" height="4" rx="1" fill="rgba(255,255,255,0.4)"/></svg>
+
+  <div style="position:absolute;left:16px;top:70px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:rgba(255,255,255,0.6)">HOME SCREEN · SMALL</div>
+  <div role="group" aria-label="Widget, dark" style="position:absolute;left:16px;top:96px;width:170px;height:170px;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;border-radius:22px;background:#1C1C1E">
+    <span style="width:28px;height:28px;border-radius:8px;background:#3A3A3C;color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></span>
+    <span style="margin-top:60px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-0.1px;color:#FFFFFF">Sign-in requests</span>
+    <span style="margin-top:4px;font-size:13px;line-height:18px;color:#98989F">Open to check</span>
+  </div>
+  <div role="group" aria-label="Widget, light" style="position:absolute;left:216px;top:96px;width:170px;height:170px;box-sizing:border-box;padding:16px;display:flex;flex-direction:column;border-radius:22px;background:#FFFFFF">
+    <span style="width:28px;height:28px;border-radius:8px;background:#E5E5EA;color:#3A3A3C;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></span>
+    <span style="margin-top:60px;font-size:15px;line-height:20px;font-weight:600;letter-spacing:-0.1px;color:#000000">Sign-in requests</span>
+    <span style="margin-top:4px;font-size:13px;line-height:18px;color:#636366">Open to check</span>
+  </div>
+
+  <div style="position:absolute;left:16px;top:290px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:rgba(255,255,255,0.6)">LOCK SCREEN · CIRCULAR</div>
+  <button aria-label="Sign-in requests" style="position:absolute;left:16px;top:316px;width:72px;height:72px;border-radius:36px;background:rgba(255,255,255,0.15);color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></button>
+  <button aria-label="Sign-in requests" style="position:absolute;left:104px;top:316px;width:72px;height:72px;border-radius:36px;background:rgba(255,255,255,0.15);color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></button>
+
+  <div style="position:absolute;left:16px;top:412px;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.5px;color:rgba(255,255,255,0.6)">CONTROL CENTER</div>
+  <button aria-label="Sign-in requests" style="position:absolute;left:16px;top:438px;width:72px;height:72px;border-radius:36px;background:rgba(255,255,255,0.18);color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg></button>
+  <div aria-hidden="true" style="position:absolute;left:16px;top:516px;width:72px;text-align:center;font-size:11px;line-height:13px;font-weight:500;letter-spacing:0.1px">Sign-in requests</div>
+  <button style="position:absolute;left:104px;top:438px;width:222px;height:72px;box-sizing:border-box;padding:0 18px;border-radius:36px;background:rgba(255,255,255,0.18);display:flex;align-items:center;gap:12px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2.5-7h13L21 13v6H3z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></svg><span style="display:flex;flex-direction:column"><span style="font-size:15px;line-height:20px;font-weight:600;letter-spacing:-0.1px">Sign-in requests</span><span style="font-size:13px;line-height:18px;color:rgba(255,255,255,0.6)">Opens behind Face ID</span></span></button>
+  <p style="position:absolute;left:16px;top:560px;width:370px;margin:0;font-size:13px;line-height:18px;color:rgba(255,255,255,0.6)">All of these open <span class="m" style="font-weight:500">vaultapprover://pending</span> after Face ID or Touch ID. 1 waiting → its Verify; 2+ → Requests.</p>
+  <div aria-hidden="true" style="position:absolute;left:134px;top:861px;width:134px;height:5px;border-radius:2.5px;background:#FFFFFF"></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":402,"height":874}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
