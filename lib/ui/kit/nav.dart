@@ -340,9 +340,10 @@ class StandTopTabs extends StatelessWidget {
 
 // ───────────────────────────── §5.20 strip items ─────────────────────────────
 
-/// A top-lane strip item (§5.20, §4.2): glass capsule 52×60 (r 26), symbol
-/// 22 over a `caption2` label, `label` colour ("Back", "More", "Wipe",
-/// "Close", "Language").
+/// A top-lane strip item (§5.20, §4.2; §13 A8): a glass circle 52 with
+/// the symbol 22 in `label` colour and no visible text, like the system's
+/// apps on the Duo. [label] ("Back", "More", "Wipe", "Close", "Language")
+/// is what VoiceOver says.
 class StripItem extends StatelessWidget {
   const StripItem({
     super.key,
@@ -375,39 +376,23 @@ class StripItem extends StatelessWidget {
         child: SizedBox(
           width: DsSize.stripItemW,
           height: DsSize.stripItemH,
-          // The label sits over the capsule, not inside its clip: a long
-          // one ("Language") may reach past the rounded corners.
-          // Symbol and label centred on the capsule in either direction.
-          child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.topCenter,
-              children: [
-                Positioned.fill(
-                  child: Glass(
-                    borderRadius: DsRadius.capsule(DsSize.stripItemW),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-                Column(children: [
-                  const SizedBox(height: 10),
-                  _BadgedGlyph(
-                      glyph: glyph, size: 22, color: c.label, badge: badge),
-                  const SizedBox(height: 6),
-                  // Up to 12 past each side of the capsule, inside the strip.
-                  _ItemLabel(label,
-                      room: DsSize.stripItemW + 24,
-                      style: ds.text.caption2.copyWith(color: c.label)),
-                ]),
-              ]),
+          child: Glass(
+            borderRadius: DsRadius.capsule(DsSize.stripItemW),
+            child: Center(
+              child: _BadgedGlyph(
+                  glyph: glyph, size: 22, color: c.label, badge: badge),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The strip's tab capsule (§5.20, §4.2): glass 52×184 (r 26) with three
-/// 44×56 items (tray · key · gear). Selected: lozenge r 16, filled-look
-/// symbol, `tint` label.
+/// The strip's tab capsule (§5.20, §4.2; §13 A8): glass 52×148 (r 26) with
+/// three 44×44 items (tray · key · gear), symbols only. Selected: lozenge
+/// r 16 and the filled-look `tint` symbol. The tab names are what
+/// VoiceOver says.
 class StripTabs extends StatelessWidget {
   const StripTabs({
     super.key,
@@ -449,21 +434,15 @@ class StripTabs extends StatelessWidget {
                         on: i == selected,
                         radius:
                             const BorderRadius.all(DsNavRadius.stripTabLozenge),
-                        child: Column(children: [
-                          const SizedBox(height: 8),
-                          _BadgedGlyph(
+                        child: Center(
+                          child: _BadgedGlyph(
                             glyph: tab.glyph,
                             size: 22,
                             color: i == selected ? c.tint : c.label,
                             filled: i == selected,
                             badge: tab.badge,
                           ),
-                          const SizedBox(height: 4),
-                          _ItemLabel(tab.label,
-                              room: DsSize.stripTabItemW + 10,
-                              style: ds.text.caption2.copyWith(
-                                  color: i == selected ? c.tint : c.label)),
-                        ]),
+                        ),
                       ),
                     ),
                   ),
@@ -555,6 +534,7 @@ class TouchIdCueLabel extends StatelessWidget {
     required this.label,
     this.semanticLabel,
     this.showGlyph = true,
+    this.showText = true,
   });
 
   /// "Touch ID".
@@ -563,6 +543,9 @@ class TouchIdCueLabel extends StatelessWidget {
   /// Defaults to [label].
   final String? semanticLabel;
   final bool showGlyph;
+
+  /// False in the strip: symbols only there (§13 A8).
+  final bool showText;
 
   @override
   Widget build(BuildContext context) {
@@ -575,14 +558,13 @@ class TouchIdCueLabel extends StatelessWidget {
       excludeSemantics: true,
       child: MediaQuery.withNoTextScaling(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (showGlyph) ...[
-            Glyph(AppGlyph.touchid, size: 22, color: tint),
-            const SizedBox(height: 6),
-          ],
-          Text(label,
-              maxLines: 1,
-              softWrap: false,
-              style: ds.text.caption2.copyWith(color: tint)),
+          if (showGlyph) Glyph(AppGlyph.touchid, size: 22, color: tint),
+          if (showGlyph && showText) const SizedBox(height: 6),
+          if (showText)
+            Text(label,
+                maxLines: 1,
+                softWrap: false,
+                style: ds.text.caption2.copyWith(color: tint)),
         ]),
       ),
     );
@@ -618,7 +600,8 @@ List<Widget> touchIdCuePlaced(FrameGeometry g, {required String label}) {
           left: strip.left,
           width: strip.width,
           top: top + DsNavSize.cueLabelDrop,
-          child: Center(child: TouchIdCueLabel(label: label)),
+          child: Center(
+              child: TouchIdCueLabel(label: label, showText: false)),
         ),
       ];
     case UiFrame.stand:

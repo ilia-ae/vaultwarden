@@ -251,7 +251,9 @@ void main() {
   });
 
   group('strip (§5.20)', () {
-    testWidgets('strip item: 52×60 glass, symbol 22 at +10, label at +38',
+    // §13 A8 (owner, 2026-12-22): symbols only in the strip, like the
+    // system's apps on the Duo; the label is what VoiceOver says.
+    testWidgets('strip item: a 52 glass circle, symbol 22 centred, no text',
         (t) async {
       final h = t.ensureSemantics();
       var taps = 0;
@@ -262,12 +264,13 @@ void main() {
         onTap: () => taps++,
       )));
       final r = t.getRect(find.byType(StripItem));
-      expect(r.size, const Size(52, 60));
+      expect(r.size, const Size(52, 52));
       final g = glyphRect(t, AppGlyph.chevronBackward);
       expect(g.size, const Size(22, 22));
-      expect(g.top - r.top, 10);
-      expect(t.getRect(find.text('Back')).top - r.top, 38);
-      expect(t.widget<Text>(find.text('Back')).style!.color, c.label);
+      expect(g.center.dx, closeTo(r.center.dx, 0.01));
+      expect(g.center.dy, closeTo(r.center.dy, 0.01));
+      expect(glyphOf(t, AppGlyph.chevronBackward).color, c.label);
+      expect(find.text('Back'), findsNothing, reason: 'no visible label');
       expect(t.getSemantics(find.bySemanticsIdentifier('btn_back')),
           isSemantics(label: 'Back', isButton: true, hasTapAction: true));
       await t.tap(find.byType(StripItem));
@@ -277,34 +280,33 @@ void main() {
 
     for (final dir in TextDirection.values) {
       testWidgets(
-          'strip item ($dir): symbol and label centred on the capsule '
-          '(§4.2 Back at x 394.5–446.5, symbol over the label)', (t) async {
+          'strip item ($dir): the symbol centred on the circle '
+          '(§4.2 Back at x 394.5–446.5)', (t) async {
         await t.pumpWidget(host(
             const StripItem(glyph: AppGlyph.chevronBackward, label: 'Back'),
             dir: dir));
         final r = t.getRect(find.byType(StripItem));
         expect(glyphRect(t, AppGlyph.chevronBackward).center.dx,
             closeTo(r.center.dx, 0.01));
-        expect(t.getRect(find.text('Back')).center.dx,
-            closeTo(r.center.dx, 0.01));
+        expect(find.text('Back'), findsNothing);
       });
     }
 
-    testWidgets('strip tabs: 52×184, items 44×56 at +4 / +64 / +124',
-        (t) async {
+    testWidgets('strip tabs: 52×148, items 44×44 at +4 / +52 / +100, '
+        'symbols only', (t) async {
       final h = t.ensureSemantics();
       final haptics = recordHaptics(t);
       final picked = <int>[];
       await t.pumpWidget(
           host(StripTabs(tabs: tabs, selected: 0, onSelect: picked.add)));
       final r = t.getRect(find.byType(StripTabs));
-      expect(r.size, const Size(52, 184));
+      expect(r.size, const Size(52, 148));
       final items = [
         ...lozenges(t, find.byType(StripTabs), ds.glass.lozenge),
         ...lozenges(t, find.byType(StripTabs), Colors.transparent),
       ]..sort((a, b) => a.top.compareTo(b.top));
-      expect(items.map((i) => i.size).toSet(), {const Size(44, 56)});
-      expect(items.map((i) => i.top - r.top).toList(), [4, 64, 124]);
+      expect(items.map((i) => i.size).toSet(), {const Size(44, 44)});
+      expect(items.map((i) => i.top - r.top).toList(), [4, 52, 100]);
       expect(items.first.left - r.left, 4);
       final sel = lozenges(t, find.byType(StripTabs), ds.glass.lozenge).single;
       final box = t.widget<DecoratedBox>(find.byWidgetPredicate((w) =>
@@ -313,13 +315,17 @@ void main() {
           (w.decoration as BoxDecoration).color == ds.glass.lozenge));
       expect((box.decoration as BoxDecoration).borderRadius,
           const BorderRadius.all(Radius.circular(16)));
-      expect(glyphRect(t, AppGlyph.tray).top - sel.top, 8);
+      expect(glyphRect(t, AppGlyph.tray).center.dy,
+          closeTo(sel.center.dy, 0.01));
       expect(glyphOf(t, AppGlyph.tray).filled, isTrue);
-      expect(t.widget<Text>(find.text('Requests')).style!.color, c.tint);
+      expect(glyphOf(t, AppGlyph.tray).color, c.tint);
+      for (final name in const ['Requests', 'PIN', 'Settings']) {
+        expect(find.text(name), findsNothing, reason: 'no visible label');
+      }
       expect(find.text('3'), findsOneWidget);
       expect(t.getSemantics(find.bySemanticsIdentifier('tab_requests')),
           isSemantics(label: 'Requests, 3 waiting', isSelected: true));
-      await t.tap(find.text('Settings'));
+      await t.tap(find.bySemanticsIdentifier(tabs[2].identifier!));
       expect(picked, [2]);
       expect(haptics, ['HapticFeedbackType.selectionClick']);
       h.dispose();
@@ -337,8 +343,8 @@ void main() {
         b: Brightness.light,
       ));
       expect(t.takeException(), isNull);
-      expect(t.getSize(find.byType(StripItem)), const Size(52, 60));
-      expect(t.getSize(find.byType(StripTabs)), const Size(52, 184));
+      expect(t.getSize(find.byType(StripItem)), const Size(52, 52));
+      expect(t.getSize(find.byType(StripTabs)), const Size(52, 148));
       expect(t.getSize(find.byType(StandTopTabs)), const Size(340, 44));
     });
   });

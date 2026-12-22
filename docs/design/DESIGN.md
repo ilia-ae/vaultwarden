@@ -1357,3 +1357,11 @@ same as iOS's own badge). The count is also in the tab's accessibility label ("R
   down whole. PIN Shift puts the 168 control under "Direction" when its labels do not fit on one line (Russian).
 - *Store-screenshot demo build* (`DEMO_MODE` set, `DEMO_BANNER=off`, Android allow-screenshots): no "screenshots of
   this screen are allowed" banner on the PIN tools; `DEMO_BANNER` now counts only in demo builds, like every DEMO_*.
+
+**A8. Strip: symbols only** (owner, 2026-12-22: "надписи на панели справа точно лишние на дуо … посмотрел все
+приложения, нигде нет надписей"). The Duo strip (cover and spread; the iPad's app column follows) shows no text, like
+the system's own apps: top-lane items are glass circles 52 with the symbol 22 centred; the tab capsule is 52×148 with
+three 44×44 items (selected: lozenge r 16, filled `tint` symbol, badge as before); the Touch ID cue in the strip
+column is the `touchid` symbol only. Every item keeps its name for VoiceOver ("Back", "Requests, 3 waiting", "Touch
+ID"). The iPhone tab bar and the Stand top-bar tabs keep their labels. Supersedes the labels of §5.20 and §5.24 (OUT,
+INL).

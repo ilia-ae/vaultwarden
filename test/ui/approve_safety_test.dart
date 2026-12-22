@@ -1602,8 +1602,9 @@ void main() {
 
   group('§5.24 the Touch ID cue while Approve waits', () {
     testWidgets(
-        'spread: the cue is on the hardware edge with "Touch ID" in the '
-        'strip, only while the check is pending', (tester) async {
+        'spread: the cue is on the hardware edge with the Touch ID symbol in '
+        'the strip (no text, §13 A8), only while the check is pending',
+        (tester) async {
       final pending = Completer<bool>();
       final ui = await _open(tester,
           window: spread,
@@ -1616,7 +1617,11 @@ void main() {
       expect(cue.right, spread.size.width);
       expect(tester.getRect(find.byType(TouchIdCueLabel)).left,
           greaterThanOrEqualTo(spread.size.width - spread.padding.right));
-      expect(_texts(tester, find.byType(TouchIdCueLabel)), ['Touch ID']);
+      expect(_texts(tester, find.byType(TouchIdCueLabel)), isEmpty);
+      expect(
+          tester.widget<TouchIdCueLabel>(find.byType(TouchIdCueLabel)).label,
+          'Touch ID',
+          reason: 'VoiceOver still says it');
       expect(_hint(tester), en.dockSideButton);
       pending.complete(false);
       await _land(tester);
@@ -1641,7 +1646,8 @@ void main() {
 
     testWidgets(
         'cover: the cue is beside the side button (x 460–466, y 300–364) '
-        'with "Touch ID" in the strip, only while the check is pending',
+        'with the Touch ID symbol in the strip, only while the check is '
+        'pending',
         (tester) async {
       final pending = Completer<bool>();
       final ui = await _open(tester,
@@ -1655,7 +1661,7 @@ void main() {
       final label = tester.getRect(find.byType(TouchIdCueLabel));
       expect(label.left, greaterThanOrEqualTo(375));
       expect(label.top, closeTo(304, 0.01));
-      expect(_texts(tester, find.byType(TouchIdCueLabel)), ['Touch ID']);
+      expect(_texts(tester, find.byType(TouchIdCueLabel)), isEmpty);
       pending.complete(false);
       await _land(tester);
       expect(find.byType(TouchIdCue), findsNothing);

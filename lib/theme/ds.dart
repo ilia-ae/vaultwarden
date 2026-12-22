@@ -297,10 +297,12 @@ abstract final class DsSize {
   static const double cell = 56, cellStand = 36;
   static const double hintLine = 18;
 
-  /// Strip (Duo cover / spread).
-  static const double stripItemW = 52, stripItemH = 60;
-  static const double stripTabsH = 184;
-  static const double stripTabItemW = 44, stripTabItemH = 56;
+  /// Strip (Duo cover / spread). Symbols only, like the system's own apps
+  /// on the Duo (owner, 2026-12-22, §13 A8): a 52 circle per item, a
+  /// 52×148 tab capsule with three 44×44 items (4 + 3×44 + 2×4 + 4).
+  static const double stripItemW = 52, stripItemH = 52;
+  static const double stripTabsH = 148;
+  static const double stripTabItemW = 44, stripTabItemH = 44;
 
   /// iPhone tab bar.
   static const double tabBarW = 360, tabBarH = 62;

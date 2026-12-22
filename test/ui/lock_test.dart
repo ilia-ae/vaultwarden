@@ -450,16 +450,16 @@ void main() {
       expect(tester.widget<Text>(hint).textAlign, TextAlign.center);
 
       // §5.24 OUT: the capsule 6×64 on the hardware edge, x 460–466,
-      // y 300–364; "Touch ID" (glyph 304–326, label 332–345) in the strip.
+      // y 300–364; the Touch ID symbol (304–326) in the strip, no text
+      // there (§13 A8); VoiceOver still says "Touch ID".
       expect(tester.getRect(find.byType(TouchIdCue)),
           const Rect.fromLTRB(460, 300, 466, 364));
       final cueLabel = find.byType(TouchIdCueLabel);
       expect(tester.widget<TouchIdCueLabel>(cueLabel).label, 'Touch ID');
       expect(tester.getRect(cueLabel).top, 304);
-      final cueText =
-          find.descendant(of: cueLabel, matching: find.text('Touch ID'));
-      expect(tester.getRect(cueText).top, 332);
-      expect(tester.getRect(cueText).bottom, 345);
+      expect(tester.getRect(cueLabel).height, 22);
+      expect(find.descendant(of: cueLabel, matching: find.byType(Text)),
+          findsNothing);
       expect(tester.getRect(cueLabel).left, greaterThanOrEqualTo(375));
 
       // Content stays in x 0–375; the strip has the system zone and the cue.
@@ -473,7 +473,6 @@ void main() {
             en.lockWaitingCount(3),
             en.lockSideButton,
             en.lockUnlockWith('Touch ID'),
-            'Touch ID',
           ]));
       await _finish(tester, app);
     }, variant: _iOS);
@@ -518,17 +517,15 @@ void main() {
       expect(hint.left, greaterThanOrEqualTo(button.left));
       expect(hint.right, lessThanOrEqualTo(button.right));
 
-      // §5.24 INL: capsule x 945–951, y 140–204; glyph 144–166 and label
-      // 172–185 in the strip column x 887–931.
+      // §5.24 INL: capsule x 945–951, y 140–204; the glyph 144–166 in the
+      // strip column x 887–931, no text there (§13 A8).
       expect(tester.getRect(find.byType(TouchIdCue)),
           const Rect.fromLTRB(945, 140, 951, 204));
       final cueLabel = find.byType(TouchIdCueLabel);
       expect(tester.getRect(cueLabel).top, 144);
       expect(tester.getRect(cueLabel).center.dx, 909);
-      final cueText =
-          find.descendant(of: cueLabel, matching: find.text('Touch ID'));
-      expect(tester.getRect(cueText).top, 172);
-      expect(tester.getRect(cueText).bottom, 185);
+      expect(find.descendant(of: cueLabel, matching: find.byType(Text)),
+          findsNothing);
 
       _expectHalves(tester);
       await _finish(tester, app);
@@ -773,7 +770,6 @@ void main() {
                 en.lockTitle,
                 en.lockSideButton,
                 en.lockUnlockWith(method),
-                method,
               ]));
         } else {
           // "No cue on the iPhone."

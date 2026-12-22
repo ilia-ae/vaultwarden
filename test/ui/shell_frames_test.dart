@@ -87,27 +87,30 @@ void main() {
     await finish(tester, ui);
   });
 
-  testWidgets(
-      'cover strip: an item label is drawn over its capsule, not clipped '
-      'by it, and stays inside the strip', (tester) async {
+  // §13 A8 (owner, 2026-12-22): symbols only in the strip, like the
+  // system's apps on the Duo; each item's name is what VoiceOver says.
+  testWidgets('cover strip: items show their symbol only, VoiceOver names them',
+      (tester) async {
+    final handle = tester.ensureSemantics();
     final ui = await pumpShell(tester,
         window: cover,
         nav: const HomeNav(requests: [RequestsRoot(), HistoryPage()]));
     expect(find.byType(StripItem), findsNWidgets(2)); // Back, More
     for (final item in find.byType(StripItem).evaluate()) {
-      final label = (item.widget as StripItem).label;
-      final text = find.descendant(
-          of: find.byWidget(item.widget), matching: find.text(label));
-      expect(text, findsOneWidget, reason: label);
-      // Not inside the glass (its clip would cut a long label's ends).
+      final w = item.widget as StripItem;
       expect(
-          find.descendant(of: find.byType(Glass), matching: find.text(label)),
+          find.descendant(of: find.byWidget(w), matching: find.byType(Text)),
           findsNothing,
-          reason: label);
-      final r = tester.getRect(text);
-      expect(r.left, greaterThanOrEqualTo(375), reason: label);
-      expect(r.right, lessThanOrEqualTo(466), reason: label);
+          reason: w.label);
+      final r = tester.getRect(find.byWidget(w));
+      expect(r.left, greaterThanOrEqualTo(375), reason: w.label);
+      expect(r.right, lessThanOrEqualTo(466), reason: w.label);
+      if (w.identifier != null) {
+        expect(tester.getSemantics(byId(w.identifier!)).label,
+            w.semanticLabel ?? w.label);
+      }
     }
+    handle.dispose();
     await finish(tester, ui);
   });
 }

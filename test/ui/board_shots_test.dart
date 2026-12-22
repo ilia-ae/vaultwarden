@@ -48,7 +48,7 @@ import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/services/settings_sync.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/ui/home/home_state.dart';
-import 'package:vault_approver/ui/kit/nav.dart' show TouchIdCue;
+import 'package:vault_approver/ui/kit/nav.dart' show StripItem, TouchIdCue;
 import 'package:vault_approver/ui/requests/verify_view.dart';
 import 'package:vault_approver/ui/settings/settings_views.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
@@ -663,6 +663,13 @@ final AppLocalizations _ar = lookupAppLocalizations(const Locale('ar'));
 void _shows(String text) =>
     expect(find.text(text), findsWidgets, reason: '"$text" is on screen');
 
+/// A strip item named [label] (drawn as its symbol only, §13 A8).
+void _stripHas(WidgetTester tester, String label) => expect(
+    tester
+        .widgetList<StripItem>(find.byType(StripItem))
+        .map((i) => i.label),
+    contains(label));
+
 void _showsNot(String text) =>
     expect(find.text(text), findsNothing, reason: '"$text" is not on screen');
 
@@ -960,8 +967,9 @@ final List<_Board> _boards = [
           'ph-history).',
       check: (tester, s) {
         _historyList(tester, s);
-        _shows(en.stripBack);
-        _shows(en.stripMore);
+        // §13 A8: the strip shows symbols only; the items carry the names.
+        _stripHas(tester, en.stripBack);
+        _stripHas(tester, en.stripMore);
       }),
   _Board('out-settings', cover,
       nav: _settings,
@@ -991,7 +999,7 @@ final List<_Board> _boards = [
         _shows(_ar.bandNewIp);
         _shows(_ar.verifyCompareType(3));
         _shows(_ar.dockDeny);
-        _shows(_ar.stripBack);
+        _stripHas(tester, _ar.stripBack);
         // R2: Approve trailing — on the left in RTL.
         expect(tester.getCenter(byId('btn_approve').first).dx,
             lessThan(tester.getCenter(byId('btn_deny').first).dx));

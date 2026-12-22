@@ -1996,7 +1996,7 @@ void main() {
       expect(tester.getTopLeft(coverTitle), const Offset(16, 12));
       // Strip: Back in the top lane; the tab capsule stays (a list push).
       expect(g.strip!.contains(tester.getCenter(byId('btn_back'))), isTrue);
-      expect(tester.getSize(byId('btn_back')), const Size(52, 60));
+      expect(tester.getSize(byId('btn_back')), const Size(52, 52));
       expect(find.byType(StripTabs), findsOneWidget);
       expect(_selected(tester, 'btn_open_settings'), isTrue);
       await finish(tester, ui);

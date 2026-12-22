@@ -108,7 +108,8 @@ Ds _ds(WidgetTester tester) => Ds.of(tester.element(find.byType(HomeShell)));
 /// §5.22 with the 44 pt hit area of §13 A3 (Stand top bar).
 Size _tabItemSize(UiFrame frame) => switch (frame) {
       UiFrame.phone => const Size(116, 54),
-      UiFrame.cover || UiFrame.spread => const Size(44, 56),
+      // §13 A8: symbols only in the strip, 44×44 items.
+      UiFrame.cover || UiFrame.spread => const Size(44, 44),
       UiFrame.stand || UiFrame.desk => const Size(108, 44),
     };
 
@@ -424,16 +425,23 @@ void main() {
         }
 
         final home = tabs(HomeTab.requests, const RequestsRoot());
-        // §6: Requests · PIN · Settings.
+        // §6: Requests · PIN · Settings — written under the symbol in the
+        // iPhone tab bar and the Stand capsule; the Duo strip shows the
+        // symbols only (§13 A8) and VoiceOver says the name.
+        final symbolsOnly = g.frame == UiFrame.cover || g.frame == UiFrame.spread;
+        final handle = tester.ensureSemantics();
         for (final (id, label) in [
           ('tab_vault', en.tabRequests),
           ('tab_pin', en.tabPin),
           ('btn_open_settings', en.tabSettings),
         ]) {
           expect(find.descendant(of: byId(id), matching: find.text(label)),
-              findsOneWidget,
+              symbolsOnly ? findsNothing : findsOneWidget,
+              reason: id);
+          expect(tester.getSemantics(byId(id)).label, startsWith(label),
               reason: id);
         }
+        handle.dispose();
 
         await _openTab(tester, 'tab_pin');
         expect(tabs(HomeTab.pin, const PinRoot()), home,
@@ -547,7 +555,7 @@ void main() {
           tester.getRect(find.byType(StripItem).at(i)),
       ];
       for (final (i, r) in rects.indexed) {
-        expect(r.size, const Size(52, 60), reason: 'capsule $i');
+        expect(r.size, const Size(52, 52), reason: 'circle $i');
         expect(r.center.dx, moreOrLessEquals(strip.center.dx),
             reason: 'capsule $i in the app column');
         expect(r.top, greaterThanOrEqualTo(112),
