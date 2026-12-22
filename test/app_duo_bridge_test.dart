@@ -123,8 +123,8 @@ void main() {
     addTearDown(() => DuoProbe.visible.value = false);
     await _pumpApp(tester, ios: true);
     expect(find.byType(DuoProbeHost), findsOneWidget);
-    // The setup screen has no GlassTopBar: the three-finger touch is the
-    // way in there.
+    // The three-finger touch is the way in on every screen, the setup
+    // screen included.
     expect(find.byType(SetupScreen), findsOneWidget);
     final fingers = [
       for (final x in [200.0, 300.0, 400.0])

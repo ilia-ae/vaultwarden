@@ -1256,8 +1256,7 @@ void main() {
 
       final pinned = ProviderContainer(overrides: [
         settingsServiceProvider.overrideWithValue(settings),
-        demoAppearanceProvider
-            .overrideWithValue((style: null, theme: ThemeMode.dark)),
+        demoAppearanceProvider.overrideWithValue((theme: ThemeMode.dark)),
       ]);
       addTearDown(pinned.dispose);
       expect(pinned.read(themeModeProvider), ThemeMode.dark);
@@ -1357,8 +1356,7 @@ void main() {
       final app = await _pumpApp(tester, prefs: {
         'settings.theme_mode': 'dark'
       }, overrides: [
-        demoAppearanceProvider
-            .overrideWithValue((style: null, theme: ThemeMode.light)),
+        demoAppearanceProvider.overrideWithValue((theme: ThemeMode.light)),
       ]);
       expect(app.c.read(themeModeProvider), ThemeMode.light);
       expect(_shown(tester), Brightness.light);
@@ -1897,7 +1895,8 @@ void main() {
   // chips for enums, no On / Off pills); an enum is a pushed list with a
   // checkmark, a flag is a switch in a row.
   group('pickers are pushed checkmark lists', () {
-    // Old: "OptionPills: one selected, tap fires even on the selected one".
+    // Old: option pills, "one selected, tap fires even on the selected
+    // one".
     for (final w in [phone, cover, stand]) {
       testWidgets('$w: Auto-lock — one chosen, a tap picks, Back returns',
           (tester) async {
@@ -2267,9 +2266,6 @@ void main() {
                   matching: find.byWidgetPredicate((x) {
                     final type = x.runtimeType.toString();
                     return type.startsWith('DsSegmented') ||
-                        type.startsWith('OptionPill') ||
-                        type.startsWith('MultiOptionPill') ||
-                        type.startsWith('SegmentedTabs') ||
                         type.startsWith('PopupMenuButton') ||
                         type.startsWith('DropdownButton');
                   })),
@@ -2291,7 +2287,8 @@ void main() {
       });
     }
 
-    // Old: "MultiOptionPills toggles independently" — flags are switch rows.
+    // Old: multi-option pills, "toggles independently" — flags are switch
+    // rows.
     testWidgets('switch rows toggle independently', (tester) async {
       final ui = await _pumpSettings(tester,
           window: cover, hinge: true, page: 'security');
@@ -3662,8 +3659,7 @@ void main() {
           themeMode: 'dark',
           locale: null,
           lockTimeout: 0,
-          pollInterval: 15,
-          style: 'nightGlass'));
+          pollInterval: 15));
       await tester.pump();
       expect(store.pushes, isEmpty);
 

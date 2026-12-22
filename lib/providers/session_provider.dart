@@ -36,8 +36,7 @@ enum SessionEndNotice {
 }
 
 /// Set when the server ended the session; cleared by the next successful
-/// setup. The app shows it once as a SnackBar; the setup screen may also
-/// show it inline.
+/// setup. The setup screen says it in place (no SnackBar, RD-17).
 final sessionEndNoticeProvider = StateProvider<SessionEndNotice?>((_) => null);
 
 /// Login progress (the UI localises these; [SessionNotifier.setup] also
@@ -86,7 +85,7 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
   @override
   Future<UserSession?> build() async {
     // Compile-time demo: hand back a fake session so the app routes straight
-    // into the (fixture-backed) RequestsScreen — no storage, no API. (The
+    // into the (fixture-backed) home shell — no storage, no API. (The
     // runtime demo overrides this provider in its own container; the real
     // container keeps reading the real session.)
     if (isDemoMode) return demoSession();

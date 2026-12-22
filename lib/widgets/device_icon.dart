@@ -1,7 +1,4 @@
-import 'package:flutter/material.dart';
-
-import '../theme/app_tokens.dart';
-import '../theme/brand_colors.dart';
+import 'package:flutter/foundation.dart';
 
 /// What kind of client sent a "Login with device" request.
 enum DeviceKind {
@@ -150,75 +147,4 @@ DeviceDescriptor describeDevice(String name, [int? typeValue]) {
     return const DeviceDescriptor(DeviceKind.server);
   }
   return const DeviceDescriptor(DeviceKind.unknown);
-}
-
-/// Material icon for a requesting device (A12).
-IconData deviceIconFor(String name, [int? typeValue]) {
-  final d = describeDevice(name, typeValue);
-  return switch (d.kind) {
-    DeviceKind.android => Icons.phone_android,
-    DeviceKind.ios => Icons.phone_iphone,
-    DeviceKind.browser => Icons.language,
-    DeviceKind.extension => Icons.extension_outlined,
-    DeviceKind.cli => Icons.terminal,
-    DeviceKind.server => Icons.dns_outlined,
-    DeviceKind.desktop => switch (d.os) {
-        DesktopOs.windows => Icons.desktop_windows_outlined,
-        DesktopOs.macos => Icons.laptop_mac,
-        _ => Icons.computer,
-      },
-    DeviceKind.unknown => Icons.devices,
-  };
-}
-
-/// Accent colour of a browser family, used to tint its icon tile: the
-/// style's brand tint ([AppPalette.brandTints]; Night Glass:
-/// [kBrowserBrandColors]), or null for a neutral tile.
-Color? browserBrandColor(BrowserBrand? brand,
-        [Map<String, Color> tints = kBrowserBrandColors]) =>
-    brand == null ? null : tints[brand.name];
-
-/// Rounded tile with the device's icon; browsers and extensions are tinted
-/// with their brand colour, everything else neutral (the accent colour is
-/// kept for the Approve button).
-class DeviceIcon extends StatelessWidget {
-  const DeviceIcon({
-    super.key,
-    required this.deviceName,
-    this.typeValue,
-    this.size = 40,
-    this.tint,
-  });
-
-  final String deviceName;
-  final int? typeValue;
-  final double size;
-
-  /// The tile's colour instead of the brand's or the neutral one (the
-  /// selected request's accent); null = those.
-  final Color? tint;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = describeDevice(deviceName, typeValue);
-    final t = AppTokens.of(context);
-    final color = tint ??
-        browserBrandColor(d.brand, t.palette.brandTints) ??
-        Theme.of(context).colorScheme.onSurfaceVariant;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: ShapeDecoration(
-          color: color.withValues(alpha: t.palette.iconTileTintAlpha),
-          shape: t.shapes.rounded(size * t.shapes.iconTileRatio),
-        ),
-        child: Icon(
-          deviceIconFor(deviceName, typeValue),
-          size: size * 0.55,
-          color: color,
-        ),
-      ),
-    );
-  }
 }

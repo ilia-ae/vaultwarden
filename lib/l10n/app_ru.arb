@@ -3,7 +3,6 @@
 
   "appTitle": "Vault Approver",
 
-  "setupSubtitle": "Одноразовая настройка с мастер-паролем",
   "serverUrlLabel": "URL сервера",
   "serverUrlHint": "https://vault.example.com",
   "serverUrlRequired": "Введите URL сервера",
@@ -14,16 +13,12 @@
   "masterPasswordLabel": "Мастер-пароль",
   "masterPasswordRequired": "Введите мастер-пароль",
   "settingUp": "Настройка…",
-  "setUp": "Настроить",
 
   "twoFactorTitle": "Двухэтапный вход",
   "twoFactorPrompt": "Введите 6-значный код из приложения-аутентификатора.",
-  "twoFactorHint": "000000",
   "twoFactorCodeError": "Введите 6 цифр",
   "cancel": "Отмена",
   "verify": "Подтвердить",
-
-  "themeTooltip": "Тема: {mode}",
 
   "errorInvalidCredentials": "Неверный адрес эл. почты или пароль",
   "errorInvalidTwoFactorCode": "Неверный код двухэтапного входа",
@@ -43,14 +38,11 @@
   "errorUnexpectedFormat": "Неожиданный формат ответа сервера",
   "errorSessionExpired": "Сессия истекла — войдите снова",
   "errorBiometricFailed": "Ошибка биометрической аутентификации",
-  "errorNoConnection": "Нет связи с сервером",
-  "errorNoConnectionSubtitle": "Проверьте подключение к сети и работу сервера",
 
   "biometricReason": "Подтвердите личность, чтобы открыть Vault Approver",
 
   "unlockFailedMessage": "Ошибка разблокировки: {error}",
   "requestApproved": "Запрос одобрен",
-  "approveFailedMessage": "Не удалось одобрить: {error}",
   "denyFailedMessage": "Не удалось отклонить: {error}",
 
   "logoutTitle": "Выйти из аккаунта?",
@@ -58,75 +50,28 @@
   "logout": "Выйти",
 
   "locked": "Заблокировано",
-  "unlock": "Разблокировать",
-
-  "authRequestsTitle": "Запросы на вход",
-  "vaultTab": "Vault",
-  "pendingTab": "Ожидающие",
-  "historyTab": "История",
 
   "retry": "Повторить",
-  "noPendingRequests": "Нет ожидающих запросов",
-  "pullDownToRefresh": "Потяните вниз для обновления",
 
-  "clearHistoryTitle": "Очистить историю?",
-  "clearHistoryConfirmation": "Все записи истории будут безвозвратно удалены.",
   "clear": "Очистить",
-  "noHistoryYet": "Истории пока нет",
-  "historyEmptySubtitle": "Одобренные и отклонённые запросы появятся здесь",
   "clearAll": "Очистить всё",
 
   "approved": "Одобрено",
   "denied": "Отклонено",
-  "respondedIn": "Отвечено за {responseStr}",
-  "responseTimeSeconds": "{seconds} с",
-  "responseTimeMinutes": "{minutes} мин {seconds} с",
 
-  "justNow": "только что",
-  "secondsAgo": "{seconds} с назад",
-  "minutesAgo": "{minutes} мин назад",
-  "hoursAgo": "{hours} ч назад",
-  "daysAgo": "{days} дн. назад",
-
-  "fingerprintLabel": "Фраза-отпечаток:",
   "deny": "Отклонить",
   "approve": "Одобрить",
 
   "settings": "Настройки",
-  "languageSection": "Язык",
   "languageSystem": "Системный",
-  "themeSection": "Тема",
-  "themeAuto": "Авто",
-  "themeLight": "Светлая",
-  "themeDark": "Тёмная",
-  "lockTimeoutSection": "Автоблокировка",
-  "autoRefreshSection": "Интервал обновления",
-  "liveActivitySection": "Экран блокировки и Dynamic Island",
-  "liveActivityCaption": "Показывает только число запросов на вход и оставшееся время. Сверка фразы и решение — только в приложении.",
-  "settingOn": "Вкл.",
-  "settingOff": "Выкл.",
 
   "timeoutImmediately": "Сразу",
-  "timeoutFifteenSeconds": "15 секунд",
-  "timeoutOneMinute": "1 минута",
-  "timeoutFiveMinutes": "5 минут",
-  "timeoutFifteenMinutes": "15 минут",
   "timeoutNever": "Никогда",
-
-  "pollFiveSeconds": "5 секунд",
-  "pollFifteenSeconds": "15 секунд",
-  "pollThirtySeconds": "30 секунд",
-  "pollOneMinute": "1 минута",
-
-  "ipTrusted": "Известный IP",
-  "ipDenied": "Отклонённый IP",
 
   "biometricRequiredTitle": "Требуется биометрия",
   "biometricRequiredMessage": "Для безопасного хранения ключей шифрования необходима биометрическая аутентификация (Face ID, Touch ID или отпечаток пальца). Включите биометрию в настройках устройства.",
-  "biometricUnavailable": "Биометрия недоступна. Включите Face ID, Touch ID или отпечаток пальца в настройках.",
   "biometricRetry": "Повторить",
 
-  "demoModeNotice": "Демо-режим — демонстрационные данные, не настоящий аккаунт",
   "sessionEndedOnServer": "Сессия завершена на сервере. Войдите снова.",
   "signedOutByServer": "Сервер завершил сессию этого устройства (сменён пароль или настройки безопасности). Войдите снова.",
   "storageErrorTitle": "Не удалось прочитать защищённое хранилище",
@@ -138,28 +83,20 @@
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "Свой сервер",
-  "serverCloudCaption": "Облако Bitwarden: {host}",
-  "signedInAs": "Вход выполнен: {email}",
   "setupStepServerParameters": "Получение параметров сервера…",
   "setupStepDerivingKey": "Вычисление мастер-ключа…",
   "setupStepAuthenticating": "Вход…",
   "setupStepDecryptingKey": "Расшифровка ключа шифрования…",
   "setupStepSecuringKeys": "Защита ключей…",
   "sendingCode": "Отправка кода…",
-  "clientCertTitle": "Клиентский сертификат (mTLS)",
-  "clientCertNone": "Не задан. Нужен, только если сервер его требует.",
   "clientCertNeedsUrl": "Сначала введите URL сервера",
-  "clientCertImport": "Импорт .p12 / .pfx",
-  "clientCertReplace": "Заменить",
   "clientCertRemove": "Удалить",
   "clientCertRemoveTitle": "Удалить клиентский сертификат?",
   "clientCertRemoveMessage": "Приложение перестанет предъявлять сертификат серверу {server}. Если сервер его требует, приложение не сможет войти и загружать запросы.",
   "clientCertRemoved": "Клиентский сертификат удалён",
   "clientCertImported": "Клиентский сертификат импортирован",
   "clientCertUnnamed": "Сертификат без имени",
-  "clientCertIssuedBy": "Издатель: {issuer}",
   "clientCertValidUntil": "Действителен до {date}",
-  "clientCertExpiresSoon": "Истекает {days, plural, =0{менее чем через день} one{через {days} день} few{через {days} дня} many{через {days} дней} other{через {days} дня}} ({date}). Импортируйте обновлённый сертификат.",
   "clientCertExpired": "Истёк {date}. Импортируйте новый сертификат.",
   "clientCertPasswordTitle": "Пароль сертификата",
   "clientCertPasswordPrompt": "Введите пароль для {file}.",
@@ -184,16 +121,10 @@
   "errorTooManyAttemptsWait": "Слишком много попыток. Повторите через {seconds} с.",
   "errorRequestExpired": "Срок запроса истёк. Отправьте новый запрос с другого устройства.",
   "errorFingerprintUnavailable": "Невозможно проверить запрос: не удалось вычислить фразу-отпечаток",
-  "twoFactorChooseTitle": "Выберите способ двухэтапного входа",
   "twoFactorProviderAuthenticator": "Приложение-аутентификатор",
-  "twoFactorProviderAuthenticatorHint": "6-значный код из приложения-аутентификатора",
   "twoFactorProviderEmail": "Электронная почта",
-  "twoFactorProviderEmailHint": "Код будет отправлен на вашу почту",
-  "twoFactorProviderEmailHintTo": "Код будет отправлен на {email}",
   "twoFactorProviderYubiKey": "Одноразовый код YubiKey",
-  "twoFactorProviderYubiKeyHint": "Коснитесь YubiKey, чтобы ввести код",
   "twoFactorProviderRecoveryCode": "Код восстановления",
-  "twoFactorProviderRecoveryCodeHint": "Отключает двухэтапный вход в аккаунте",
   "twoFactorProviderDuo": "Duo Security",
   "twoFactorProviderWebAuthn": "Ключ доступа или ключ безопасности (FIDO2)",
   "twoFactorProviderU2f": "Ключ безопасности FIDO U2F",
@@ -212,27 +143,13 @@
   "codeIncomplete": "Введите код полностью",
   "newDeviceTitle": "Подтверждение нового устройства",
   "newDevicePrompt": "Bitwarden отправил код подтверждения на вашу почту. Введите его, чтобы завершить вход на этом устройстве.",
-  "requestTimeLeft": "осталось {time}",
-  "requestExpired": "Истёк",
-  "requestExpiredHint": "Срок запроса истёк, одобрить его уже нельзя. Отправьте новый запрос с другого устройства.",
-  "fingerprintUnavailable": "Невозможно проверить запрос: из его ключа не удалось вычислить фразу-отпечаток. Не одобряйте его.",
-  "requestNoLongerPending": "Больше не ожидает",
-  "requestNoLongerPendingHint": "Запрос уже обработан, истёк или отозван. Выберите другой в списке.",
-  "verifyPaneEmpty": "Здесь появится выбранный запрос и его фраза-отпечаток для сверки.",
-  "railRefresh": "Обновить",
-  "railMore": "Ещё",
-  "railNavigation": "Навигация приложения: вкладки и действия",
-  "cloudSyncSection": "Облачная синхронизация",
   "cloudSyncSignedOutHint": "Войдите, чтобы синхронизировать настройки (тема, язык, таймеры) между устройствами. Ключи хранилища никогда не покидают это устройство.",
   "cloudSyncContinueGoogle": "Продолжить с Google",
   "cloudSyncContinueApple": "Продолжить с Apple",
-  "cloudSyncSignedIn": "Вход выполнен",
   "cloudSyncSignedInHint": "Настройки синхронизируются между вашими устройствами.",
   "cloudSyncConnectApple": "Подключить Apple",
   "cloudSyncSignOut": "Выйти из синхронизации",
-  "cloudSyncSignInSuccessTitle": "Вход выполнен ✓",
   "cloudSyncSignInSuccessBody": "Теперь настройки будут синхронизироваться.",
-  "cloudSyncSignInResultTitle": "Результат входа",
   "cloudSyncErrorNotConfigured": "Вход через Google не настроен в этой версии приложения.",
   "cloudSyncErrorUnsupported": "Вход через {provider} недоступен на этом устройстве.",
   "cloudSyncErrorNoToken": "{provider} не подтвердил вход. Попробуйте ещё раз.",
@@ -250,21 +167,15 @@
   "cloudSyncErrorWrongAccount": "Этот аккаунт {provider} не тот, с которым выполнен вход в синхронизацию. Для подтверждения выберите тот же аккаунт.",
   "cloudSyncDeleteErrorFailed": "Не удалось удалить аккаунт ({detail}). Проверьте подключение и попробуйте снова.",
   "cloudSyncDeleteErrorTimeout": "Удаление занимает слишком много времени. Проверьте подключение и попробуйте снова.",
-  "plainHttpTitle": "Незашифрованное соединение",
   "plainHttpMessage": "Адрес сервера начинается с http://. Хеш мастер-пароля, токены входа и одобрения будут передаваться без шифрования — любой в этой сети сможет их прочитать или подменить. Используйте https://, если не доверяете сети полностью.",
-  "plainHttpContinue": "Всё равно продолжить",
   "ok": "ОК",
   "demoAddRequest": "Добавить демо-запрос",
 
-  "pinTab": "PIN",
-  "pinTitle": "PIN-инструменты",
   "pinToolPin24": "PIN 24",
   "pinToolShift": "PIN Shift",
   "pinToolYubikey": "YubiKey",
   "pinToolLegacy": "Старая маска",
   "pinShowLegacy": "Показать устаревшие инструменты",
-  "pinShowLegacyHelp": "Добавляет старый инструмент с 8-значной маской (только чтобы восстановить созданные им значения).",
-  "pinOfflineNote": "Всё здесь работает офлайн и только на этом телефоне. Ничего из введённого не сохраняется, не синхронизируется и никуда не отправляется — кроме вектора PIN Shift, если вы сами сохраните его в связке ключей устройства.",
   "pinUnavailable": "Не удалось запустить PIN-инструменты. Закройте и снова откройте приложение.",
   "pinScreenshotsAllowedBuild": "Тестовая сборка: скриншоты этого экрана разрешены.",
   "pinSeedInMemory": "Сид из PIN 24 всё ещё в памяти (слов: {words}).",
@@ -273,18 +184,13 @@
       "words": { "type": "int" }
     }
   },
-  "pinHiddenInactive": "Скрыто, пока приложение не активно",
   "pinHiddenCaptured": "Скрыто, пока идёт запись или трансляция экрана",
   "pinHiddenCapturedHint": "Остановите запись экрана, AirPlay или повтор экрана, чтобы продолжить.",
-  "pinScreenshotWarning": "Сделан скриншот. Если на нём сид, PIN или пароль — удалите его, в том числе из «Недавно удалённых».",
   "pinWipeAction": "Стереть",
   "pinWipedSeed": "Сид-фраза и парольная фраза стёрты",
   "pinWipedAll": "Всё на этой вкладке стёрто",
   "pinWipedBackground": "PIN-инструменты стёрты, когда приложение ушло с экрана",
   "pinWipedInactivity": "PIN-инструменты стёрты после 2 минут бездействия",
-  "pinCopyHint": "Нажмите, чтобы скопировать",
-  "pinTapToCopy": "Нажмите, чтобы скопировать — через 60 секунд буфер обмена очистится.",
-  "pinCopied": "Скопировано!",
   "pinCopiedTtl": "Скопировано — буфер очистится через 60 секунд",
   "pinCopyFailed": "Не удалось скопировать",
   "pinPastedStillOnClipboard": "Вставленный текст всё ещё в буфере обмена.",
@@ -308,14 +214,7 @@
   "pin24Acknowledge": "Понимаю",
   "pin24AckRequired": "Прочитайте предупреждение выше и нажмите «Понимаю», чтобы открыть поле сид-фразы.",
   "pin24SectionSeed": "1 · Сид-фраза",
-  "pin24SectionNickname": "2 · Никнейм сервиса",
   "pin24SectionMode": "3 · Режим",
-  "pin24SectionOutput": "4 · Результат",
-  "pin24SeedLabel": "Сид-фраза BIP39 (12 / 15 / 18 / 21 / 24 слова; разделители: пробелы, дефисы, запятые, переводы строк)",
-  "pin24SeedHelp": "Поле всегда скрыто. Ячейки ниже отражают введённое — включите «Показывать слова», чтобы увидеть слова. Вставлять можно, копировать — нет.",
-  "pin24ShowWords": "Показывать слова в ячейках ниже (по умолчанию выкл.)",
-  "pin24ShowWordsHelp": "Выкл.: точки и только цвета проверки. Вкл.: в ячейке само слово.",
-  "pin24WordsMetric": "Слова",
   "pin24WordsCounter": "{typed} / {target}",
   "@pin24WordsCounter": {
     "placeholders": {
@@ -383,11 +282,8 @@
   "pin24PassphraseCaption": "Оставьте пустым, если не задавали парольную фразу на Ledger. Если задавали — ОБЯЗАТЕЛЬНО введите её здесь, иначе PIN не совпадёт с устройством.",
   "pin24PassphraseWhitespace": "Начинается или заканчивается пробелом — он входит в парольную фразу",
   "pin24WipeSeed": "Стереть сид",
-  "pin24WipeSeedHelp": "«Стереть сид» стирает сид-фразу и парольную фразу и обнуляет кэш сида; никнейм и настройки остаются. «Стереть всё» стирает всё на этой вкладке.",
-  "pin24WipeAll": "Стереть всё",
   "pin24WipeAllTitle": "Стереть всё?",
   "pin24WipeAllBody": "Будут стёрты сид-фраза, парольная фраза, никнейм и результаты на этой вкладке, кэш сида будет обнулён.\n\nПолученный PIN пропадёт — сначала скопируйте или запишите его.",
-  "pin24WipeAllConfirm": "Да, стереть",
   "pin24NicknameLabel": "Никнейм на Ledger",
   "pin24NicknameHelp": "Точно как на устройстве — регистр важен. Никнейм должен побайтно совпадать с сохранённым на Ledger: если на устройстве «Visa», то «visa» даст другой PIN.",
   "pin24NicknameWhitespace": "Начинается или заканчивается пробелом — он входит в никнейм",
@@ -399,28 +295,14 @@
       "max": { "type": "int" }
     }
   },
-  "pin24ModePin": "PIN (только цифры)",
   "pin24ModePinHelp": "Числовой PIN — первые N цифр того, что устройство выводит в режиме NUMBERS+SEPARATORS.",
-  "pin24ModePassword": "Пароль (любые символы)",
   "pin24ModePasswordHelp": "Полный 20-символьный пароль Ledger — как при выборе наборов символов на устройстве.",
   "pin24Length": "Длина",
-  "pin24LengthButton": "Длина {length}",
-  "@pin24LengthButton": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pin24LengthCustom": "Своя длина (1–12).",
-  "pin24LengthShorter": "Короче",
-  "pin24LengthLonger": "Длиннее",
   "pin24Charsets": "Наборы символов (как на устройстве)",
   "pin24CharsetSeparators": "- _ пробел",
   "pin24CharsetNone": "Выберите хотя бы один набор.",
   "pin24SpecialsTitle": "Спецсимволы",
   "pin24SpecialsBody": "Подпись последнего переключателя — сокращение. Со спецсимволами устройство выбирает из всех этих:",
-  "pin24Gate1": "Введите корректную сид-фразу BIP39 выше.",
-  "pin24Gate2": "Введите никнейм выше.",
-  "pin24Gate3": "Включите хотя бы один набор символов выше.",
   "pin24Deriving": "Вычисление…",
   "pin24PinSemantics": "Полученный PIN, цифр: {length}",
   "@pin24PinSemantics": {
@@ -434,15 +316,6 @@
       "length": { "type": "int" }
     }
   },
-  "pin24RevealPin": "Показать PIN текстом",
-  "pin24RevealPinHelp": "Выкл.: только ячейки. Вкл.: ещё и текстом, чтобы записать.",
-  "pin24PinCaption": "Это то, что напечатал бы Ledger в app-passwords, если выбрать только «Use numbers» + «Use separators», никнейм «{nickname}» и взять {length, plural, one{первую цифру} few{первые {length} цифры} many{первые {length} цифр} other{первые {length} цифры}} (разделители пропускаются). Если не совпадает — проверьте регистр никнейма и парольную фразу BIP39, если задавали её.",
-  "@pin24PinCaption": {
-    "placeholders": {
-      "nickname": { "type": "String" },
-      "length": { "type": "int" }
-    }
-  },
   "pin24PaddingWarning": "Цифр в выводе устройства: {digits}; в конец PIN дописано нулей: {zeros}. Сверяйте с устройством по тому же правилу.",
   "@pin24PaddingWarning": {
     "placeholders": {
@@ -450,22 +323,8 @@
       "zeros": { "type": "int" }
     }
   },
-  "pin24FullToggle": "Показать полный пароль (для сверки с устройством)",
   "pin24FullHelp": "Показывает всю строку из цифр и разделителей, которую напечатал бы Ledger (␣ — пробел). Используйте один раз при первой настройке: создайте на устройстве запись «pin24-test», сверьте посимвольно и выключите.",
-  "pin24FullCaption": "Полный пароль. PIN выше — {length, plural, one{первая цифра} few{первые {length} цифры} many{первые {length} цифр} other{первые {length} цифры}} этой строки (разделители пропускаются). Сверьте посимвольно с выводом Ledger при тех же настройках.",
-  "@pin24FullCaption": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pin24CopyFull": "Скопировать полный пароль",
-  "pin24PasswordCaption": "Наборы: {charsets}. Это точная 20-символьная строка, которую Ledger напечатал бы для никнейма «{nickname}» с теми же настройками на устройстве (␣ — пробел).",
-  "@pin24PasswordCaption": {
-    "placeholders": {
-      "charsets": { "type": "String" },
-      "nickname": { "type": "String" }
-    }
-  },
   "pin24ErrorBip39": "Сид-фраза не прошла проверку BIP39 (словарь + контрольная сумма). Проверьте написание и порядок слов.",
   "pin24ErrorPassphraseUtf8": "В парольной фразе есть повреждённый символ (непарный суррогат), его нельзя закодировать в UTF-8. Сотрите парольную фразу и введите её заново.",
   "pin24ErrorNicknameUtf8": "В никнейме есть повреждённый символ (непарный суррогат), его нельзя закодировать в UTF-8. Сотрите никнейм и введите его заново.",
@@ -505,7 +364,6 @@
 
   "pinFixErrorsAbove": "Исправьте отмеченные выше ошибки, чтобы увидеть результат.",
   "pinShiftSummary": "Запомните один секретный вектор вместо множества PIN: новый PIN = базовый PIN + вектор, поразрядно, без переноса.",
-  "pinShiftCaption": "Позиционный сдвиг по модулю 10. Мнемоническая обфускация, а не шифр — см. «Как посчитать на бумаге» и «Модель угроз» ниже.",
   "pinShiftSectionDirection": "Направление",
   "pinShiftEncode": "Кодировать",
   "pinShiftDecode": "Декодировать",
@@ -513,22 +371,8 @@
   "pinShiftDecodeHelp": "база = новый − вектор (mod 10)",
   "pinShiftSectionLength": "Длина",
   "pinShiftLengthMustMatch": "Длина PIN и вектора должна совпадать.",
-  "pinShiftLengthCustom": "Своя длина (1–16).",
-  "pinShiftSectionPin": "PIN",
   "pinShiftFieldBase": "Базовый PIN",
   "pinShiftFieldDerived": "Производный PIN (новый)",
-  "pinShiftFieldBaseHelp": "Базовый PIN — только цифры, ровно {length}.",
-  "@pinShiftFieldBaseHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftFieldDerivedHelp": "Производный PIN — только цифры, ровно {length}.",
-  "@pinShiftFieldDerivedHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftPinNonDigit": "В PIN есть не цифры, позиции: {positions}. Допустимы только 0–9.",
   "@pinShiftPinNonDigit": {
     "placeholders": {
@@ -544,12 +388,6 @@
   },
   "pinShiftSectionVector": "Вектор сдвига",
   "pinShiftFieldVector": "Вектор сдвига",
-  "pinShiftFieldVectorHelp": "Секрет по позициям — только цифры, ровно {length}.",
-  "@pinShiftFieldVectorHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftVectorNonDigit": "В векторе есть не цифры, позиции: {positions}. Допустимы только 0–9.",
   "@pinShiftVectorNonDigit": {
     "placeholders": {
@@ -572,9 +410,6 @@
     }
   },
   "pinShiftSectionResult": "Результат",
-  "pinShiftSectionSettings": "Настройки",
-  "pinShiftReveal": "Показать базовый PIN и вектор",
-  "pinShiftRevealHelp": "Выкл. (по умолчанию): только результат. Вкл.: ввод + вектор + результат и разбор по цифрам. Выключается при каждом стирании вкладки.",
   "pinShiftRowInputBase": "Ввод (базовый PIN)",
   "pinShiftRowInputDerived": "Ввод (производный PIN)",
   "pinShiftRowVector": "Вектор ({sign} по позициям)",
@@ -585,14 +420,6 @@
   },
   "pinShiftRowOutputDerived": "Результат (производный PIN)",
   "pinShiftRowOutputBase": "Результат (базовый PIN)",
-  "pinShiftOutputEmpty": "Результат: ещё не готов",
-  "pinShiftFillBoth": "Заполните оба поля: в каждом ровно {length, plural, one{{length} цифра} few{{length} цифры} many{{length} цифр} other{{length} цифры}}.",
-  "@pinShiftFillBoth": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftHiddenNote": "Базовый PIN и вектор скрыты. Включите «Показать базовый PIN и вектор» ниже, чтобы их увидеть.",
   "pinShiftRoundTripOk": "Обратная проверка пройдена — обратная операция возвращает базу.",
   "pinShiftRoundTripOkDecode": "Обратная проверка пройдена — кодирование результата возвращает производный PIN.",
   "pinShiftRoundTripMismatch": "Обратная проверка не сошлась: обратная операция даёт не то значение, что введено.",
@@ -629,7 +456,6 @@
   "pinShiftDirectionDecode": "декодирование",
   "pinShiftPaperDontTitle": "Чего не делать на бумаге",
   "pinShiftPaperDontBody": "• Не держите базу, вектор и новый PIN на одном листке, который носите с собой: вектор — только в голове, листок с расчётом порвите сразу.\n• Не используйте вектор из одних нулей — он ничего не меняет.\n• Не используйте вектор, равный базе: новый = 2 × база (mod 10) выдаёт закономерность.\n• Не используйте один вектор для «семей» PIN разной важности: утечка одной пары (база, новый) ломает все.",
-  "pinShiftThreatTitle": "Модель угроз и ограничения",
   "pinShiftThreatBody": "• Это не шифр. Аддитивный сдвиг в духе шифра Цезаря без криптографической стойкости — для настоящих секретов используйте менеджер паролей или аппаратный ключ.\n• Вектор должен быть той же длины, что и PIN (здесь {length}). Более короткий уменьшил бы пространство ключей ниже 10^{length}.\n• Утёк базовый PIN, вектор не раскрыт: у атакующего 10^{length} кандидатов на производный PIN — как у случайного PIN.\n• Утечка одной пары (база, новый) раскрывает весь вектор одним вычитанием — это свойство любого аддитивного сдвига.\n• Несколько новых PIN без их баз раскрывают попарные разности баз по позициям — опасно, если базы связаны между собой (даты, телефоны).\n• Алгоритм публичен: секретен только вектор.",
   "@pinShiftThreatBody": {
     "placeholders": {
@@ -640,7 +466,6 @@
   "pinShiftUseBody": "• PIN низкой и средней важности с блокировкой после нескольких ошибок (карты, дверные замки, локальные приложения).\n• Не хочется помнить или записывать отдельный PIN для каждой карты.\n• Вы готовы сменить базовые PIN, если пара (база, новый) могла утечь.",
   "pinShiftDontUseTitle": "Когда нельзя использовать",
   "pinShiftDontUseBody": "• Настоящие секреты: банковские пароли, сид-фразы, приватные ключи — для них менеджер паролей или аппаратный ключ.\n• Всё без ограничения числа попыток: там перебор мгновенный.\n• Когда кто-то может знать и базовый, и новый PIN (семья, коллеги, бывшие партнёры).",
-  "pinLegacyBadge": "Устаревший",
   "pinLegacyBanner": "Устаревший инструмент, его заменил PIN Shift. Он здесь только для восстановления PIN, созданных архивным скриптом pass_pin. Работает только в одну сторону — ничего нельзя декодировать обратно, — а повторно посещённая позиция молча выдаёт 0.",
   "pinLegacyHow": "Маска из 8 цифр проходит по строке из 20 символов. Первая цифра выбирает символ 1–9; каждая следующая сдвигается вперёд на столько символов, с переходом через 20 на начало. Каждый посещённый символ попадает в результат и заменяется на 0.",
   "pinLegacyNotPorted": "Второй архивный скрипт, 2_pass.py (FIDO2), не перенесён: он не работает и выдавал бы лишь случайное значение.",
@@ -660,11 +485,8 @@
   "pinLegacyInputLabel": "Строка из 20 символов",
   "pinLegacyInputHelp": "Пробелы, табуляции и переводы строк не учитываются. Любой другой символ считается за один — буквы, знаки, эмодзи.",
   "pinLegacyInputBroken": "В строке есть повреждённый символ (непарный суррогат). Очистите поле и введите строку заново.",
-  "pinLegacySectionOutput": "3 · Результат",
   "pinLegacyReveal": "Показать обход",
   "pinLegacyRevealHelp": "Показывает посещённые позиции и строку с выбранными символами — это раскрывает и маску, и строку.",
-  "pinLegacyOutputEmpty": "Результат: ещё не готов",
-  "pinLegacyIncomplete": "Введите маску из 8 цифр и строку из 20 символов, чтобы увидеть результат.",
   "pinLegacyOutputSemantics": "Результат: {chars}",
   "@pinLegacyOutputSemantics": {
     "placeholders": {
@@ -704,15 +526,8 @@
   "pinYkSourceLedgerHelp": "PIN берутся из записей Ledger Passwords yk-<serial>-pins и yk-<serial>-puk (и yk-<serial>-admin): ровно то, что устройство набирает для этих имён.",
   "pinYkSourceMasterHelp": "Те же значения, что у yk-batch-secrets.py в режиме derived: HMAC-SHA256 мастер-ключа по yk-fleet/<serial>/<NN>. Один и тот же мастер-ключ и серийный номер всегда дают одни и те же значения, в любой партии.",
   "pinYkSourceRandomHelp": "Те же алфавиты и длины, что у yk-batch-secrets.py в режиме random, из системного криптостойкого генератора.",
-  "pinYkSectionSerials": "2 · Серийные номера",
   "pinYkSerialsLabel": "Серийные номера",
   "pinYkSerialsHelp": "Один или несколько, через запятую, пробел или с новой строки. Только цифры ASCII; используются ровно как введены.",
-  "pinYkSerialsCount": "Ключей: {count}",
-  "@pinYkSerialsCount": {
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
   "pinYkSerialsInvalid": "Не серийный номер (только цифры ASCII 0–9): {tokens}",
   "@pinYkSerialsInvalid": {
     "placeholders": {
@@ -743,7 +558,6 @@
       "serials": { "type": "String" }
     }
   },
-  "pinYkSectionPhases": "3 · Апплеты",
   "pinYkPhasesHelp": "PIV (00 PIN, 14 PUK) есть всегда. OpenPGP добавляет 23/24/25, FIDO2 — 34, OATH — 41, OTP — 45/46.",
   "pinYkOtpFromSerial": "Код доступа OTP из серийного номера",
   "pinYkOtpFromSerialHelp": "Оба слота получают серийный номер, дополненный нулями до 12 цифр (38715242 → 000038715242). Предсказуемость намеренная: код лишь не даёт перепрограммировать слот.",
@@ -764,16 +578,13 @@
   "pinYkSeparateAdminHelp": "Admin PIN OpenPGP (24) берётся из yk-<serial>-admin, а не из общей записи -pins.",
   "pinYkLedgerRest": "Поля, которые Ledger не заполняет",
   "pinYkLedgerRestHelp": "25 (код сброса OpenPGP, Reset Code) и 41 (пароль OATH) берутся из мастер-ключа или случайно, как в скрипте yubikey-fleet.",
-  "pinYkSectionMaster": "Мастер-ключ",
   "pinYkMasterLabel": "Мастер-ключ (вставьте)",
   "pinYkMasterHint": "Используются сырые байты вставленного текста (UTF-8) без пробелов и переводов строк по краям. Hex НЕ декодируется: 64 hex-символа — это ключ из 64 байт, ровно как скрипт на компьютере читает файл ключа.",
   "pinYkMasterMissing": "Вставьте мастер-ключ.",
   "pinYkMasterBroken": "В ключе есть повреждённый символ (непарный суррогат). Очистите поле и вставьте ключ заново.",
   "pinYkMasterTitle": "Мастер-ключ",
   "pinYkMasterNeverStored": "Мастер-ключ живёт только в этом поле, пока открыта вкладка: он не сохраняется, не синхронизируется и не отправляется, и стирается, когда приложение уходит с экрана, при уходе с вкладки PIN, после 2 минут бездействия и по кнопке «Очистить».",
-  "pinYkSectionResult": "4 · Значения",
   "pinYkNoSerials": "Введите один или несколько серийных номеров.",
-  "pinYkGateBadSerials": "Исправьте серийные номера выше.",
   "pinYkGateNoSeed": "В памяти нет сида — сначала введите его в PIN 24.",
   "pinYkComputing": "Вычисление…",
   "pinYkComputeFailed": "Не удалось вычислить значения. В целях безопасности сообщение без подробностей — проверьте ввод и повторите.",
@@ -816,7 +627,6 @@
   "pinYkLedgerProblemAscii": "Символы вне печатного ASCII.",
   "pinYkLedgerProblemCsv": "Есть запятая, кавычка, пробел по краю или ведущий = + - @, которые CSV без кавычек не передаст.",
   "pinYkWarnAdminShares": "Admin PIN берётся из общей записи -pins, то есть совпадает с User PIN и PIN FIDO2, которые вводят каждый день. Включите «Отдельная запись для Admin PIN», если это неприемлемо.",
-  "pinYkCopyCsv": "Копировать как CSV для менеджера паролей (Bitwarden напрямую не импортирует)",
   "pinYkCopyCsvCaption": "Формат folder,name,field,value — одна строка на секрет, как у yk-batch-secrets.py --bitwarden. Bitwarden не импортирует такой формат напрямую: используйте его как чек-лист для полей NN записи или сначала преобразуйте.",
   "pinYkCsvConfirmTitle": "Скопировать все значения как CSV?",
   "pinYkCsvConfirmBody": "В CSV {count, plural, one{{count} секретное значение} few{{count} секретных значения} many{{count} секретных значений} other{{count} секретного значения}} открытым текстом. Bitwarden не импортирует его напрямую — вставляйте только туда, где преобразуете или записываете.",
@@ -826,7 +636,6 @@
     }
   },
   "pinYkCsvConfirm": "Копировать CSV",
-  "pinYkCsvRefusedTitle": "CSV не скопирован",
   "pinYkCsvRefusedValues": "Некоторые значения не подходят карте или не проходят через CSV без кавычек — см. ошибки, отмеченные красным.",
   "pinYkCsvRefusedSerial": "Серийный номер нельзя безопасно записать в CSV.",
   "pinYkCsvRefusedKeys": "Некоторые ключи не удалось вычислить — CSV был бы неполным.",
@@ -885,17 +694,13 @@
   "pinYkOtpNote": "Код доступа — не PIN: его спрашивают только чтобы изменить или стереть конфигурацию слота, и с карты его не прочитать. Из серийного номера он предсказуем намеренно (решение yubikey-fleet от 2026-08-31).",
   "pin24AboutTitle": "О PIN 24",
   "pin24AutoCompleteHint": "Достаточно первых 4 букв слова и пробела — остальное допишется само.",
-  "pin24PassphraseSet": "задана — меняет все результаты",
-  "pin24FromYubikey": "Инструменту YubiKey нужен сид. Введите его здесь — никнейм не нужен — и вернитесь.",
   "pin24BackToYubikey": "Назад к YubiKey",
-  "pin24SeedKept": "Сид этой фразы хранится в памяти вкладки (его может использовать инструмент YubiKey), пока вы его не сотрёте или не уйдёте с вкладки.",
   "pinWipedClipboardToo": "{what} — вставленный текст удалён и из буфера обмена",
   "pinClipboardNoteIos": "Скопированное остаётся только на этом iPhone — оно не передаётся на другие ваши устройства через Универсальный буфер обмена — и исчезает из буфера через 60 секунд.",
   "pinClipboardNoteAndroid": "Скопированное помечается как конфиденциальное (Android 13+ скрывает его в предпросмотре, а клавиатуры, учитывающие этот флаг, не сохраняют его в истории) и через 60 секунд удаляется из буфера, если всё ещё там. Синхронизация буфера (Samsung, «Связь с Windows», облачные буферы клавиатур) всё равно может передать его на другие устройства.",
   "pinYkRandomLoseTitle": "Стереть случайные значения?",
   "pinYkRandomLoseBody": "Их больше нигде нет. Уход из инструмента или очистка сотрут их навсегда — если они нужны, сначала сохраните их в менеджер паролей.",
   "pinYkRandomLoseConfirm": "Стереть",
-  "pinYkRandomErasedLeft": "Случайные значения YubiKey стёрты: вы ушли с вкладки PIN.",
   "pinYkMasterOk": "Достаточно длинный: не меньше {min} байт после обрезки.",
   "pinYkMasterShort": "Слишком короткий: мастер-ключу нужно не меньше {min} байт после обрезки.",
   "pinYkProblemLengthExact": "Длина {length}; поле принимает ровно {count}.",
@@ -917,8 +722,6 @@
     }
   },
   "pinHiddenLastCharNote": "Скрытые поля на мгновение показывают последний введённый символ — как системные поля паролей. Приложение не может отключить это для отдельного поля: на Android это зависит от системной настройки «Показывать пароли», iOS делает так всегда. Вставленный текст не показывается.",
-  "pin24ImportTitle": "Список никнеймов из резервной копии (необязательно)",
-  "pin24ImportHelp": "Выберите резервную копию Ledger Passwords (.json, как её сохраняет passwords.ledger.com), чтобы брать никнейм и его наборы символов из списка, а не вводить вручную. Читаются только никнеймы и наборы символов; список хранится только в памяти и стирается вместе со всем остальным.",
   "pin24ImportFile": "Импортировать список из файла",
   "pin24ImportBlocked": "Импортируйте список до ввода сид-фразы: выбор файла уводит приложение в фон, а сид не должен оставаться в памяти в это время. Сотрите сид, чтобы импортировать.",
   "pin24ImportLoaded": "Никнеймов в списке: {count}",
@@ -933,9 +736,7 @@
       "count": { "type": "int" }
     }
   },
-  "pin24ImportChoose": "Выбрать никнейм",
   "pin24ImportForget": "Забыть список",
-  "pin24ImportChooseTitle": "Никнейм из списка",
   "pin24ImportErrorRead": "Не удалось прочитать файл. Выберите резервную копию Ledger Passwords (.json).",
   "pin24ImportErrorTooLarge": "Файл больше 1 МБ — это не резервная копия списка никнеймов.",
   "pin24ImportErrorEmpty": "В файле нет никнеймов, которые можно использовать.",
@@ -949,7 +750,6 @@
     }
   },
   "pin24ImportUseToggles": "Вернуть переключатели",
-  "demoRibbon": "ДЕМО",
   "keyboardDone": "Готово",
   "pinShiftVectorSave": "Сохранить на этом устройстве",
   "pinShiftVectorSaveReplace": "Сохранить",
@@ -972,13 +772,9 @@
   "pinShiftVectorSaveError": "Не удалось сохранить вектор на этом устройстве. Повторите попытку.",
   "pinShiftVectorDeleteError": "Не удалось удалить сохранённый вектор. Повторите попытку.",
   "pinShiftSavedVectors": "Сохранённые векторы",
-  "pinShiftManual": "Вручную",
-  "pinShiftAddVector": "Добавить",
   "pinShiftVaultChipSemantics": "{name}, из хранилища Bitwarden",
   "pinShiftSectionResultFor": "Результат · {name}",
-  "pinShiftVectorNamedTitle": "{name} · {length, plural, one{{length} цифра} few{{length} цифры} many{{length} цифр} other{{length} цифры}}",
   "pinShiftVectorNamedSemantics": "Сохранённый вектор сдвига «{name}», {length, plural, one{{length} цифра} few{{length} цифры} many{{length} цифр} other{{length} цифры}}. Никогда не показывается и не зачитывается.",
-  "pinShiftVectorEdit": "Изменить",
   "pinShiftVectorDeleteNamedTitle": "Удалить «{name}»?",
   "pinShiftFormNew": "Новый сохранённый вектор",
   "pinShiftFormEdit": "Изменить «{name}»",
@@ -988,7 +784,6 @@
   "pinShiftNameTaken": "Вектор с таким названием уже сохранён.",
   "pinShiftVectorKeepHelp": "Оставьте пустым, чтобы сохранить прежний вектор.",
   "pinShiftGenerate": "Сгенерировать случайный",
-  "pinShiftGeneratedNote": "Случайный вектор, виден только сейчас. Перед сохранением перенесите его в Bitwarden и в отдельное хранилище: после сохранения приложение его не покажет.",
   "pinShiftVectorsFull": "Можно сохранить не больше {max} векторов.",
   "pinShiftVectorUpdatedSnack": "Сохранённый вектор изменён.",
   "pinShiftVectorsOtherAccount": "Сохранённые векторы зашифрованы ключом другого аккаунта (вошли в другой аккаунт или ключ аккаунта сменился). Открыть их здесь нельзя; чтобы сохранять новые, удалите их.",
@@ -997,53 +792,14 @@
   "pinShiftVectorsDiscardTitle": "Удалить все сохранённые векторы?",
   "pinShiftVectorsDiscardBody": "С этим аккаунтом их не открыть, поэтому они будут удалены с этого устройства. Копии в других местах это не затронет.",
   "pinShiftVaultReadLabel": "Векторы из хранилища Bitwarden (эксперимент)",
-  "pinShiftVaultReadHelp": "Добавляет записи хранилища с пользовательским полем «PIN Shift» (лучше скрытым); название записи становится названием вектора. Хранилище загружается с вашего сервера и расшифровывается на этом устройстве; векторы держатся только в памяти и здесь не сохраняются.",
   "pinShiftVaultLoading": "Чтение хранилища…",
   "pinShiftVaultError": "Не удалось прочитать хранилище Bitwarden.",
   "pinShiftVaultEmpty": "В хранилище нет записей с полем «PIN Shift».",
   "pinShiftVaultEntryHelp": "Из вашего хранилища Bitwarden: прочитан только что и на этом устройстве не хранится. Чтобы изменить, отредактируйте запись в Bitwarden.",
-  "pinShiftLengthSetBySaved": "Задана выбранным сохранённым вектором. Чтобы взять другую длину, выберите «Вручную» или измените вектор.",
-  "pinShiftRevealSaved": "Показать базовый PIN",
-  "pinShiftRevealHelpSaved": "Выкл. (по умолчанию): только результат. Вкл.: ввод + результат и разбор по цифрам; сохранённый вектор остаётся скрытым. Выключается при каждом стирании вкладки.",
-  "pinShiftHiddenNoteSaved": "Базовый PIN скрыт; сохранённый вектор не показывается никогда. Включите «Показать базовый PIN» ниже, чтобы увидеть PIN.",
-  "pinShiftFillPin": "Введите PIN: ровно {length, plural, one{{length} цифра} few{{length} цифры} many{{length} цифр} other{{length} цифры}}.",
-  "@pinShiftFillPin": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "securitySection": "Безопасность",
-  "approveBiometricSetting": "Биометрия для каждого одобрения",
-  "approveBiometricSettingHelp": "Face ID, Touch ID или отпечаток прямо перед отправкой каждого одобрения. «Отклонить» биометрию не требует.",
   "approveBiometricReason": "Подтвердите, чтобы одобрить этот вход",
-  "approveBiometricFailed": "Не одобрено: биометрия не подтверждена или отменена. Ничего не отправлено.",
-  "approveBiometricUnavailable": "Не одобрено: биометрия недоступна. Настройте Face ID, Touch ID или отпечаток либо выключите «Биометрия для каждого одобрения» в настройках.",
-  "approveBlockedCaptured": "«Одобрить» недоступно, пока экран записывается, транслируется или повторяется через AirPlay. «Отклонить» работает.",
-  "approveBiometricLockedOut": "Не одобрено: биометрия заблокирована или недоступна. Если Face ID, Touch ID или отпечаток заблокированы после слишком многих попыток, заблокируйте и разблокируйте телефон его код-паролем и повторите. Ничего не отправлено.",
   "biometricLockedOutAlert": "Face ID, Touch ID или отпечаток заблокированы после слишком многих попыток. Заблокируйте и разблокируйте телефон его код-паролем, чтобы снова ими пользоваться.",
   "securityTurnOffReason": "Подтвердите, чтобы выключить эту защиту",
-  "lockOnFoldSetting": "Запирать при закрытии телефона",
-  "lockOnFoldSettingHelp": "Закрытие телефона сразу запирает приложение, независимо от автоблокировки. Чтобы открыть его снова, нужен Touch ID.",
-  "wipePinOnFoldSetting": "Стирать PIN при закрытии телефона",
-  "wipePinOnFoldSettingHelp": "Закрытие телефона стирает все поля и результаты PIN-инструментов.",
   "pinWipedFolded": "PIN-инструменты стёрты при закрытии телефона",
-  "styleSection": "Стиль",
-  "verifyPhraseHelp": "Сверьте эти слова со словами на устройстве, которое входит в аккаунт.",
-  "approveAsksTouchId": "Одобрение запросит Touch ID",
-  "approveAsksBiometrics": "Одобрение запросит биометрию",
-  "requestsExpireHint": "Запросы истекают через 5 минут. Одобряйте только тот, что начали сами.",
-  "requestedAgo": "Запрошено {ago}",
-  "requestTableDevice": "Устройство",
-  "requestTableAddress": "Адрес",
-  "requestTableTimeLeft": "Осталось",
-  "listWaiting": "{count, plural, =0{Нет ожидающих входов} one{{count} вход ожидает} few{{count} входа ожидают} many{{count} входов ожидают} other{{count} входа ожидают}}",
-  "verifyIsThisYou": "Это вы?",
-  "verifySameWords": "Те же слова на другом экране?",
-  "approveYes": "Да, одобрить",
-  "denyNo": "Нет, отклонить",
-  "pinShiftMoreLink": "Направление, заметки и модель угроз",
-  "historyPaneHint": "Запросы на вход, на которые вы уже ответили. Здесь ничего не нужно решать.",
-  "requestTableAnswer": "Ответ",
   "tabRequests": "Запросы",
   "tabPin": "PIN",
   "tabSettings": "Настройки",
@@ -1063,10 +819,8 @@
   "reqCheckNow": "Проверить",
   "reqTryAgain": "Повторить",
   "reqDemoPill": "Демо",
-  "reqPaceBanner": "Запросов одновременно: {count} — ваш только один",
   "reqDenyAll": "Отклонить все",
   "reqAccountBanner": "Возможно, кто-то пытается войти",
-  "reqAccountDetail": "Отклонено за 10 минут: {count}.",
   "reqSecure": "Защитить",
   "reqWaiting": "Ждут · {count}",
   "reqAnsweredToday": "Отвечено · Сегодня",
@@ -1098,11 +852,8 @@
   "verifyDevice": "Устройство",
   "verifyNetwork": "Сеть",
   "verifyNoApprovals": "Одобрений не было",
-  "verifyApprovalsCount": "Одобрений: {count}",
-  "verifyDenialsCount": "Отклонено: {count}",
   "verifyPace": "{index} из {count} одновременно — ваш только один",
   "bandSeenBefore": "Знакомый IP",
-  "bandSeenReason": "Одобрений отсюда: {count}",
   "bandNewIp": "Новый IP",
   "bandNewReason": "Первый вход с этого IP",
   "bandDeniedBefore": "С этого IP уже отклоняли",
@@ -1121,7 +872,6 @@
   "bandExpiredReason": "Истекло в {time}. Начните вход заново.",
   "bandA11yCaution": "Внимание",
   "bandA11yWarning": "Предупреждение",
-  "bandTimeLeftA11y": "осталось {minutes} мин {seconds} с",
   "dockHint": "Одобряйте, только если вход начали вы",
   "dockLockedHint": "Введите {number}-е слово, чтобы одобрить",
   "dockDeny": "Отклонить",
@@ -1155,9 +905,7 @@
   "secureReviewDevices": "Проверить устройства",
   "secureDeauthorize": "Завершить все сеансы",
   "secureFooter": "Каждое откроет веб-хранилище в браузере.",
-  "denyAllTitle": "Отклонить все запросы ({count})?",
   "denyAllBody": "Если вы не начинали ни один из них.",
-  "denyAllAction": "Отклонить все ({count})",
   "histTitle": "История",
   "histFilterAll": "Все",
   "histApproved": "Одобрено",
@@ -1176,7 +924,6 @@
   "histPhrase": "Фраза",
   "histFromIpNow": "С этого IP сейчас",
   "histIpCounts": "отклонено {denied} · одобрено {approved}",
-  "histWaitingFromIp": "Ждут запросы с этого IP: {count}",
   "histWasntMe": "Это был не я…",
   "histSignalNew": "Новый IP · первый вход с этого IP",
   "histSignalSeen": "Знакомый IP",
@@ -1186,7 +933,6 @@
   "histChooseTitle": "Выберите запись слева",
   "histEmpty": "Отвеченных запросов пока нет",
   "lockTitle": "Vault Approver заблокирован",
-  "lockWaiting": "Ждут запросов: {count}",
   "lockUnlockWith": "Разблокировать с {method}",
   "lockSideButton": "Приложите палец к боковой кнопке",
   "devExtension": "Расширение {brand}",
@@ -1240,7 +986,6 @@
   "setLicenses": "Лицензии",
   "setSyncOn": "Вкл.",
   "setSyncOff": "Выкл.",
-  "setDuoSection": "Когда телефон закрыт",
   "biometricFingerprintStart": "Отпечаток",
   "histChooseBelow": "Выберите запись ниже",
   "pinIntro": "Работает офлайн. Значения скрыты и стираются, когда вы уходите.",
@@ -1256,8 +1001,6 @@
   "pinScreenshotTaken": "Сделан снимок экрана. На нём могут быть значения PIN.",
   "pinWipeNow": "Стереть сейчас",
   "pinWipedLeft": "PIN-инструменты стёрты, когда вы ушли.",
-  "pinWipeAllTitle": "Стереть все PIN-инструменты?",
-  "pinWipeAllBody": "Все значения и результаты в этом разделе будут удалены.",
   "pinChooseToolLeft": "Выберите инструмент слева",
   "pinSectionLearn": "Подробнее",
   "pinSectionOptions": "Параметры",
@@ -1269,7 +1012,6 @@
   "pinCopiedClears": "Скопировано · очистится через 60 с",
   "pinCopyClearsNote": "Скопированное удаляется из буфера через 60 с.",
   "pinUpdatesAsYouType": "Обновляется по мере ввода",
-  "pinSeedInMemoryShort": "Сид-фраза в памяти",
   "setupUiContinue": "Продолжить",
   "setupUiStepOf": "Шаг {step} из {total}",
   "setupUiTagline": "Одобряйте входы в Bitwarden с телефона.",
@@ -1438,7 +1180,6 @@
   "biometricLockedOutAlertFor": "{method} заблокирован после слишком многих попыток. Заблокируйте телефон и разблокируйте его код-паролем, чтобы снова им пользоваться.",
   "secureFooterSafari": "Откроется веб-хранилище в Safari.",
   "histAnswerSeconds": "{count} с",
-  "lockWaitingN": "{count, plural, one{Ждёт {count} запрос} few{Ждут {count} запроса} many{Ждут {count} запросов} other{Ждут {count} запроса}}",
   "lockWaitingCount": "{count, plural, one{Ждёт {count} запрос} few{Ждут {count} запроса} many{Ждут {count} запросов} other{Ждут {count} запроса}}",
   "lockMethodUnavailable": "{method} недоступен. Включите его в настройках устройства.",
   "setApproveFooterMethod": "{method} запрашивается прямо перед каждым одобрением.",

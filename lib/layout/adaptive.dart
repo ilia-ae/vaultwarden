@@ -15,17 +15,9 @@ import 'package:flutter/widgets.dart';
 /// display) is [LayoutTier.compact], and the width caps below never bite
 /// there: those layouts stay pixel-identical.
 
-/// The widest phone screen in portrait (the iPhone Duo's outer display).
-/// Width caps that would otherwise change a phone's portrait layout (the
-/// top bar's tab group) only start above it.
-const double kCompactPhoneMaxWidth = 466;
-
 /// The widest single content column (lists, PIN tools, error and loading
 /// screens), gutters included. Setup keeps its own, narrower 480.
 const double kContentMaxWidth = 560;
-
-/// The widest dialog.
-const double kDialogMaxWidth = 480;
 
 /// The gap between two panes where the bridge has not measured the fold
 /// (iPad, or a Duo below iOS 27.1): a plain gutter.
@@ -96,7 +88,7 @@ const double kVerticalStatusExtent = 72;
 /// top bar, home indicator).
 const double kSideRailGap = 8;
 
-/// Where the app's side rail (plan DUO-31, `GlassSideRail`) goes: on the
+/// Where the app's side strip (plan DUO-31) goes: on the
 /// device edge of the system's vertical bar, below the camera and the
 /// vertical status, never under them.
 ///

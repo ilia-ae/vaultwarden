@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/debug/duo_probe.dart';
 import 'package:vault_approver/services/duo_geometry.dart';
-import 'package:vault_approver/widgets/glass_top_bar.dart';
 
 const _duo = MethodChannel(DuoGeometryService.channelName);
 const _codec = StandardMethodCodec();
@@ -46,47 +45,6 @@ void main() {
     DuoProbe.toggle();
     expect(DuoProbe.visible.value, isFalse);
   }, skip: kDuoProbe);
-
-  testWidgets('no DUO_PROBE define: the top bar title has no long-press',
-      (tester) async {
-    final controller = TabController(length: 2, vsync: const TestVSync());
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        appBar: GlassTopBar(
-          title: 'Vault',
-          controller: controller,
-          tabs: const ['Vault', 'PIN'],
-        ),
-      ),
-    ));
-    final detectors = find.ancestor(
-      of: find.text('Vault').first,
-      matching: find.byType(GestureDetector),
-    );
-    for (final element in detectors.evaluate()) {
-      expect((element.widget as GestureDetector).onLongPress, isNull);
-    }
-  }, skip: kDuoProbe);
-
-  testWidgets('DUO_PROBE build: a long press on the top bar title toggles',
-      (tester) async {
-    final controller = TabController(length: 2, vsync: const TestVSync());
-    addTearDown(controller.dispose);
-    addTearDown(() => DuoProbe.visible.value = false);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        appBar: GlassTopBar(
-          title: 'Vault',
-          controller: controller,
-          tabs: const ['Vault', 'PIN'],
-        ),
-      ),
-    ));
-    expect(DuoProbe.visible.value, isFalse);
-    await tester.longPress(find.text('Vault').first);
-    expect(DuoProbe.visible.value, isTrue);
-  }, skip: !kDuoProbe);
 
   group('DuoProbeLog', () {
     test('a ring buffer of the newest records', () async {

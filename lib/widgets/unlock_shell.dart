@@ -161,16 +161,24 @@ class LockSkeleton extends StatelessWidget {
     );
     switch (g.frame) {
       case UiFrame.phone:
+        // The list's column: clear of the Island's side insets in
+        // landscape, as the shell's (RD-30a).
         return ColoredBox(
           color: c.ground,
-          child: Padding(padding: EdgeInsets.only(top: pad.top), child: list),
+          child: Padding(
+              padding: EdgeInsets.only(
+                  top: pad.top,
+                  left: g.content.left,
+                  right: g.size.width - g.content.right),
+              child: list),
         );
       case UiFrame.cover:
         return ColoredBox(
           color: c.ground,
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(width: g.content.width, child: list),
+          child: Padding(
+            padding: EdgeInsets.only(
+                left: g.content.left, right: g.size.width - g.content.right),
+            child: list,
           ),
         );
       case UiFrame.spread:
@@ -590,8 +598,8 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
         final area = g.frame == UiFrame.cover
             ? Rect.fromLTRB(
                 g.content.left, 0, g.content.right, g.size.height - pad.bottom)
-            : Rect.fromLTRB(
-                0, pad.top, g.size.width, g.size.height - pad.bottom);
+            : Rect.fromLTRB(g.content.left, pad.top, g.content.right,
+                g.size.height - pad.bottom);
         return Stack(children: [
           Positioned.fromRect(
             rect: area,

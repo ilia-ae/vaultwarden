@@ -284,10 +284,10 @@ void main() {
     final ar = lookupAppLocalizations(const Locale('ar'));
 
     test('days until a certificate expires', () {
-      expect(ar.clientCertExpiresSoon(1, 'd'), contains('يوم واحد'));
-      expect(ar.clientCertExpiresSoon(2, 'd'), contains('يومين'));
-      expect(ar.clientCertExpiresSoon(5, 'd'), contains('5 أيام'));
-      expect(ar.clientCertExpiresSoon(15, 'd'), contains('15 يومًا'));
+      expect(ar.setupUiCertExpiresIn(1), contains('يوم واحد'));
+      expect(ar.setupUiCertExpiresIn(2), contains('يومين'));
+      expect(ar.setupUiCertExpiresIn(5), contains('5 أيام'));
+      expect(ar.setupUiCertExpiresIn(15), contains('15 يومًا'));
     });
 
     test('seconds to wait after a 429', () {

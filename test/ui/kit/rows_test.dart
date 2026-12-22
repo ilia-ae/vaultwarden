@@ -546,7 +546,7 @@ void main() {
           (w) => w is Glyph && w.glyph == AppGlyph.checkmark);
       expect(t.getRect(check).left, greaterThan(at.right));
       // A plain option has no mark.
-      await t.pumpWidget(host(OptionRow(label: '1 min', chosen: true)));
+      await t.pumpWidget(host(const OptionRow(label: '1 min', chosen: true)));
       expect(mark(), findsNothing);
       h.dispose();
     });

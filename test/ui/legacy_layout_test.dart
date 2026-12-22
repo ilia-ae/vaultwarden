@@ -3,7 +3,7 @@
 // files are deleted). Each group names the old test it carries over:
 //
 //   test/screens/duo_layout_test.dart, test/screens/side_rail_test.dart,
-//   test/screens/duo_menus_test.dart, test/screens/requests_screen_insets_test.dart,
+//   test/screens/requests_screen_insets_test.dart,
 //   test/theme/style_switch_test.dart, test/theme/finish_polish_test.dart,
 //   test/theme/finish_visual_test.dart, test/theme/brand_test.dart,
 //   test/theme/contrast_test.dart, test/theme/tokens_test.dart,
@@ -13,6 +13,9 @@
 // Presentation of the removed widgets (the three styles' colours, the glass
 // top bar, pills, droplet tabs, cards, pixel hashes) is not carried over;
 // behaviour, reachability and the security rules are, against DESIGN.md.
+// (duo_menus_test.dart, demo_theme_test.dart, option_pills_test.dart and
+// segmented_tabs_test.dart are carried by settings_test.dart,
+// requests_history_test.dart and the kit tests.)
 //
 // Widget tests draw every glyph 1 em wide (the test font), so copy is about
 // twice as wide as on a device: overflow checks use the real layout rules,
@@ -31,16 +34,19 @@ import 'package:vault_approver/demo_runtime.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/layout/adaptive.dart';
 import 'package:vault_approver/models/auth_request.dart';
-import 'package:vault_approver/pin_tools/pin_shift.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
+import 'package:vault_approver/screens/pin/pin24_view.dart' show pin24ChooserMaxHeight;
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/theme/ds.dart';
 import 'package:vault_approver/ui/frame.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/ui/home/home_state.dart';
 import 'package:vault_approver/ui/kit/nav.dart';
+import 'package:vault_approver/ui/kit/faces.dart' as faces;
 import 'package:vault_approver/ui/kit/rows.dart';
+import 'package:vault_approver/ui/kit/surface.dart';
 import 'package:vault_approver/ui/requests/verify_view.dart';
+import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import '../screens/pin/pin_harness.dart' show fieldById, fieldText;
 import 'ui_harness.dart';
@@ -68,9 +74,20 @@ const _proLandscape = UiWindow('iPhone landscape 874×402', Size(874, 402),
 const _halfSplit = UiWindow('Duo half Split View 475×669', Size(475, 669),
     EdgeInsets.only(top: 24, bottom: 21));
 
+/// A bar the window leaves no inset for (side_rail_test's 375×678): the
+/// app makes room for the strip itself.
+const _barNoInset = UiWindow(
+  'bar without an inset 375×678',
+  Size(375, 678),
+  EdgeInsets.only(bottom: 21),
+  DuoGeometry(
+      verticalBarEdge: VerticalBarEdge.trailing, hinge: HingeStatus.closed),
+);
+
 const _sweep = [
   phone,
   cover,
+  _barNoInset,
   _coverLandscape,
   spread,
   stand,
@@ -255,6 +272,12 @@ void _expectInContent(WidgetTester tester, Finder f, String what) {
           reason: '$what $r on the fold $fold');
     }
   }
+}
+
+void _expectInContentOf(FrameGeometry g, Rect r, String what) {
+  expect(r.left >= g.content.left - 0.5 && r.right <= g.content.right + 0.5,
+      isTrue,
+      reason: '$what $r in ${g.content}');
 }
 
 void main() {
@@ -651,43 +674,12 @@ void main() {
     });
   }
 
-  // ═══════════ DEMO_TAB=pin + DEMO_PIN=fill ═══════════
-  //
-  // Old: duo_menus_test.dart › "<scene>: pin + DEMO_PIN=fill" (the filled
-  // PIN Shift tool with its result, without any typing). Its port in
-  // settings_test.dart is skipped (GAP-T6-18).
-  for (final w in [cover, spread, stand]) {
-    testWidgets('$w: DEMO_TAB=pin + DEMO_PIN=fill opens PIN Shift filled, '
-        'its result shown', (tester) async {
-      final ui = await pumpShell(tester, window: w, overrides: [
-        demoStartTabProvider.overrideWith((ref) => DemoStartTab.pin),
-        pinDemoFillProvider.overrideWithValue(true),
-      ]);
-      await _settle(tester);
-      expect(ui.nav.tab, HomeTab.pin);
-      expect(ui.nav.top, PinToolPage(PinTool.pinShift.name));
-      expect(byId('pin_shift_view'), findsOneWidget);
-      expect(fieldText(tester, 'pin_shift_pin'), kDemoShiftPin);
-      expect(fieldText(tester, 'pin_shift_vector'), kDemoShiftVector);
-      final digits = tester
-          .widgetList<Text>(find.descendant(
-              of: byId('pin_shift_output'), matching: find.byType(Text)))
-          .map((t) => t.data ?? '')
-          .join()
-          .replaceAll(RegExp(r'[^0-9]'), '');
-      expect(digits, shiftPin(kDemoShiftPin, kDemoShiftVector));
-      expect(ui.c.read(demoStartTabProvider), isNull, reason: 'taken once');
-      expect(tester.takeException(), isNull);
-      await finish(tester, ui);
-    });
-  }
-
   // ═══════════ Security rule 9: demo flags only in DEMO_MODE builds ═══════════
   //
   // Old: demo_style_test.dart › "ignored outside a demo build" and "a
   // non-demo build has no DEMO_STYLE" (the Style itself is gone, §13 A1
-  // #1). Checked for every compile-time DEMO_* define that the app reads,
-  // so it holds while DEMO_STYLE lives and after it goes.
+  // #1; DEMO_STYLE went with it). Checked for every compile-time DEMO_*
+  // define that the app reads.
   test('every DEMO_* define is read only behind DEMO_MODE', () {
     final src = File('lib/demo_runtime.dart').readAsStringSync();
     final defines = RegExp(
@@ -1101,4 +1093,231 @@ void main() {
       await finish(tester, ui);
     });
   }
+
+  // ═══════════ Lock, loading and storage error in Arabic ═══════════
+  //
+  // Old: duo_layout_test.dart › "no overflow anywhere" (its lock, loading,
+  // storage-error and logout-dialog scenes ran in Arabic too). English:
+  // frames_layout_test.dart.
+  for (final w in [
+    phone,
+    cover,
+    _coverLandscape,
+    spread,
+    stand,
+    desk,
+    ipadLandscape,
+    _phoneLandscape,
+  ]) {
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('$w ×$scale ar: lock, loading and storage error lay out',
+          (tester) async {
+        final ui = await pumpShell(tester,
+            window: w, textScale: scale, locale: _ar);
+        final ar = lookupAppLocalizations(_ar);
+        final problems = <String>[];
+        Future<void> home(Widget home) async {
+          problems.addAll(await _overflowsDuring(() async {
+            await _home(tester, ui, home, _ar);
+          }));
+          final e = tester.takeException();
+          if (e != null) problems.add('$e');
+        }
+
+        await home(const UnlockShell(locked: true, child: LockSkeleton()));
+        expect(find.text(ar.lockTitle), findsOneWidget);
+        await tester.ensureVisible(byId('btn_unlock').first);
+        await tester.pump();
+        expect(byId('btn_unlock').hitTestable(), findsOneWidget);
+
+        await home(const AppLoadingScreen());
+
+        var logouts = 0;
+        await home(StorageErrorScreen(
+            onRetry: () {}, onLogout: () async => logouts++));
+        for (final id in ['btn_storage_retry', 'btn_storage_logout']) {
+          await tester.ensureVisible(byId(id).first);
+          await tester.pump();
+          expect(byId(id).hitTestable(), findsOneWidget, reason: id);
+        }
+        problems.addAll(await _overflowsDuring(() async {
+          await tapId(tester, 'btn_storage_logout');
+          await tester.pump(const Duration(milliseconds: 500));
+        }));
+        expect(find.text(ar.logoutTitle), findsOneWidget);
+        expect(logouts, 0, reason: 'nothing before the answer');
+        await tester.ensureVisible(find.text(ar.cancel).last);
+        await tester.pump();
+        await tester.tap(find.text(ar.cancel).last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(logouts, 0);
+        expect(problems, isEmpty);
+        await finish(tester, ui);
+      });
+    }
+  }
+
+  // ═══════════ The lock's skeleton has the list's column ═══════════
+  //
+  // Old: duo_layout_test.dart › "lock skeleton matches the list column"
+  // (678×466 and 956×440: the reveal after unlock lands where the skeleton
+  // was). §5.25: the skeleton is "in Requests geometry".
+  for (final w in [phone, cover, _coverLandscape, _phoneLandscape]) {
+    testWidgets('$w: the skeleton\'s request box is the list\'s box',
+        (tester) async {
+      final ui = await pumpShell(tester, window: w, requests: _three());
+      final box = tester.getRect(find
+          .ancestor(of: byId('request_row_0'), matching: find.byType(InsetBox))
+          .first);
+      await _home(tester, ui,
+          const UnlockShell(locked: true, child: LockSkeleton()), _en);
+      final page = Ds.of(tester.element(find.byType(faces.LockSkeleton))).colors.page;
+      final boxes = [
+        for (final d in tester.widgetList<DecoratedBox>(find.descendant(
+            of: find.byType(faces.LockSkeleton),
+            matching: find.byType(DecoratedBox))))
+          if (d.decoration is BoxDecoration &&
+              (d.decoration as BoxDecoration).color == page)
+            tester.getRect(find.byWidget(d)),
+      ];
+      expect(boxes, isNotEmpty);
+      final skeleton = boxes.reduce((a, b) => a.height >= b.height ? a : b);
+      expect(skeleton.left, moreOrLessEquals(box.left),
+          reason: 'skeleton $skeleton, list $box');
+      expect(skeleton.right, moreOrLessEquals(box.right),
+          reason: 'skeleton $skeleton, list $box');
+      // The lock's own title and Unlock keep to the content as well.
+      final g = FrameGeometry.fromContext(
+          tester.element(find.byType(UnlockShell)));
+      _expectInContentOf(g, tester.getRect(byId('btn_unlock').first), 'Unlock');
+      _expectInContentOf(
+          g, tester.getRect(find.text(en.lockTitle)), 'the lock title');
+      await finish(tester, ui);
+    });
+  }
+
+  // ═══════════ The PIN 24 nickname chooser's height ═══════════
+  //
+  // Old: duo_layout_test.dart › "PIN 24 nickname chooser height › half the
+  // window, clamped to 240…480" (the widget part: pin24_nickname_import_test).
+  test('the nickname chooser: half the window, clamped to 240…480', () {
+    expect(pin24ChooserMaxHeight(const Size(678, 466)), 240);
+    expect(pin24ChooserMaxHeight(const Size(956, 440)), 240);
+    expect(pin24ChooserMaxHeight(const Size(1032, 1376)), 480);
+    for (final h in const <double>[667, 678, 812, 874, 932, 956]) {
+      expect(pin24ChooserMaxHeight(Size(400, h)), h / 2);
+    }
+  });
+
+  // ═══════════ Reduce Transparency and Increase Contrast, live ═══════════
+  //
+  // Old: side_rail_test.dart › "Reduce Transparency (bridge): opaque bar
+  // and rail" (switched off again: glass returns, live) and "Increase
+  // Contrast: opaque chrome" (§3.3: glass turns solid under either).
+  testWidgets('cover: Reduce Transparency turns the strip solid and back, live',
+      (tester) async {
+    const solid = UiWindow(
+      'cover, Reduce Transparency',
+      Size(466, 678),
+      EdgeInsets.only(right: 91, bottom: 21),
+      DuoGeometry(
+          verticalBarEdge: VerticalBarEdge.trailing,
+          hinge: HingeStatus.closed,
+          reduceTransparency: true),
+    );
+    Finder blur() => find.descendant(
+        of: find.byType(StripTabs), matching: find.byType(BackdropFilter));
+    final ui = await pumpShell(tester, window: cover);
+    expect(blur(), findsWidgets);
+    await setWindow(tester, ui, solid);
+    await tester.pump();
+    expect(blur(), findsNothing);
+    await setWindow(tester, ui, cover);
+    await tester.pump();
+    expect(blur(), findsWidgets, reason: 'glass returns');
+    await finish(tester, ui);
+  });
+
+  testWidgets('phone: Increase Contrast turns the tab bar solid',
+      (tester) async {
+    Finder blur() => find.descendant(
+        of: find.byType(PhoneTabBar), matching: find.byType(BackdropFilter));
+    var ui = await pumpShell(tester);
+    expect(blur(), findsWidgets);
+    await finish(tester, ui);
+    ui = await pumpShell(tester, highContrast: true);
+    expect(blur(), findsNothing);
+    final glass = find.descendant(
+        of: find.byType(PhoneTabBar), matching: find.byType(Glass));
+    expect(Glass.solidAt(tester.element(glass)), isTrue);
+    // Old: brand_test.dart › "MaterialApp picks the Increase Contrast
+    // theme": the shell paints with the Increase Contrast colours.
+    expect(Ds.of(tester.element(find.byType(HomeShell))).colors.tint,
+        Ds.resolve(Brightness.dark, highContrast: true).colors.tint);
+    await finish(tester, ui);
+  });
+
+  // Old: side_rail_test.dart › "Reduce Transparency without a bar: the top
+  // bar is opaque" — an iPhone whose bridge reports Reduce Transparency
+  // (no bar, no fold) keeps the phone frame with a solid tab bar.
+  testWidgets('phone: Reduce Transparency from the bridge, no bar: solid tab '
+      'bar', (tester) async {
+    const solidPhone = UiWindow(
+      'phone, Reduce Transparency',
+      Size(402, 874),
+      EdgeInsets.only(top: 54, bottom: 34),
+      DuoGeometry(reduceTransparency: true),
+    );
+    final ui = await pumpShell(tester, window: solidPhone);
+    expect(_geometry(tester).frame, UiFrame.phone);
+    expect(
+        find.descendant(
+            of: find.byType(PhoneTabBar),
+            matching: find.byType(BackdropFilter)),
+        findsNothing);
+    await finish(tester, ui);
+  });
+
+  // Old: tokens_test.dart › "appTheme carries the tokens as a theme
+  // extension" and "a theme animation switches tokens at its midpoint".
+  test('appTheme carries Ds; a theme animation switches it at its midpoint',
+      () {
+    for (final b in Brightness.values) {
+      for (final hc in [false, true]) {
+        final ds = appTheme(b, highContrast: hc).extension<Ds>();
+        expect(ds, isNotNull);
+        expect(ds!.brightness, b);
+        expect(ds.colors.tint, Ds.resolve(b, highContrast: hc).colors.tint,
+            reason: '$b hc=$hc');
+      }
+    }
+    final light = Ds.resolve(Brightness.light);
+    final dark = Ds.resolve(Brightness.dark);
+    expect(light.lerp(dark, 0.49), same(light));
+    expect(light.lerp(dark, 0.5), same(dark));
+    expect(light.lerp(null, 0.7), same(light));
+  });
+}
+
+/// Swaps the app's home for [home], in the same container and frame as the
+/// shell [ui] was pumped in.
+Future<void> _home(WidgetTester tester, Ui ui, Widget home, Locale locale) async {
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: ui.c,
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: locale,
+      themeMode: ThemeMode.dark,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      builder: (context, child) =>
+          AppFrame(duoGeometry: ui.geometry, child: child!),
+      home: home,
+    ),
+  ));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 700));
 }

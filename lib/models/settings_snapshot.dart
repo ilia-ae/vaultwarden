@@ -46,9 +46,13 @@ int? syncedLockTimeout(Object? seconds) {
 /// An immutable, serialisable view of the user's synced settings.
 ///
 /// This is the wire format for cloud sync: it maps 1:1 to the Firestore
-/// document at `users/{uid}` and to the local providers (theme, style,
-/// locale, lock timeout, poll interval). Only non-sensitive preferences — never
+/// document at `users/{uid}` and to the local providers (theme, locale,
+/// lock timeout, poll interval). Only non-sensitive preferences — never
 /// keys or tokens.
+///
+/// A `style` field that clients with the removed Style setting wrote is
+/// neither read nor written: a merge write leaves it in the document, and
+/// `firestore.rules` keep accepting it.
 ///
 /// Values are validated on the way in ([SettingsSnapshot.fromMap]): an
 /// unknown theme becomes 'system', the poll interval is clamped to ≥ 5 s,
@@ -61,14 +65,9 @@ class SettingsSnapshot {
     required this.locale,
     required this.lockTimeout,
     required this.pollInterval,
-    this.style,
   });
 
   static const themeModes = ['system', 'light', 'dark'];
-
-  /// The synced style names (`AppStyle.name`). Keep in sync with
-  /// `firestore.rules`.
-  static const styles = ['nightGlass', 'console', 'daylight'];
 
   /// 'system' | 'light' | 'dark'
   final String themeMode;
@@ -84,11 +83,6 @@ class SettingsSnapshot {
   /// Seconds between auth-request polls (≥ [kMinPollIntervalSeconds]).
   final int pollInterval;
 
-  /// One of [styles] (plan STY-03). Null = not in the document (written
-  /// before styles existed) or unknown: never applied; the device's own
-  /// style differs from it, so the next local change uploads it.
-  final String? style;
-
   /// Omits `lockTimeout` when it is not synced: with a merge write the
   /// document keeps the value other devices synced.
   Map<String, dynamic> toMap() => {
@@ -96,20 +90,17 @@ class SettingsSnapshot {
         'locale': locale,
         if (lockTimeout != null) 'lockTimeout': lockTimeout,
         'pollInterval': pollInterval,
-        if (style != null) 'style': style,
       };
 
   factory SettingsSnapshot.fromMap(Map<String, dynamic> m) {
     final theme = m['themeMode'];
     final locale = m['locale'];
-    final style = m['style'];
     return SettingsSnapshot(
       themeMode:
           theme is String && themeModes.contains(theme) ? theme : 'system',
       locale: locale is String && locale.isNotEmpty ? locale : null,
       lockTimeout: syncedLockTimeout(m['lockTimeout']),
       pollInterval: sanitizePollInterval(m['pollInterval']),
-      style: style is String && styles.contains(style) ? style : null,
     );
   }
 
@@ -119,7 +110,6 @@ class SettingsSnapshot {
       themeMode == other.themeMode &&
       locale == other.locale &&
       pollInterval == other.pollInterval &&
-      style == other.style &&
       (lockTimeout == null ||
           other.lockTimeout == null ||
           lockTimeout == other.lockTimeout);
@@ -130,14 +120,13 @@ class SettingsSnapshot {
       other.themeMode == themeMode &&
       other.locale == locale &&
       other.lockTimeout == lockTimeout &&
-      other.pollInterval == pollInterval &&
-      other.style == style;
+      other.pollInterval == pollInterval;
 
   @override
   int get hashCode =>
-      Object.hash(themeMode, locale, lockTimeout, pollInterval, style);
+      Object.hash(themeMode, locale, lockTimeout, pollInterval);
 
   @override
   String toString() => 'SettingsSnapshot($themeMode, $locale, '
-      'lock: $lockTimeout, poll: $pollInterval, style: $style)';
+      'lock: $lockTimeout, poll: $pollInterval)';
 }

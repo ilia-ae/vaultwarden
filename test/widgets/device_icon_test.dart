@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/widgets/device_icon.dart';
 
@@ -67,22 +66,6 @@ void main() {
           describeDevice('Firefox', 999),
           const DeviceDescriptor(DeviceKind.browser,
               brand: BrowserBrand.firefox));
-    });
-
-    test('icons', () {
-      expect(deviceIconFor('Chrome'), Icons.language);
-      expect(deviceIconFor('Firefox Extension'), Icons.extension_outlined);
-      expect(deviceIconFor('Windows'), Icons.desktop_windows_outlined);
-      expect(deviceIconFor('macOS'), Icons.laptop_mac);
-      expect(deviceIconFor('Linux CLI'), Icons.terminal);
-      expect(deviceIconFor('Android'), Icons.phone_android);
-      expect(deviceIconFor('iOS'), Icons.phone_iphone);
-      expect(deviceIconFor('Toaster'), Icons.devices);
-    });
-
-    test('browsers get their brand colour', () {
-      expect(browserBrandColor(BrowserBrand.firefox), isNotNull);
-      expect(browserBrandColor(null), isNull);
     });
   });
 }

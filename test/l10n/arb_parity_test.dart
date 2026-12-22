@@ -61,13 +61,11 @@ void main() {
     expect(pinKeys, isNotEmpty);
     // Keys whose text is legitimately the same in every language.
     const universal = {
-      'pinTab',
       'pinToolPin24',
       'pinToolShift',
       'pinToolYubikey',
       'pin24WordsCounter',
       'pinYkBioTitle', // product name
-      'pinShiftSectionPin', // "PIN" is kept as the term
     };
     for (final l in _locales.skip(1)) {
       final untranslated = <String>[];
@@ -147,38 +145,36 @@ void main() {
     expect(ru.pinYkUsingSeed(12), contains('(12 слов)'));
     expect(ru.pinYkCsvConfirmBody(22), contains('22 секретных значения'));
     expect(ru.pinYkCsvConfirmBody(27), contains('27 секретных значений'));
-    expect(ru.pinShiftFillBoth(4), contains('4 цифры'));
-    expect(ru.pinShiftFillBoth(8), contains('8 цифр'));
+    expect(ru.pinShiftDigitsCount(4), '4 цифры');
+    expect(ru.pinShiftDigitsCount(8), '8 цифр');
     expect(ru.pin24NicknameTooLong(22, 19), startsWith('22 байта'));
     expect(ru.pinShiftPaperLegend(4), contains('из 4 цифр'));
     expect(ru.pinShiftPaperLegend(1), contains('из 1 цифры'));
     expect(ru.pinYkSerialsTooMany(32), contains('32 серийных номера'));
     expect(ru.pinYkSerialsTooMany(21), contains('первый 21 серийный номер'));
-    expect(ru.pin24PinCaption('visa', 1), contains('взять первую цифру'));
-    expect(ru.pin24PinCaption('visa', 4), contains('первые 4 цифры'));
-    expect(ru.pin24PinCaption('visa', 12), contains('первые 12 цифр'));
-    expect(ru.pin24FullCaption(1), contains('первая цифра'));
+    expect(ru.pin24FullCaptionShort(1), contains('первая цифра'));
+    expect(ru.pin24FullCaptionShort(4), contains('первые 4 цифры'));
+    expect(ru.pin24FullCaptionShort(12), contains('первые 12 цифр'));
     expect(ru.pinShiftWhyShapeBody(4, '10^4'), contains('ровно 4 цифры'));
-    expect(ru.clientCertExpiresSoon(1, 'd'), contains('через 1 день'));
-    expect(ru.clientCertExpiresSoon(3, 'd'), contains('через 3 дня'));
-    expect(ru.clientCertExpiresSoon(10, 'd'), contains('через 10 дней'));
-    expect(ru.clientCertExpiresSoon(0, 'd'), contains('менее чем через день'));
-    expect(en.clientCertExpiresSoon(0, 'd'), contains('in less than a day'));
-    expect(en.clientCertExpiresSoon(1, 'd'), contains('in 1 day'));
+    expect(ru.setupUiCertExpiresIn(1), contains('через 1 день'));
+    expect(ru.setupUiCertExpiresIn(3), contains('через 3 дня'));
+    expect(ru.setupUiCertExpiresIn(10), contains('через 10 дней'));
+    expect(ru.setupUiCertExpiresIn(0), 'Истекает сегодня');
+    expect(en.setupUiCertExpiresIn(0), 'Expires today');
+    expect(en.setupUiCertExpiresIn(1), contains('in 1 day'));
     expect(en.pin24StatusCount(1), startsWith('1 word;'));
     expect(en.pin24StatusCount(13), startsWith('13 words;'));
-    expect(ar.pin24PinCaption('visa', 4), contains('أول 4 أرقام'));
-    expect(ar.pin24PinCaption('visa', 12), contains('أول 12 رقمًا'));
-    expect(ar.pin24FullCaption(4), contains('أول 4 أرقام'));
+    expect(ar.pin24FullCaptionShort(4), contains('أول 4 أرقام'));
+    expect(ar.pin24FullCaptionShort(12), contains('أول 12 رقمًا'));
     expect(ar.pinYkCsvConfirmBody(5), contains('5 قيم سرية'));
     expect(ar.pinShiftPaperLegend(12), contains('12 رقمًا'));
-    expect(en.pinShiftFillBoth(1), contains('1 digit.'));
-    expect(en.pinShiftFillBoth(4), contains('4 digits'));
+    expect(en.pinShiftDigitsCount(1), '1 digit');
+    expect(en.pinShiftDigitsCount(4), '4 digits');
     expect(en.pin24PaddingWarning(11, 1), contains('1 zero at'));
     expect(en.pinLegacyRevisitWarning(1), contains('1 output character is'));
     for (final l in [ru, ar, en]) {
       expect(l.pinYkMasterOk(32), isNot(contains('(s)')));
-      expect(l.pinShiftFillBoth(4), isNot(contains('(')));
+      expect(l.pinShiftDigitsCount(4), isNot(contains('(')));
     }
   });
 }

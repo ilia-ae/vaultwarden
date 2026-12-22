@@ -20,7 +20,6 @@ import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../services/privacy_service.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import '../../theme/ds.dart';
-import '../../ui/kit/rows.dart' show SwitchRow;
 import '../../ui/kit/signal.dart' show SignalTile;
 import '../../ui/pin/pin_kit.dart';
 import 'pin_session.dart';
@@ -564,48 +563,6 @@ class PinBanner extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A switch row (§5.16) with an optional caption under it (≤ 2 lines).
-/// Only the pre-shell settings sheet (lib/screens/requests_screen.dart)
-/// still uses it; [icon] is ignored (rows carry no glyphs, §5.16).
-class PinSwitchRow extends StatelessWidget {
-  const PinSwitchRow({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    this.caption,
-    this.identifier,
-    this.icon,
-  });
-
-  final String label;
-  final String? caption;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-  final String? identifier;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = Ds.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SwitchRow(
-          label: label,
-          value: value,
-          identifier: identifier,
-          padding: EdgeInsetsDirectional.zero,
-          onChanged: onChanged,
-        ),
-        if (caption != null)
-          Text(caption!,
-              style: ds.text.footnote.copyWith(color: ds.colors.label2)),
-      ],
     );
   }
 }

@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
-import '../glass.dart';
 import '../l10n/app_localizations.dart';
-import '../theme/app_tokens.dart';
+import '../theme/ds.dart';
+import '../ui/kit/surface.dart';
 import 'control_id.dart';
 
 /// Whether [type] opens an iOS keyboard without a return key (number pad,
@@ -154,44 +154,38 @@ class _KeyboardDismissRegionState extends State<KeyboardDismissRegion>
   }
 }
 
-/// The "Done" key for keyboards without one: a small glass pill (overlay
-/// layer, like the iOS 26 keyboard toolbar buttons).
+/// The "Done" key for keyboards without one: a small glass capsule (§3.3,
+/// glass is for controls; solid under Reduce Transparency and Increase
+/// Contrast), like the iOS 26 keyboard toolbar buttons.
 class _DonePill extends StatelessWidget {
   const _DonePill({required this.onTap});
 
   final VoidCallback onTap;
 
+  /// The capsule's height; the hit area grows to 44 around it (§13 A3).
+  static const double _height = 40;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tokens = AppTokens.of(context);
+    final ds = Ds.of(context);
+    final label = AppLocalizations.of(context)!.keyboardDone;
     return ControlId(
       'btn_keyboard_done',
-      child: Semantics(
-        button: true,
-        child: Pressable(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: ChromeSurface(
-              useOwnLayer: true,
-              quality: tokens.chrome.pillQuality,
-              shape: tokens.shapes.glass(tokens.shapes.pill),
-              settings: tokens.chrome.overlayGlass,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40, minWidth: 72),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                  child: Text(
-                    AppLocalizations.of(context)!.keyboardDone,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: tokens.text.semibold,
-                    ),
-                  ),
-                ),
+      child: Pressable(
+        onTap: onTap,
+        semanticLabel: label,
+        excludeChildSemantics: true,
+        child: Glass(
+          borderRadius: DsRadius.capsule(_height),
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(minHeight: _height, minWidth: 72),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: ds.text.subheadStrong.copyWith(color: ds.colors.label),
               ),
             ),
           ),

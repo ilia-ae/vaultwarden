@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'debug/duo_probe.dart';
 import 'demo_fixtures.dart';
-import 'glass.dart';
 import 'l10n/app_localizations.dart';
 import 'layout/adaptive.dart';
 import 'models/settings_snapshot.dart';
@@ -25,7 +24,6 @@ import 'services/live_activity_service.dart';
 import 'services/settings_service.dart';
 import 'services/settings_sync.dart';
 import 'theme/app_theme.dart';
-import 'theme/app_tokens.dart';
 import 'utils/external_picker.dart';
 import 'theme/ds.dart';
 import 'ui/frame.dart';
@@ -49,13 +47,13 @@ final settingsServiceProvider = Provider<SettingsService>(
   (_) => throw UnimplementedError('settingsServiceProvider must be overridden'),
 );
 
-/// What a compile-time demo build pins for its run (`DEMO_STYLE`,
-/// `DEMO_THEME`; null = not pinned). Cloud sync neither uploads a pinned
-/// value nor lets a synced one replace it (FIN-S6).
-typedef DemoAppearance = ({AppStyle? style, ThemeMode? theme});
+/// What a compile-time demo build pins for its run (`DEMO_THEME`; null =
+/// not pinned). Cloud sync neither uploads a pinned value nor lets a synced
+/// one replace it (FIN-S6).
+typedef DemoAppearance = ({ThemeMode? theme});
 
 final demoAppearanceProvider = Provider<DemoAppearance>(
-  (_) => (style: demoStyle, theme: themeModeForDemo(demoTheme)),
+  (_) => (theme: themeModeForDemo(demoTheme)),
 );
 
 /// Theme mode: system (default), light, or dark. Persisted locally.
@@ -65,23 +63,6 @@ final themeModeProvider = StateProvider<ThemeMode>(
       ref.watch(demoAppearanceProvider).theme ??
       ref.watch(settingsServiceProvider).themeMode,
 );
-
-/// The app's look (plan STY-03): Night Glass (default), Console or
-/// Daylight. Persisted locally and cloud-synced with the theme. A demo
-/// build's `DEMO_STYLE` (store screenshots) wins for that run.
-final appStyleProvider = StateProvider<AppStyle>(
-  (ref) =>
-      ref.watch(demoAppearanceProvider).style ??
-      ref.watch(settingsServiceProvider).style,
-);
-
-/// The style choices of the Settings "Style" row: their proper names, the
-/// same in every language.
-const List<({AppStyle value, String label})> kAppStyleOptions = [
-  (value: AppStyle.nightGlass, label: 'Night Glass'),
-  (value: AppStyle.console, label: 'Console'),
-  (value: AppStyle.daylight, label: 'Daylight'),
-];
 
 /// The [ThemeMode] for a demo build's `DEMO_THEME`, or null.
 ThemeMode? themeModeForDemo(DemoTheme? theme) => switch (theme) {
@@ -201,15 +182,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   DateTime? _pausedAt;
 
   /// The app's navigator. `UnlockShell` only covers the home route, so every
-  /// route above it (Settings sheet, dialogs) is closed here: when the app
-  /// locks (R6, [_closeRoutesOnLock]) — otherwise it would stay visible and
-  /// usable over the lock — and when the session ends
-  /// ([_closeRoutesOnSignOut]).
+  /// route above it (sheets, alerts) is closed here: when the app locks (R6,
+  /// [_closeRoutesOnLock]) — otherwise it would stay visible and usable over
+  /// the lock — and when the session ends ([_closeRoutesOnSignOut]).
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-
-  /// App-level messenger: SnackBars that must survive a switch of the home
-  /// screen (session ended → setup screen, entering the demo).
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   /// This App runs inside the runtime demo's container.
   late final bool _inDemoScope = ref.read(runtimeDemoScopeProvider);
@@ -395,9 +371,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   }
 
   /// Logout or a server-ended session (F11, A9): home becomes the setup
-  /// screen, so close whatever the old session left above it. Otherwise the
-  /// Settings sheet stays open over the setup screen (its "Log out" would
-  /// act on a disposed screen) and covers the "session ended" SnackBar.
+  /// screen, so close whatever the old session left above it. Otherwise a
+  /// sheet or alert stays open over the setup screen (its "Log out" would
+  /// act on a disposed screen).
   void _closeRoutesOnSignOut() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -437,12 +413,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final settings = ref.read(settingsServiceProvider);
     ref.listen<ThemeMode>(
         themeModeProvider, (_, next) => settings.setThemeMode(next));
-    ref.listen<AppStyle>(appStyleProvider, (_, next) {
-      // A demo build's DEMO_STYLE is never saved.
-      if (ref.read(demoAppearanceProvider).style == null) {
-        settings.setStyle(next);
-      }
-    });
     ref.listen<Locale?>(localeProvider, (_, next) {
       if (_demoLocale.isEmpty) settings.setLocale(next);
     });
@@ -464,7 +434,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
     final sessionAsync = ref.watch(sessionProvider);
     final themeMode = ref.watch(themeModeProvider);
-    final style = ref.watch(appStyleProvider);
     final locale = ref.watch(localeProvider);
     final isLocked = ref.watch(isLockedProvider);
     // The iPhone Duo bridge (null reports everywhere but iOS 27.1+).
@@ -473,7 +442,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
-      scaffoldMessengerKey: _messengerKey,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -494,14 +462,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         );
       },
       themeMode: themeMode,
-      // A new style restyles every route in place: the theme changes, the
-      // tree (and its state) stays.
-      theme: appTheme(Brightness.light, style: style),
-      darkTheme: appTheme(Brightness.dark, style: style),
-      highContrastTheme:
-          appTheme(Brightness.light, highContrast: true, style: style),
-      highContrastDarkTheme:
-          appTheme(Brightness.dark, highContrast: true, style: style),
+      // A theme change restyles every route in place: the theme changes,
+      // the tree (and its state) stays.
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      highContrastTheme: appTheme(Brightness.light, highContrast: true),
+      highContrastDarkTheme: appTheme(Brightness.dark, highContrast: true),
       home: sessionAsync.when(
         data: (session) {
           FlutterNativeSplash.remove();
@@ -536,11 +502,11 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 /// What [MaterialApp.builder] puts around every route: the window's
 /// [AdaptiveLayout] ([AdaptiveScope], with the Duo bridge's [duoGeometry]),
 /// the Duo's fold in [MediaQueryData.displayFeatures] ([DuoDisplayFeatures],
-/// so dialogs and sheets keep off it), dialog size limits for the window ([dialogConstraintsFor]),
-/// a status bar that matches the theme on every screen — setup,
-/// lock and requests alike (an AppBar applies the same style via
-/// [appTheme]'s appBarTheme, since its own region wins over this one) — and
-/// the scene background under every screen (scaffolds are transparent).
+/// so sheets and alerts keep off it), a status bar that matches the theme
+/// on every screen — setup, lock and the shell alike (an AppBar applies the
+/// same style via [appTheme]'s appBarTheme, since its own region wins over
+/// this one) — Reduce Transparency for the glass (§3.3) and the ground
+/// under every screen.
 class AppFrame extends StatelessWidget {
   const AppFrame({super.key, this.duoGeometry, required this.child});
 
@@ -560,89 +526,23 @@ class AppFrame extends StatelessWidget {
   }
 
   Widget _frame(BuildContext context) {
-    final theme = Theme.of(context);
+    final brightness = Theme.of(context).brightness;
     return AdaptiveRoot(
       geometry: duoGeometry,
       child: Builder(
-        builder: (context) => Theme(
-          data: theme.copyWith(
-            dialogTheme: theme.dialogTheme.copyWith(
-              constraints: dialogConstraintsFor(MediaQuery.sizeOf(context)),
-              insetPadding: dialogInsetFor(MediaQuery.sizeOf(context)),
-            ),
-            snackBarTheme: theme.snackBarTheme.copyWith(
-              insetPadding: snackBarInsetFor(
-                AdaptiveScope.of(context),
-                theme.snackBarTheme.insetPadding ??
-                    AppTokens.of(context).density.snackBarInset,
-                Directionality.of(context),
-              ),
-            ),
-          ),
-          child: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: systemOverlayStyleFor(theme.brightness),
-            // §3.3: Reduce Transparency (reported by the bridge) turns the
-            // glass controls solid.
-            child: ReduceTransparency(
-              enabled: AdaptiveScope.of(context).reduceTransparency,
-              child: AppBackground(child: child),
-            ),
+        builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: systemOverlayStyleFor(brightness),
+          // §3.3: Reduce Transparency (reported by the bridge) turns the
+          // glass controls solid.
+          child: ReduceTransparency(
+            enabled: AdaptiveScope.of(context).reduceTransparency,
+            child: AppBackground(child: child),
           ),
         ),
       ),
     );
   }
 }
-
-/// The index in [AdaptiveLayout.panes] of the pane that holds the request
-/// list: side by side the start one (the right one in RTL); stacked the
-/// lower one (Verify reads on top; Deny, Approve and the queue below).
-int listPaneIndex(AdaptiveLayout layout, TextDirection direction) =>
-    switch (layout.tier) {
-      LayoutTier.splitVertical => direction == TextDirection.rtl ? 1 : 0,
-      LayoutTier.splitHorizontal => 1,
-      LayoutTier.compact => 0,
-    };
-
-/// Where a floating SnackBar keeps from the window's edges: [base] on one
-/// pane; on two panes [base] inside the list's pane ([listPaneIndex]), so
-/// a message never covers the Verify pane (side by side) or the fold.
-EdgeInsets snackBarInsetFor(
-  AdaptiveLayout layout,
-  EdgeInsets base,
-  TextDirection direction,
-) {
-  if (!layout.isSplit || layout.panes.length < 2) return base;
-  final list = layout.panes[listPaneIndex(layout, direction)];
-  final size = layout.size;
-  return EdgeInsets.fromLTRB(
-    list.left + base.left,
-    base.top,
-    size.width - list.right + base.right,
-    size.height - list.bottom + base.bottom,
-  );
-}
-
-/// The space a dialog keeps from the window's edges: Material's default
-/// (40 × 24 pt), but only 12 pt above and below on a short window, where a
-/// list dialog (the PIN 24 nickname chooser on the Duo's outer display in
-/// landscape) needs every point of height to show three rows.
-EdgeInsets dialogInsetFor(Size size) => EdgeInsets.symmetric(
-      horizontal: 40,
-      vertical: size.height < kSplitMinHeight ? 12 : 24,
-    );
-
-/// Dialog size limits for a window of [size]. A tall window (iPhone Duo
-/// inner display, iPad) keeps dialogs readable: never wider than
-/// [kDialogMaxWidth]. A short one (landscape, the Duo's outer display in
-/// landscape) lets them use the width, which saves the height they lack.
-/// On a phone in portrait the inset padding already keeps dialogs narrower
-/// than the cap, so nothing changes there.
-BoxConstraints dialogConstraintsFor(Size size) => BoxConstraints(
-      minWidth: 280,
-      maxWidth:
-          size.height < kSplitMinHeight ? double.infinity : kDialogMaxWidth,
-    );
 
 /// Shown while the session is read from the keychain at launch (§8.3
 /// "Shell"): a data-free skeleton of the first screen — no logo splash, no

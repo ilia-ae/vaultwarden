@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vault_approver/app.dart';
-import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/models/user_session.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
@@ -19,6 +18,7 @@ import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
+import 'package:vault_approver/theme/app_theme.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import 'screens/pin/pin_harness.dart';

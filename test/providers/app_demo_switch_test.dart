@@ -117,13 +117,9 @@ void main() {
     expect(tester.getRect(pill).center.dy,
         closeTo(tester.getRect(email).center.dy, 6));
     expect(tester.widget<Title>(find.byType(Title).first).title, en.appTitle);
-    // Not a notice bar (RD-17).
+    // Not a notice bar (RD-17), and no corner ribbon.
     expect(find.byType(SnackBar), findsNothing);
-    expect(find.text(en.demoModeNotice), findsNothing);
-    // While the old corner ribbon is still drawn, its word is the ARB's too.
-    for (final ribbon in tester.widgetList<Banner>(find.byType(Banner))) {
-      expect(ribbon.message, en.demoRibbon);
-    }
+    expect(find.byType(Banner), findsNothing);
 
     // The real container never saw the demo.
     expect(h.container.read(sessionProvider).value, isNull);
@@ -334,9 +330,6 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byType(DsSpinner), findsNothing);
     expect(find.byType(kit.AppMark), findsNothing);
-    expect(
-        find.byWidgetPredicate((w) => '${w.runtimeType}' == 'BrandMark'),
-        findsNothing);
     expect(find.byType(RichText), findsNothing);
     // The data-free bars of the Requests screen (§5.25's skeleton).
     expect(find.byType(kit.LockSkeleton), findsWidgets);

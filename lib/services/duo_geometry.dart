@@ -689,8 +689,8 @@ const String _probeDefine = String.fromEnvironment('DUO_PROBE');
 /// Android and, by default, in tests; then the app is exactly as without
 /// the probe (no probe widget, no gesture, no scene events).
 ///
-/// The App, the top bar's title, [DuoProbe.toggle] and the Duo bridge's
-/// scene events follow it; tests that turn it on must turn it off again.
+/// The App, [DuoProbe.toggle] and the Duo bridge's scene events follow
+/// it; tests that turn it on must turn it off again.
 final ValueNotifier<bool> duoProbeEnabled = ValueNotifier<bool>(kDuoProbe);
 
 /// Decides [duoProbeEnabled] (call once, before `runApp`): on in the

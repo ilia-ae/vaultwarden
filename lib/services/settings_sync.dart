@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
 import '../models/settings_snapshot.dart';
-import '../theme/app_style.dart';
 import 'auth_service.dart';
 
 // ── Firebase service providers ──
@@ -87,7 +86,6 @@ class SettingsSyncCoordinator {
 
     // Push local edits up (debounced) once signed in.
     _ref.listen<ThemeMode>(themeModeProvider, (_, __) => _onLocalChange());
-    _ref.listen<AppStyle>(appStyleProvider, (_, __) => _onLocalChange());
     _ref.listen<Locale?>(localeProvider, (_, __) => _onLocalChange());
     _ref.listen<int>(lockTimeoutProvider, (_, __) => _onLocalChange());
     _ref.listen<int>(pollIntervalProvider, (_, __) => _onLocalChange());
@@ -157,16 +155,11 @@ class SettingsSyncCoordinator {
   }
 
   void _applyRemote(SettingsSnapshot s) {
-    // A demo build's DEMO_THEME / DEMO_STYLE stay for the run (store
-    // screenshots): the synced values do not replace them.
+    // A demo build's DEMO_THEME stays for the run (store screenshots): the
+    // synced value does not replace it.
     final demo = _ref.read(demoAppearanceProvider);
     if (demo.theme == null) {
       _ref.read(themeModeProvider.notifier).state = _parseTheme(s.themeMode);
-    }
-    // A document without a (known) style leaves this device's as it is.
-    final style = s.style;
-    if (style != null && demo.style == null) {
-      _ref.read(appStyleProvider.notifier).state = appStyleNamed(style);
     }
     _ref.read(localeProvider.notifier).state = _parseLocale(s.locale);
     // "Never lock" is per device (A15): a remote value never replaces it,
@@ -198,9 +191,9 @@ class SettingsSyncCoordinator {
   }
 
   /// The local settings as synced: a local "never lock" is not uploaded,
-  /// and neither is a demo build's pinned theme or style — in their place
-  /// the cloud's value passes through unchanged (or, for a first upload,
-  /// the user's own saved one).
+  /// and neither is a demo build's pinned theme — in its place the cloud's
+  /// value passes through unchanged (or, for a first upload, the user's own
+  /// saved one).
   SettingsSnapshot _currentSnapshot() {
     final demo = _ref.read(demoAppearanceProvider);
     final saved = _ref.read(settingsServiceProvider);
@@ -212,9 +205,6 @@ class SettingsSyncCoordinator {
       locale: _ref.read(localeProvider)?.toLanguageTag(),
       lockTimeout: syncedLockTimeout(_ref.read(lockTimeoutProvider)),
       pollInterval: sanitizePollInterval(_ref.read(pollIntervalProvider)),
-      style: demo.style == null
-          ? _ref.read(appStyleProvider).name
-          : remote?.style ?? saved.style.name,
     );
   }
 

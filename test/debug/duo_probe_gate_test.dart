@@ -18,7 +18,6 @@ import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/duo_geometry.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
-import 'package:vault_approver/widgets/glass_top_bar.dart';
 
 const _duo = MethodChannel(DuoGeometryService.channelName);
 
@@ -67,26 +66,6 @@ Future<void> _pumpApp(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
 }
-
-Future<void> _pumpTopBar(WidgetTester tester) async {
-  final controller = TabController(length: 2, vsync: const TestVSync());
-  addTearDown(controller.dispose);
-  await tester.pumpWidget(MaterialApp(
-    home: Scaffold(
-      appBar: GlassTopBar(
-        title: 'Vault',
-        controller: controller,
-        tabs: const ['Vault', 'PIN'],
-      ),
-    ),
-  ));
-}
-
-bool _titleHasLongPress(WidgetTester tester) => find
-    .ancestor(
-        of: find.text('Vault').first, matching: find.byType(GestureDetector))
-    .evaluate()
-    .any((e) => (e.widget as GestureDetector).onLongPress != null);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -183,23 +162,6 @@ void main() {
   });
 
   group('the toggles follow the runtime switch', () {
-    testWidgets('on: a long press on the top bar title toggles the overlay',
-        (tester) async {
-      duoProbeEnabled.value = true;
-      await _pumpTopBar(tester);
-      expect(_titleHasLongPress(tester), isTrue);
-      await tester.longPress(find.text('Vault').first);
-      expect(DuoProbe.visible.value, isTrue);
-    });
-
-    testWidgets('off: the title has no long press', (tester) async {
-      duoProbeEnabled.value = false;
-      await _pumpTopBar(tester);
-      expect(_titleHasLongPress(tester), isFalse);
-      DuoProbe.toggle();
-      expect(DuoProbe.visible.value, isFalse);
-    });
-
     testWidgets('on: the App wraps the routes, three fingers open the overlay',
         (tester) async {
       duoProbeEnabled.value = true;

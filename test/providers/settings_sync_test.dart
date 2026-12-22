@@ -11,7 +11,6 @@ import 'package:vault_approver/models/settings_snapshot.dart';
 import 'package:vault_approver/services/auth_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/services/settings_sync.dart';
-import 'package:vault_approver/theme/app_style.dart';
 
 class _FakeUser extends Fake implements User {
   @override
@@ -135,42 +134,26 @@ void main() {
           isTrue);
     });
 
-    test('style (STY-03): a known name, else not synced', () {
-      for (final v in ['nightGlass', 'console', 'daylight']) {
-        expect(SettingsSnapshot.fromMap({'style': v}).style, v);
-      }
-      for (final v in ['neon', '', 3, null]) {
-        expect(SettingsSnapshot.fromMap({'style': v}).style, isNull,
-            reason: '$v');
-      }
-      const without = SettingsSnapshot(
+    test('the removed Style setting: a style field is neither read nor '
+        'written', () {
+      const plain = SettingsSnapshot(
         themeMode: 'dark',
         locale: null,
         lockTimeout: 60,
         pollInterval: 15,
       );
-      expect(without.toMap().containsKey('style'), isFalse);
-      const console = SettingsSnapshot(
-        themeMode: 'dark',
-        locale: null,
-        lockTimeout: 60,
-        pollInterval: 15,
-        style: 'console',
-      );
-      expect(console.toMap()['style'], 'console');
-      // A document without a style differs (this device's is uploaded on
-      // its next change), as does another style.
-      expect(console.sameSyncedValues(without), isFalse);
-      expect(
-          console.sameSyncedValues(const SettingsSnapshot(
-            themeMode: 'dark',
-            locale: null,
-            lockTimeout: 60,
-            pollInterval: 15,
-            style: 'daylight',
-          )),
-          isFalse);
-      expect(console == without, isFalse);
+      // An older client's document keeps its style; it reads as if absent.
+      for (final v in ['console', 'neon', 3, null]) {
+        final s = SettingsSnapshot.fromMap({
+          'themeMode': 'dark',
+          'lockTimeout': 60,
+          'pollInterval': 15,
+          'style': v,
+        });
+        expect(s, plain, reason: '$v');
+        expect(s.sameSyncedValues(plain), isTrue, reason: '$v');
+      }
+      expect(plain.toMap().containsKey('style'), isFalse);
     });
 
     test('local sanitisers', () {
@@ -198,109 +181,76 @@ void main() {
     });
   });
 
-  group('SettingsSyncCoordinator: style (STY-03)', () {
-    testWidgets('a remote style is applied; none leaves the local one',
-        (tester) async {
-      final (c, sync) = await _signedInSync(tester, prefs: {
-        'settings.style': 'daylight',
-      });
-      expect(c.read(appStyleProvider), AppStyle.daylight);
-      // An older client's document: no style field.
-      sync.deliver({'themeMode': 'dark', 'pollInterval': 15});
-      await tester.pump();
-      expect(c.read(appStyleProvider), AppStyle.daylight);
-      sync.deliver({'themeMode': 'dark', 'pollInterval': 15, 'style': 'neon'});
-      await tester.pump();
-      expect(c.read(appStyleProvider), AppStyle.daylight);
-      sync.deliver(
-          {'themeMode': 'dark', 'pollInterval': 15, 'style': 'console'});
-      await tester.pump();
-      expect(c.read(appStyleProvider), AppStyle.console);
-      c.dispose();
-    });
-
-    testWidgets('a local style change is uploaded with the theme',
-        (tester) async {
-      final (c, sync) = await _signedInSync(tester);
-      sync.deliver({'themeMode': 'dark', 'pollInterval': 15});
-      await tester.pump();
-      c.read(appStyleProvider.notifier).state = AppStyle.console;
-      await tester.pump(const Duration(seconds: 1));
-      expect(sync.pushes.last['style'], 'console');
-      expect(sync.pushes.last['themeMode'], 'dark');
-      c.dispose();
-    });
-
-    testWidgets('the first upload carries the style', (tester) async {
+  group('SettingsSyncCoordinator: no style (the Style setting is gone)', () {
+    testWidgets('a saved style is never uploaded', (tester) async {
       final (c, sync) = await _signedInSync(tester, prefs: {
         'settings.style': 'console',
       });
       sync.deliver(null);
       await tester.pump();
-      expect(sync.pushes.single['style'], 'console');
+      expect(sync.pushes.single.containsKey('style'), isFalse);
+      c.dispose();
+    });
+
+    testWidgets('a document with a style still syncs the rest, and an '
+        'upload never writes the style', (tester) async {
+      final (c, sync) = await _signedInSync(tester);
+      sync.deliver(
+          {'themeMode': 'light', 'pollInterval': 30, 'style': 'console'});
+      await tester.pump();
+      expect(c.read(themeModeProvider), ThemeMode.light);
+      expect(c.read(pollIntervalProvider), 30);
+      c.read(pollIntervalProvider.notifier).state = 60;
+      await tester.pump(const Duration(seconds: 1));
+      expect(sync.pushes.last['pollInterval'], 60);
+      expect(sync.pushes.every((p) => !p.containsKey('style')), isTrue);
       c.dispose();
     });
   });
 
-  group('a demo build pins DEMO_STYLE / DEMO_THEME (FIN-S6)', () {
+  group('a demo build pins DEMO_THEME (FIN-S6)', () {
     final pinned = [
-      demoAppearanceProvider.overrideWithValue(
-          (style: AppStyle.daylight, theme: ThemeMode.light)),
+      demoAppearanceProvider.overrideWithValue((theme: ThemeMode.light)),
     ];
 
-    testWidgets('the first upload carries the saved values, not the pins',
+    testWidgets('the first upload carries the saved value, not the pin',
         (tester) async {
       final (c, sync) = await _signedInSync(tester,
-          prefs: {'settings.style': 'console', 'settings.theme_mode': 'dark'},
-          overrides: pinned);
-      expect(c.read(appStyleProvider), AppStyle.daylight);
+          prefs: {'settings.theme_mode': 'dark'}, overrides: pinned);
       expect(c.read(themeModeProvider), ThemeMode.light);
       sync.deliver(null);
       await tester.pump();
-      expect(sync.pushes.single['style'], 'console');
       expect(sync.pushes.single['themeMode'], 'dark');
       c.dispose();
     });
 
-    testWidgets('a later upload passes the cloud values through',
+    testWidgets('a later upload passes the cloud value through',
         (tester) async {
       final (c, sync) = await _signedInSync(tester, overrides: pinned);
-      sync.deliver(
-          {'themeMode': 'system', 'pollInterval': 15, 'style': 'nightGlass'});
+      sync.deliver({'themeMode': 'system', 'pollInterval': 15});
       await tester.pump();
-      // Another setting changes: the upload keeps the cloud's style and
-      // theme, never the pinned ones.
+      // Another setting changes: the upload keeps the cloud's theme, never
+      // the pinned one.
       c.read(pollIntervalProvider.notifier).state = 60;
       await tester.pump(const Duration(seconds: 1));
       expect(sync.pushes.last['pollInterval'], 60);
-      expect(sync.pushes.last['style'], 'nightGlass');
       expect(sync.pushes.last['themeMode'], 'system');
-      // Changing the style during the run is not uploaded either.
-      final before = sync.pushes.length;
-      c.read(appStyleProvider.notifier).state = AppStyle.console;
-      await tester.pump(const Duration(seconds: 1));
-      expect(sync.pushes.skip(before).map((p) => p['style']),
-          everyElement('nightGlass'));
       c.dispose();
     });
 
-    testWidgets('synced values do not replace the pins', (tester) async {
+    testWidgets('a synced value does not replace the pin', (tester) async {
       final (c, sync) = await _signedInSync(tester, overrides: pinned);
-      sync.deliver(
-          {'themeMode': 'dark', 'pollInterval': 30, 'style': 'console'});
+      sync.deliver({'themeMode': 'dark', 'pollInterval': 30});
       await tester.pump();
-      expect(c.read(appStyleProvider), AppStyle.daylight);
       expect(c.read(themeModeProvider), ThemeMode.light);
       expect(c.read(pollIntervalProvider), 30, reason: 'the rest still syncs');
       c.dispose();
     });
 
-    testWidgets('without pins the synced values apply', (tester) async {
+    testWidgets('without a pin the synced value applies', (tester) async {
       final (c, sync) = await _signedInSync(tester);
-      sync.deliver(
-          {'themeMode': 'dark', 'pollInterval': 30, 'style': 'console'});
+      sync.deliver({'themeMode': 'dark', 'pollInterval': 30});
       await tester.pump();
-      expect(c.read(appStyleProvider), AppStyle.console);
       expect(c.read(themeModeProvider), ThemeMode.dark);
       c.dispose();
     });

@@ -14,8 +14,3 @@ class AppBackground extends StatelessWidget {
   Widget build(BuildContext context) =>
       ColoredBox(color: Ds.of(context).colors.ground, child: child);
 }
-
-/// The reach of the old scene's glows (kept for the old tests until they
-/// are deleted with the three-style theme).
-@visibleForTesting
-double glowReach(Size size) => size.shortestSide;

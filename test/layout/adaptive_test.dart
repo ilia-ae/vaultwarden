@@ -4,7 +4,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/layout/adaptive.dart';
-import 'package:vault_approver/layout/panes.dart';
 
 /// The Duo's system side strip in landscape [R: 84 pt].
 const _strip = 84.0;
@@ -364,49 +363,6 @@ void main() {
               .reduceTransparency,
           isTrue);
       expect(computeLayout(outer, bar).reduceTransparency, isFalse);
-    });
-  });
-
-  // DUO-32: a measured fold is used exactly; only the estimate keeps the
-  // 24 pt clearance around the centre line.
-  group('seam band', () {
-    test('estimate: ±kSeamClearance around the centre', () {
-      final layout = computeLayout(const Size(951, 669), EdgeInsets.zero);
-      expect(
-          seamBand(layout), (475.5 - kSeamClearance, 475.5 + kSeamClearance));
-      final (a, b) = paneRegions(layout, const Size(951, 669));
-      expect(a.right, 475.5 - kSeamClearance);
-      expect(b.left, 475.5 + kSeamClearance);
-    });
-
-    test('measured, half-open or flat: exactly the reserved frame', () {
-      // UIKit's frame includes the margins it wants kept free (10 pt here).
-      const fold = Rect.fromLTRB(445.5, 0, 505.5, 669);
-      for (final hinge in [HingeStatus.halfOpen, HingeStatus.flat]) {
-        final layout = computeLayout(const Size(951, 669), EdgeInsets.zero,
-            DuoGeometry(fold: fold, hinge: hinge));
-        expect(seamBand(layout), (445.5, 505.5), reason: '$hinge');
-        final (a, b) = paneRegions(layout, const Size(951, 669));
-        expect(a.right, 445.5);
-        expect(b.left, 505.5);
-        expect(a.overlaps(fold) || b.overlaps(fold), isFalse);
-      }
-      // A bare 40 pt fold: the panes reach its edges, no 4 pt guess.
-      final bare = computeLayout(const Size(951, 669), EdgeInsets.zero,
-          const DuoGeometry(fold: Rect.fromLTRB(455.5, 0, 495.5, 669)));
-      final (a, b) = paneRegions(bare, const Size(951, 669));
-      expect(a.right, 455.5);
-      expect(b.left, 495.5);
-    });
-
-    test('stacked: the same along y', () {
-      const fold = Rect.fromLTRB(0, 450, 669, 500);
-      final layout = computeLayout(const Size(669, 951), EdgeInsets.zero,
-          const DuoGeometry(fold: fold, hinge: HingeStatus.halfOpen));
-      expect(seamBand(layout), (450.0, 500.0));
-      final (a, b) = paneRegions(layout, const Size(669, 951));
-      expect(a.bottom, 450);
-      expect(b.top, 500);
     });
   });
 

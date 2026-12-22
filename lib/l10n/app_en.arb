@@ -3,7 +3,6 @@
 
   "appTitle": "Vault Approver",
 
-  "setupSubtitle": "One-time setup with your master password",
   "serverUrlLabel": "Server URL",
   "serverUrlHint": "https://vault.example.com",
   "serverUrlRequired": "Enter your server URL",
@@ -14,21 +13,12 @@
   "masterPasswordLabel": "Master password",
   "masterPasswordRequired": "Enter your master password",
   "settingUp": "Setting up…",
-  "setUp": "Set up",
 
   "twoFactorTitle": "Two-step login",
   "twoFactorPrompt": "Enter the 6-digit code from your authenticator app.",
-  "twoFactorHint": "000000",
   "twoFactorCodeError": "Enter 6 digits",
   "cancel": "Cancel",
   "verify": "Verify",
-
-  "themeTooltip": "Theme: {mode}",
-  "@themeTooltip": {
-    "placeholders": {
-      "mode": { "type": "String" }
-    }
-  },
 
   "errorInvalidCredentials": "Invalid email or password",
   "errorInvalidTwoFactorCode": "Invalid two-step login code",
@@ -58,8 +48,6 @@
   "errorUnexpectedFormat": "Unexpected server response format",
   "errorSessionExpired": "Session expired — please log in again",
   "errorBiometricFailed": "Biometric authentication failed",
-  "errorNoConnection": "No connection to the server",
-  "errorNoConnectionSubtitle": "Check your network connection and server availability",
 
   "biometricReason": "Authenticate to access Vault Approver",
 
@@ -70,12 +58,6 @@
     }
   },
   "requestApproved": "Request approved",
-  "approveFailedMessage": "Couldn't approve: {error}",
-  "@approveFailedMessage": {
-    "placeholders": {
-      "error": { "type": "String" }
-    }
-  },
   "denyFailedMessage": "Couldn't deny: {error}",
   "@denyFailedMessage": {
     "placeholders": {
@@ -88,128 +70,28 @@
   "logout": "Log out",
 
   "locked": "Locked",
-  "unlock": "Unlock",
-
-  "authRequestsTitle": "Login requests",
-  "vaultTab": "Vault",
-  "@vaultTab": {
-    "description": "Main-screen tab with the login-with-device requests (Pending and History inside). Feature name: kept as \"Vault\" in every language."
-  },
-  "pendingTab": "Pending",
-  "historyTab": "History",
 
   "retry": "Retry",
-  "noPendingRequests": "No pending requests",
-  "pullDownToRefresh": "Pull down to refresh",
 
-  "clearHistoryTitle": "Clear history?",
-  "clearHistoryConfirmation": "All history entries will be permanently deleted.",
   "clear": "Clear",
-  "noHistoryYet": "No history yet",
-  "historyEmptySubtitle": "Approved and denied requests will appear here",
   "clearAll": "Clear all",
 
   "approved": "Approved",
   "denied": "Denied",
-  "respondedIn": "Responded in {responseStr}",
-  "@respondedIn": {
-    "placeholders": {
-      "responseStr": { "type": "String" }
-    }
-  },
-  "responseTimeSeconds": "{seconds}s",
-  "@responseTimeSeconds": {
-    "description": "History: how long the answer took, under a minute (the responseStr of respondedIn).",
-    "placeholders": {
-      "seconds": { "type": "int" }
-    }
-  },
-  "responseTimeMinutes": "{minutes}m {seconds}s",
-  "@responseTimeMinutes": {
-    "description": "History: how long the answer took, a minute or more (the responseStr of respondedIn).",
-    "placeholders": {
-      "minutes": { "type": "int" },
-      "seconds": { "type": "int" }
-    }
-  },
 
-  "justNow": "just now",
-  "secondsAgo": "{seconds}s ago",
-  "@secondsAgo": {
-    "placeholders": {
-      "seconds": { "type": "int" }
-    }
-  },
-  "minutesAgo": "{minutes}m ago",
-  "@minutesAgo": {
-    "placeholders": {
-      "minutes": { "type": "int" }
-    }
-  },
-  "hoursAgo": "{hours}h ago",
-  "@hoursAgo": {
-    "placeholders": {
-      "hours": { "type": "int" }
-    }
-  },
-  "daysAgo": "{days}d ago",
-  "@daysAgo": {
-    "placeholders": {
-      "days": { "type": "int" }
-    }
-  },
-
-  "fingerprintLabel": "Fingerprint phrase:",
   "deny": "Deny",
   "approve": "Approve",
 
   "settings": "Settings",
-  "languageSection": "Language",
   "languageSystem": "System",
-  "themeSection": "Theme",
-  "themeAuto": "Auto",
-  "themeLight": "Light",
-  "themeDark": "Dark",
-  "lockTimeoutSection": "Lock timeout",
-  "autoRefreshSection": "Auto-refresh interval",
-  "liveActivitySection": "Lock Screen & Dynamic Island",
-  "@liveActivitySection": {
-    "description": "Settings: section of the iOS Live Activity switch (Lock Screen and Dynamic Island)."
-  },
-  "liveActivityCaption": "Shows only how many login requests wait and the time left. Checking the phrase and deciding happen only in the app.",
-  "@liveActivityCaption": {
-    "description": "Settings: what the Live Activity shows (never the phrase, email or device)."
-  },
-  "settingOn": "On",
-  "@settingOn": {
-    "description": "Option pill: a setting is on."
-  },
-  "settingOff": "Off",
-  "@settingOff": {
-    "description": "Option pill: a setting is off."
-  },
 
   "timeoutImmediately": "Immediately",
-  "timeoutFifteenSeconds": "15 seconds",
-  "timeoutOneMinute": "1 minute",
-  "timeoutFiveMinutes": "5 minutes",
-  "timeoutFifteenMinutes": "15 minutes",
   "timeoutNever": "Never",
-
-  "pollFiveSeconds": "5 seconds",
-  "pollFifteenSeconds": "15 seconds",
-  "pollThirtySeconds": "30 seconds",
-  "pollOneMinute": "1 minute",
-
-  "ipTrusted": "Known IP",
-  "ipDenied": "Denied IP",
 
   "biometricRequiredTitle": "Biometrics required",
   "biometricRequiredMessage": "This app requires Face ID, Touch ID, or fingerprint authentication to securely store your encryption keys. Please enable biometrics in your device settings.",
-  "biometricUnavailable": "Biometrics unavailable. Enable Face ID, Touch ID, or fingerprint in device settings.",
   "biometricRetry": "Retry",
 
-  "demoModeNotice": "Demo mode — sample data, not a real account",
   "sessionEndedOnServer": "Your session ended on the server. Please log in again.",
   "signedOutByServer": "The server logged this device out (the password or security settings changed). Please log in again.",
   "storageErrorTitle": "Can't read secure storage",
@@ -222,33 +104,13 @@
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "Self-hosted",
-  "serverCloudCaption": "Bitwarden cloud: {host}",
-  "@serverCloudCaption": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "signedInAs": "Logged in as {email}",
-  "@signedInAs": {
-    "placeholders": {
-      "email": {
-        "type": "String"
-      }
-    }
-  },
   "setupStepServerParameters": "Getting server parameters…",
   "setupStepDerivingKey": "Deriving master key…",
   "setupStepAuthenticating": "Logging in…",
   "setupStepDecryptingKey": "Decrypting encryption key…",
   "setupStepSecuringKeys": "Securing keys…",
   "sendingCode": "Sending code…",
-  "clientCertTitle": "Client certificate (mTLS)",
-  "clientCertNone": "None. Only needed if your server requires one.",
   "clientCertNeedsUrl": "Enter the server URL first",
-  "clientCertImport": "Import .p12 / .pfx",
-  "clientCertReplace": "Replace",
   "clientCertRemove": "Remove",
   "clientCertRemoveTitle": "Remove client certificate?",
   "clientCertRemoveMessage": "The app will stop presenting a certificate to {server}. If the server requires one, the app will no longer be able to log in or load requests.",
@@ -262,28 +124,9 @@
   "clientCertRemoved": "Client certificate removed",
   "clientCertImported": "Client certificate imported",
   "clientCertUnnamed": "Certificate without a name",
-  "clientCertIssuedBy": "Issued by {issuer}",
-  "@clientCertIssuedBy": {
-    "placeholders": {
-      "issuer": {
-        "type": "String"
-      }
-    }
-  },
   "clientCertValidUntil": "Valid until {date}",
   "@clientCertValidUntil": {
     "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "clientCertExpiresSoon": "Expires {days, plural, =0{in less than a day} one{in 1 day} other{in {days} days}} ({date}). Import a renewed certificate.",
-  "@clientCertExpiresSoon": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      },
       "date": {
         "type": "String"
       }
@@ -334,23 +177,10 @@
   },
   "errorRequestExpired": "This request has expired. Ask the other device to send a new one.",
   "errorFingerprintUnavailable": "Can't verify this request: its fingerprint phrase couldn't be computed",
-  "twoFactorChooseTitle": "Choose a two-step login method",
   "twoFactorProviderAuthenticator": "Authenticator app",
-  "twoFactorProviderAuthenticatorHint": "6-digit code from your authenticator app",
   "twoFactorProviderEmail": "Email",
-  "twoFactorProviderEmailHint": "A code will be sent to your email",
-  "twoFactorProviderEmailHintTo": "A code will be sent to {email}",
-  "@twoFactorProviderEmailHintTo": {
-    "placeholders": {
-      "email": {
-        "type": "String"
-      }
-    }
-  },
   "twoFactorProviderYubiKey": "YubiKey OTP",
-  "twoFactorProviderYubiKeyHint": "Touch your YubiKey to enter the code",
   "twoFactorProviderRecoveryCode": "Recovery code",
-  "twoFactorProviderRecoveryCodeHint": "Turns off two-step login on your account",
   "twoFactorProviderDuo": "Duo Security",
   "twoFactorProviderWebAuthn": "Passkey or security key (FIDO2)",
   "twoFactorProviderU2f": "FIDO U2F security key",
@@ -390,43 +220,13 @@
   "codeIncomplete": "Enter the full code",
   "newDeviceTitle": "Verify new device",
   "newDevicePrompt": "Bitwarden sent a verification code to your email. Enter it to finish logging in on this device.",
-  "requestTimeLeft": "{time} left",
-  "@requestTimeLeft": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "requestExpired": "Expired",
-  "requestExpiredHint": "This request has expired and can no longer be approved. Ask the other device to send a new one.",
-  "fingerprintUnavailable": "Can't verify this request: the fingerprint phrase couldn't be computed from its key. Don't approve it.",
-  "requestNoLongerPending": "No longer pending",
-  "requestNoLongerPendingHint": "This request was answered, has expired or was withdrawn. Choose another one from the list.",
-  "verifyPaneEmpty": "A request you select appears here, with its fingerprint phrase to compare.",
-  "railRefresh": "Refresh",
-  "@railRefresh": {
-    "description": "Label under the refresh icon on the iPhone Duo's side rail (reloads the login requests)."
-  },
-  "railMore": "More",
-  "@railMore": {
-    "description": "Label of the side rail's overflow button: opens a menu with the items that do not fit on the rail."
-  },
-  "railNavigation": "The app's navigation: tabs and actions",
-  "@railNavigation": {
-    "description": "Accessibility label of the iPhone Duo's side rail (the app's tabs and actions along the vertical system bar)."
-  },
-  "cloudSyncSection": "Cloud sync",
   "cloudSyncSignedOutHint": "Sign in to sync your settings (theme, language, timers) across your devices. Your vault keys never leave this device.",
   "cloudSyncContinueGoogle": "Continue with Google",
   "cloudSyncContinueApple": "Continue with Apple",
-  "cloudSyncSignedIn": "Signed in",
   "cloudSyncSignedInHint": "Settings sync across your devices.",
   "cloudSyncConnectApple": "Connect Apple",
   "cloudSyncSignOut": "Sign out of sync",
-  "cloudSyncSignInSuccessTitle": "Signed in ✓",
   "cloudSyncSignInSuccessBody": "Settings will sync now.",
-  "cloudSyncSignInResultTitle": "Sign-in result",
   "cloudSyncErrorNotConfigured": "Google sign-in is not set up in this version of the app.",
   "cloudSyncErrorUnsupported": "{provider} sign-in is not available on this device.",
   "@cloudSyncErrorUnsupported": {
@@ -489,21 +289,15 @@
     }
   },
   "cloudSyncDeleteErrorTimeout": "Deleting is taking too long. Check your connection and try again.",
-  "plainHttpTitle": "Unencrypted connection",
   "plainHttpMessage": "This server address starts with http://. Your master-password hash, login tokens and approvals would travel unencrypted, and anyone on the network could read or change them. Use https:// unless you fully trust this network.",
-  "plainHttpContinue": "Continue anyway",
   "ok": "OK",
   "demoAddRequest": "Add demo request",
 
-  "pinTab": "PIN",
-  "pinTitle": "PIN tools",
   "pinToolPin24": "PIN 24",
   "pinToolShift": "PIN Shift",
   "pinToolYubikey": "YubiKey",
   "pinToolLegacy": "Legacy mask",
   "pinShowLegacy": "Show legacy tools",
-  "pinShowLegacyHelp": "Adds the old 8-digit mask tool (kept only to recover values made with it).",
-  "pinOfflineNote": "Everything here works offline, on this phone only. Nothing you type is saved, synced or sent anywhere — except a PIN Shift vector you choose to save in this device's keychain.",
   "pinUnavailable": "The PIN tools could not start. Close and reopen the app.",
   "pinScreenshotsAllowedBuild": "Test build: screenshots of this screen are allowed.",
   "pinSeedInMemory": "A seed from PIN 24 is still in memory ({words} words).",
@@ -512,18 +306,13 @@
       "words": { "type": "int" }
     }
   },
-  "pinHiddenInactive": "Hidden while the app is not active",
   "pinHiddenCaptured": "Hidden while the screen is being recorded or mirrored",
   "pinHiddenCapturedHint": "Stop screen recording, AirPlay or mirroring to continue.",
-  "pinScreenshotWarning": "Screenshot taken. If it shows a seed, PIN or password, delete it — also from Recently Deleted.",
   "pinWipeAction": "Wipe",
   "pinWipedSeed": "Seed phrase and passphrase wiped",
   "pinWipedAll": "Everything on this tab was wiped",
   "pinWipedBackground": "PIN tools were wiped when the app left the screen",
   "pinWipedInactivity": "PIN tools were wiped after 2 minutes without activity",
-  "pinCopyHint": "Tap to copy",
-  "pinTapToCopy": "Tap to copy — it clears from the clipboard after 60 seconds.",
-  "pinCopied": "Copied!",
   "pinCopiedTtl": "Copied — clears from the clipboard in 60 seconds",
   "pinCopyFailed": "Couldn't copy",
   "pinPastedStillOnClipboard": "The pasted text is still on the clipboard.",
@@ -547,14 +336,7 @@
   "pin24Acknowledge": "I understand",
   "pin24AckRequired": "Read the warning above and tap “I understand” to unlock the seed field.",
   "pin24SectionSeed": "1 · Seed phrase",
-  "pin24SectionNickname": "2 · Service nickname",
   "pin24SectionMode": "3 · Mode",
-  "pin24SectionOutput": "4 · Output",
-  "pin24SeedLabel": "BIP39 seed phrase (12 / 15 / 18 / 21 / 24 words; spaces, dashes, commas and new lines all work)",
-  "pin24SeedHelp": "Always masked. The word cells below mirror what you typed — turn on “Show typed words” to see the words in them. Paste works; copying out does not.",
-  "pin24ShowWords": "Show typed words in the cells below (off by default)",
-  "pin24ShowWordsHelp": "Off: the cells show dots and only the validation colors. On: each cell shows the actual word.",
-  "pin24WordsMetric": "Words",
   "pin24WordsCounter": "{typed} / {target}",
   "@pin24WordsCounter": {
     "placeholders": {
@@ -622,11 +404,8 @@
   "pin24PassphraseCaption": "Leave empty unless you explicitly set a passphrase on your Ledger. If you did set one, you MUST enter it here — otherwise the derived PIN will not match the device.",
   "pin24PassphraseWhitespace": "Starts or ends with a space — it counts as part of the passphrase",
   "pin24WipeSeed": "Wipe seed",
-  "pin24WipeSeedHelp": "“Wipe seed” clears the seed phrase and passphrase and zeroes the cached seed; nickname and settings stay. “Wipe all” clears everything on this tab.",
-  "pin24WipeAll": "Wipe all",
   "pin24WipeAllTitle": "Wipe everything?",
   "pin24WipeAllBody": "This clears the seed phrase, passphrase, nickname and results on this tab and zeroes the cached seed.\n\nThe derived PIN will be lost — copy or write it down first.",
-  "pin24WipeAllConfirm": "Yes, wipe now",
   "pin24NicknameLabel": "Nickname",
   "pin24NicknameHelp": "Exactly as set on the device — case-sensitive. It must match the nickname stored on your Ledger byte for byte: if you used “Visa” on the device, “visa” here derives a different PIN.",
   "pin24NicknameWhitespace": "Starts or ends with a space — it is part of the nickname",
@@ -638,28 +417,14 @@
       "max": { "type": "int" }
     }
   },
-  "pin24ModePin": "PIN (digits only)",
   "pin24ModePinHelp": "Numeric PIN — first N digits of the device's NUMBERS+SEPARATORS output.",
-  "pin24ModePassword": "Password (any charset)",
   "pin24ModePasswordHelp": "Full 20-character Ledger password — same as choosing charsets on the device.",
   "pin24Length": "Length",
-  "pin24LengthButton": "Length {length}",
-  "@pin24LengthButton": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pin24LengthCustom": "Custom length (1–12).",
-  "pin24LengthShorter": "Shorter",
-  "pin24LengthLonger": "Longer",
   "pin24Charsets": "Charsets (match what you'd toggle on the device)",
   "pin24CharsetSeparators": "- _ space",
   "pin24CharsetNone": "Pick at least one charset.",
   "pin24SpecialsTitle": "Special characters",
   "pin24SpecialsBody": "The last toggle’s label is shorthand. With special characters on, the device draws from all of these:",
-  "pin24Gate1": "Fill in a valid BIP39 phrase above to enable derivation.",
-  "pin24Gate2": "Enter a nickname above.",
-  "pin24Gate3": "Enable at least one charset above to derive.",
   "pin24Deriving": "Deriving…",
   "pin24PinSemantics": "Derived PIN, {length} digits",
   "@pin24PinSemantics": {
@@ -673,15 +438,6 @@
       "length": { "type": "int" }
     }
   },
-  "pin24RevealPin": "Show the PIN as text",
-  "pin24RevealPinHelp": "Off: only digit boxes. On: also show it as plain text for writing it down.",
-  "pin24PinCaption": "This is what your Ledger would type if you opened app-passwords, selected only “Use numbers” + “Use separators”, picked the nickname “{nickname}”, and read off {length, plural, one{the first digit} other{the first {length} digits}} (skipping the separators). If it doesn't match the device, re-check the nickname casing, and the BIP39 passphrase if you set one.",
-  "@pin24PinCaption": {
-    "placeholders": {
-      "nickname": { "type": "String" },
-      "length": { "type": "int" }
-    }
-  },
   "pin24PaddingWarning": "The device output has only {digits, plural, one{1 digit} other{{digits} digits}}; the PIN was padded with {zeros, plural, one{1 zero} other{{zeros} zeros}} at the end. Compare with the device using the same rule.",
   "@pin24PaddingWarning": {
     "placeholders": {
@@ -689,22 +445,8 @@
       "zeros": { "type": "int" }
     }
   },
-  "pin24FullToggle": "Show the full derived password (to cross-check with the device)",
   "pin24FullHelp": "Shows the entire numbers-and-separators string the Ledger would type (␣ = space). Use it once on first setup: create an entry “pin24-test” on the device and compare character by character, then turn this off.",
-  "pin24FullCaption": "Full derived password. The PIN above is {length, plural, one{the first digit} other{the first {length} digits}} of this string (separators skipped). Compare it character-for-character with what your Ledger types in the same configuration.",
-  "@pin24FullCaption": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pin24CopyFull": "Copy full password",
-  "pin24PasswordCaption": "Charsets: {charsets}. This is the exact 20-character string the Ledger device would type for nickname “{nickname}” with the same on-device toggles enabled (␣ = space).",
-  "@pin24PasswordCaption": {
-    "placeholders": {
-      "charsets": { "type": "String" },
-      "nickname": { "type": "String" }
-    }
-  },
   "pin24ErrorBip39": "Seed phrase failed BIP39 validation (wordlist match + checksum). Double-check spelling and word order.",
   "pin24ErrorPassphraseUtf8": "The passphrase contains a broken character (an unpaired surrogate) that cannot be encoded as UTF-8. Clear the passphrase and type it again.",
   "pin24ErrorNicknameUtf8": "The nickname contains a broken character (an unpaired surrogate) that cannot be encoded as UTF-8. Clear the nickname and type it again.",
@@ -744,7 +486,6 @@
 
   "pinFixErrorsAbove": "Fix the highlighted errors above to see the result.",
   "pinShiftSummary": "Remember one secret vector instead of many PINs: new PIN = base PIN + vector, digit by digit, without carry.",
-  "pinShiftCaption": "Per-position modulo-10 shift. Mnemonic obfuscation, not a cipher — see “How to compute this on paper” and “Threat model” below.",
   "pinShiftSectionDirection": "Direction",
   "pinShiftEncode": "Encode",
   "pinShiftDecode": "Decode",
@@ -752,22 +493,8 @@
   "pinShiftDecodeHelp": "base = new − vector (mod 10)",
   "pinShiftSectionLength": "Length",
   "pinShiftLengthMustMatch": "The PIN and the vector must have the same length.",
-  "pinShiftLengthCustom": "Custom length (1–16).",
-  "pinShiftSectionPin": "PIN",
   "pinShiftFieldBase": "Base PIN",
   "pinShiftFieldDerived": "Derived PIN (new)",
-  "pinShiftFieldBaseHelp": "Base PIN — digits only, {length} of them.",
-  "@pinShiftFieldBaseHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftFieldDerivedHelp": "Derived PIN — digits only, {length} of them.",
-  "@pinShiftFieldDerivedHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftPinNonDigit": "Non-digit characters in the PIN at position(s) {positions}. Only 0–9.",
   "@pinShiftPinNonDigit": {
     "placeholders": {
@@ -783,12 +510,6 @@
   },
   "pinShiftSectionVector": "Shift vector",
   "pinShiftFieldVector": "Shift vector",
-  "pinShiftFieldVectorHelp": "Per-position secret — digits only, {length} of them.",
-  "@pinShiftFieldVectorHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftVectorNonDigit": "Non-digit characters in the vector at position(s) {positions}. Only 0–9.",
   "@pinShiftVectorNonDigit": {
     "placeholders": {
@@ -811,9 +532,6 @@
     }
   },
   "pinShiftSectionResult": "Result",
-  "pinShiftSectionSettings": "Settings",
-  "pinShiftReveal": "Reveal base PIN & vector",
-  "pinShiftRevealHelp": "Off (default): only the output. On: input + vector + output and the per-digit breakdown. Turns off whenever the tab is wiped.",
   "pinShiftRowInputBase": "Input (base PIN)",
   "pinShiftRowInputDerived": "Input (derived PIN)",
   "pinShiftRowVector": "Vector ({sign} per position)",
@@ -824,14 +542,6 @@
   },
   "pinShiftRowOutputDerived": "Output (derived PIN)",
   "pinShiftRowOutputBase": "Output (base PIN)",
-  "pinShiftOutputEmpty": "Output: not ready yet",
-  "pinShiftFillBoth": "Fill both fields with exactly {length, plural, one{1 digit} other{{length} digits}}.",
-  "@pinShiftFillBoth": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftHiddenNote": "Base PIN and vector hidden. Turn on “Reveal base PIN & vector” below to see them.",
   "pinShiftRoundTripOk": "Round-trip OK — the reverse operation reproduces the base.",
   "pinShiftRoundTripOkDecode": "Round-trip OK — encoding the result reproduces the derived PIN.",
   "pinShiftRoundTripMismatch": "Round-trip mismatch: reversing yields a different value than the one typed.",
@@ -868,7 +578,6 @@
   "pinShiftDirectionDecode": "decode",
   "pinShiftPaperDontTitle": "What not to do on paper",
   "pinShiftPaperDontBody": "• Don't keep base, vector and new on one sheet you carry around: keep the vector in your head and destroy the sheet right after.\n• Don't use a vector of all zeros — it changes nothing.\n• Don't use a vector equal to the base: new = 2 × base (mod 10) shows the pattern.\n• Don't reuse one vector for PIN families of different sensitivity: one leaked (base, new) pair breaks them all.",
-  "pinShiftThreatTitle": "Threat model & limitations",
   "pinShiftThreatBody": "• Not a cipher. A Caesar-style additive shift with no cryptographic strength — use a password manager or a hardware key for real secrets.\n• The vector must be as long as the PIN ({length} here). Anything shorter would shrink the keyspace below 10^{length}.\n• Base PIN leaked, vector private: an attacker faces 10^{length} candidates for the derived PIN — the same as a random PIN.\n• One leaked (base, new) pair reveals the whole vector with one subtraction — fundamental to any additive shift.\n• Several new PINs without their bases leak the pairwise differences of the bases per position — dangerous if the bases are correlated (dates, phone numbers).\n• The algorithm is public: only the vector is secret.",
   "@pinShiftThreatBody": {
     "placeholders": {
@@ -879,7 +588,6 @@
   "pinShiftUseBody": "• Low- to medium-value PINs that lock after a few wrong tries (cards, door locks, local apps).\n• You don't want to remember or write down a separate PIN for every card.\n• You are ready to change the base PINs if a (base, new) pair may have leaked.",
   "pinShiftDontUseTitle": "When not to use it",
   "pinShiftDontUseBody": "• Real secrets: bank passwords, seed phrases, private keys — use a password manager or a hardware key.\n• Anything without a retry limit: brute force is instant there.\n• When someone may know both a base and a new PIN (family, colleagues, former partners).",
-  "pinLegacyBadge": "Legacy",
   "pinLegacyBanner": "Legacy tool, superseded by PIN Shift. It is here only to recover PINs made with the archived pass_pin script. It only generates — nothing can be decoded back — and a revisited position silently outputs 0.",
   "pinLegacyHow": "An 8-digit mask walks over a 20-character string. The first digit picks character 1–9; every next digit steps forward that many characters, wrapping around after 20. Each visited character is output and replaced with 0.",
   "pinLegacyNotPorted": "The other archived script, 2_pass.py (FIDO2), is not included: it does not run and would only print a random value.",
@@ -899,11 +607,8 @@
   "pinLegacyInputLabel": "String of 20 characters",
   "pinLegacyInputHelp": "Spaces, tabs and line breaks are ignored. Every other character counts as one — letters, symbols, emoji.",
   "pinLegacyInputBroken": "The string contains a broken character (an unpaired surrogate). Clear the field and type it again.",
-  "pinLegacySectionOutput": "3 · Output",
   "pinLegacyReveal": "Show the walk",
   "pinLegacyRevealHelp": "Shows the visited positions and the string with the picked characters — this reveals both the mask and the string.",
-  "pinLegacyOutputEmpty": "Output: not ready yet",
-  "pinLegacyIncomplete": "Enter an 8-digit mask and a 20-character string to see the output.",
   "pinLegacyOutputSemantics": "Output: {chars}",
   "@pinLegacyOutputSemantics": {
     "placeholders": {
@@ -946,15 +651,8 @@
   "pinYkSourceLedgerHelp": "PINs come from the Ledger Passwords entries yk-<serial>-pins and yk-<serial>-puk (and yk-<serial>-admin): exactly what the device types for those names.",
   "pinYkSourceMasterHelp": "Same values as yk-batch-secrets.py in derived mode: HMAC-SHA256 of the master key over yk-fleet/<serial>/<NN>. The same master and serial always give the same values, in every batch.",
   "pinYkSourceRandomHelp": "Same alphabets and lengths as yk-batch-secrets.py in random mode, from the system's secure random generator.",
-  "pinYkSectionSerials": "2 · Serial numbers",
   "pinYkSerialsLabel": "Serial numbers",
   "pinYkSerialsHelp": "One or several, separated by commas, spaces or new lines. ASCII digits only; used exactly as typed.",
-  "pinYkSerialsCount": "Keys: {count}",
-  "@pinYkSerialsCount": {
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
   "pinYkSerialsInvalid": "Not a serial number (ASCII digits 0–9 only): {tokens}",
   "@pinYkSerialsInvalid": {
     "placeholders": {
@@ -985,7 +683,6 @@
       "serials": { "type": "String" }
     }
   },
-  "pinYkSectionPhases": "3 · Applets",
   "pinYkPhasesHelp": "PIV (00 PIN, 14 PUK) is always included. OpenPGP adds 23/24/25, FIDO2 adds 34, OATH adds 41, OTP adds 45/46.",
   "pinYkOtpFromSerial": "OTP access code from the serial",
   "pinYkOtpFromSerialHelp": "Both slots get the serial padded with zeros to 12 digits (38715242 → 000038715242). Predictable on purpose: the code only stops the slot from being reprogrammed.",
@@ -1006,16 +703,13 @@
   "pinYkSeparateAdminHelp": "Takes the OpenPGP Admin PIN (24) from yk-<serial>-admin instead of the shared -pins entry.",
   "pinYkLedgerRest": "Fields Ledger does not fill",
   "pinYkLedgerRestHelp": "25 (OpenPGP Reset Code) and 41 (OATH password) come from a master key or at random, like in the yubikey-fleet script.",
-  "pinYkSectionMaster": "Master key",
   "pinYkMasterLabel": "Master key (paste)",
   "pinYkMasterHint": "Used as the raw bytes of the text you paste (UTF-8), trimmed of spaces and line breaks at both ends. Hex is NOT decoded: 64 hex characters are a 64-byte key — exactly how the desktop script reads the key file.",
   "pinYkMasterMissing": "Paste the master key.",
   "pinYkMasterBroken": "The key contains a broken character (an unpaired surrogate). Clear the field and paste it again.",
   "pinYkMasterTitle": "The master key",
   "pinYkMasterNeverStored": "The master key lives only in this field while the tab is open: it is never saved, synced or sent, and it is wiped when the app leaves the screen, when you leave the PIN tab, after 2 minutes without activity and when you tap Clear.",
-  "pinYkSectionResult": "4 · Values",
   "pinYkNoSerials": "Enter one or more serial numbers.",
-  "pinYkGateBadSerials": "Fix the serial numbers above.",
   "pinYkGateNoSeed": "No seed in memory — enter it in PIN 24 first.",
   "pinYkComputing": "Computing…",
   "pinYkComputeFailed": "The values could not be computed. For safety this message shows no details — check the inputs and try again.",
@@ -1058,7 +752,6 @@
   "pinYkLedgerProblemAscii": "Characters outside printable ASCII.",
   "pinYkLedgerProblemCsv": "Contains a comma, quote, edge space or leading = + - @ that the unquoted CSV cannot carry.",
   "pinYkWarnAdminShares": "The Admin PIN comes from the shared -pins entry, so it equals the User and FIDO2 PINs typed every day. Turn on “Separate admin entry” if that is not acceptable.",
-  "pinYkCopyCsv": "Copy as CSV for a password manager (not directly importable by Bitwarden)",
   "pinYkCopyCsvCaption": "Format folder,name,field,value — one row per secret, like yk-batch-secrets.py --bitwarden. Bitwarden cannot import this layout directly: use it as a checklist for the item's NN fields, or convert it first.",
   "pinYkCsvConfirmTitle": "Copy all values as CSV?",
   "pinYkCsvConfirmBody": "The CSV holds {count, plural, one{1 secret value} other{{count} secret values}} in plain text. Bitwarden cannot import it directly — paste it only where you convert or record it.",
@@ -1068,7 +761,6 @@
     }
   },
   "pinYkCsvConfirm": "Copy CSV",
-  "pinYkCsvRefusedTitle": "CSV not copied",
   "pinYkCsvRefusedValues": "Some values do not fit the card or cannot travel in the unquoted CSV — see the problems marked in red.",
   "pinYkCsvRefusedSerial": "A serial number cannot be written to the CSV safely.",
   "pinYkCsvRefusedKeys": "Some keys could not be computed, so the CSV would be incomplete.",
@@ -1127,10 +819,7 @@
   "pinYkOtpNote": "An access code is not a PIN: it is asked only to change or delete a slot's configuration and cannot be read back from the card. From the serial it is predictable on purpose (yubikey-fleet decision of 2026-08-31).",
   "pin24AboutTitle": "About PIN 24",
   "pin24AutoCompleteHint": "The first 4 letters of a word and a space are enough — the rest of the word is filled in.",
-  "pin24PassphraseSet": "set — changes every result",
-  "pin24FromYubikey": "The YubiKey tool needs the seed. Enter it here — no nickname needed — then go back.",
   "pin24BackToYubikey": "Back to YubiKey",
-  "pin24SeedKept": "The seed of this phrase stays in memory for this tab (the YubiKey tool can use it) until you wipe it or leave the tab.",
   "pinWipedClipboardToo": "{what} — the pasted text was removed from the clipboard too",
   "@pinWipedClipboardToo": {
     "placeholders": {
@@ -1142,7 +831,6 @@
   "pinYkRandomLoseTitle": "Erase the random values?",
   "pinYkRandomLoseBody": "They exist nowhere else. Leaving this tool or clearing it erases them for good — save them to your password manager first if you need them.",
   "pinYkRandomLoseConfirm": "Erase",
-  "pinYkRandomErasedLeft": "Random YubiKey values were erased because you left the PIN tab.",
   "pinYkMasterOk": "Long enough: at least {min} bytes after trimming.",
   "@pinYkMasterOk": {
     "placeholders": {
@@ -1206,8 +894,6 @@
     }
   },
   "pinHiddenLastCharNote": "Hidden fields show the last character you type for a moment, like the system password fields do. The app can't turn this off per field: on Android it follows the system setting “Show passwords”; iOS always does it. Pasted text is never shown.",
-  "pin24ImportTitle": "Nickname list from a backup (optional)",
-  "pin24ImportHelp": "Choose a Ledger Passwords backup (.json, as saved by passwords.ledger.com) to pick a nickname and its charsets from a list instead of typing them. Only nicknames and charsets are read, and the list is kept in memory only: it is wiped together with everything else.",
   "pin24ImportFile": "Import list from file",
   "pin24ImportBlocked": "Import the list before entering the seed phrase: the file picker sends the app to the background, and a seed must not stay in memory meanwhile. Wipe the seed to import.",
   "pin24ImportLoaded": "{count, plural, one{1 nickname in the list} other{{count} nicknames in the list}}",
@@ -1222,9 +908,7 @@
       "count": { "type": "int" }
     }
   },
-  "pin24ImportChoose": "Choose nickname",
   "pin24ImportForget": "Forget list",
-  "pin24ImportChooseTitle": "Nickname from the list",
   "pin24ImportErrorRead": "Could not read the file. Choose a Ledger Passwords backup (.json).",
   "pin24ImportErrorTooLarge": "The file is larger than 1 MB, so it is not a nickname backup.",
   "pin24ImportErrorEmpty": "The file has no nicknames to use.",
@@ -1238,7 +922,6 @@
     }
   },
   "pin24ImportUseToggles": "Use the toggles",
-  "demoRibbon": "DEMO",
   "keyboardDone": "Done",
   "@keyboardDone": {
     "description": "Button above an iOS number pad (which has no return key) that closes the keyboard."
@@ -1273,8 +956,6 @@
   "pinShiftVectorSaveError": "Couldn't save the vector on this device. Try again.",
   "pinShiftVectorDeleteError": "Couldn't delete the saved vector. Try again.",
   "pinShiftSavedVectors": "Saved vectors",
-  "pinShiftManual": "By hand",
-  "pinShiftAddVector": "Add",
   "pinShiftVaultChipSemantics": "{name}, from the Bitwarden vault",
   "@pinShiftVaultChipSemantics": {
     "placeholders": {
@@ -1287,13 +968,6 @@
       "name": { "type": "String" }
     }
   },
-  "pinShiftVectorNamedTitle": "{name} · {length, plural, one{1 digit} other{{length} digits}}",
-  "@pinShiftVectorNamedTitle": {
-    "placeholders": {
-      "name": { "type": "String" },
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftVectorNamedSemantics": "Saved shift vector “{name}”, {length, plural, one{1 digit} other{{length} digits}}. Never shown or read aloud.",
   "@pinShiftVectorNamedSemantics": {
     "placeholders": {
@@ -1301,7 +975,6 @@
       "length": { "type": "int" }
     }
   },
-  "pinShiftVectorEdit": "Edit",
   "pinShiftVectorDeleteNamedTitle": "Delete “{name}”?",
   "@pinShiftVectorDeleteNamedTitle": {
     "placeholders": {
@@ -1321,7 +994,6 @@
   "pinShiftNameTaken": "A saved vector already has this name.",
   "pinShiftVectorKeepHelp": "Leave empty to keep the saved vector.",
   "pinShiftGenerate": "Generate random",
-  "pinShiftGeneratedNote": "Random vector, shown only now. Copy it to Bitwarden and your separate store before saving: once saved, the app never shows it.",
   "pinShiftVectorsFull": "Up to {max} saved vectors.",
   "@pinShiftVectorsFull": {
     "placeholders": {
@@ -1335,94 +1007,14 @@
   "pinShiftVectorsDiscardTitle": "Delete all saved vectors?",
   "pinShiftVectorsDiscardBody": "They can't be opened with this account, so they are removed from this device. Copies kept elsewhere are not affected.",
   "pinShiftVaultReadLabel": "Vectors from the Bitwarden vault (experimental)",
-  "pinShiftVaultReadHelp": "Also offers vault items that have a custom field named “PIN Shift” (a hidden field is best); the item's name becomes the vector's name. The vault is downloaded from your server and decrypted on this device; the vectors are kept in memory only and are not saved here.",
   "pinShiftVaultLoading": "Reading the vault…",
   "pinShiftVaultError": "Couldn't read the Bitwarden vault.",
   "pinShiftVaultEmpty": "No vault items with a “PIN Shift” field.",
   "pinShiftVaultEntryHelp": "From your Bitwarden vault: read just now and not stored on this device. To change it, edit the item in Bitwarden.",
-  "pinShiftLengthSetBySaved": "Set by the chosen saved vector. To use another length, choose “By hand” or edit the vector.",
-  "pinShiftRevealSaved": "Reveal base PIN",
-  "pinShiftRevealHelpSaved": "Off (default): only the output. On: input + output and the per-digit breakdown; the saved vector stays hidden. Turns off whenever the tab is wiped.",
-  "pinShiftHiddenNoteSaved": "Base PIN hidden; the saved vector is never shown. Turn on “Reveal base PIN” below to see the PIN.",
-  "pinShiftFillPin": "Enter the PIN: exactly {length, plural, one{1 digit} other{{length} digits}}.",
-  "@pinShiftFillPin": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "securitySection": "Security",
-  "approveBiometricSetting": "Biometrics for every approval",
-  "approveBiometricSettingHelp": "Face ID, Touch ID or a fingerprint right before each approval is sent. Deny never asks.",
   "approveBiometricReason": "Confirm to approve this sign-in",
-  "approveBiometricFailed": "Not approved: the biometric check failed or was cancelled. Nothing was sent.",
-  "approveBiometricUnavailable": "Not approved: biometrics are unavailable. Set up Face ID, Touch ID or a fingerprint, or turn off “Biometrics for every approval” in Settings.",
-  "approveBlockedCaptured": "Approve is unavailable while the screen is being recorded, mirrored or shown over AirPlay. Deny still works.",
-  "approveBiometricLockedOut": "Not approved: biometrics are locked or unavailable. If Face ID, Touch ID or the fingerprint sensor was locked after too many tries, lock and unlock the phone with its passcode, then try again. Nothing was sent.",
   "biometricLockedOutAlert": "Face ID, Touch ID or the fingerprint sensor is locked after too many tries. Lock and unlock the phone with its passcode to use it again.",
   "securityTurnOffReason": "Confirm to turn off this protection",
-  "lockOnFoldSetting": "Lock when the phone is closed",
-  "lockOnFoldSettingHelp": "Closing the phone locks the app at once, whatever the lock timeout. Opening it again needs Touch ID.",
-  "wipePinOnFoldSetting": "Wipe PIN when the phone is closed",
-  "wipePinOnFoldSettingHelp": "Closing the phone clears every input and result of the PIN tools.",
   "pinWipedFolded": "PIN tools were wiped when the phone was closed",
-  "styleSection": "Style",
-  "@styleSection": {
-    "description": "Settings: section of the look picker (Night Glass / Console / Daylight; the style names are proper names, not translated)."
-  },
-  "verifyPhraseHelp": "Match these words with the ones shown on the device that is signing in.",
-  "@verifyPhraseHelp": {
-    "description": "Verify pane: under the fingerprint phrase tiles."
-  },
-  "approveAsksTouchId": "Approve asks for Touch ID",
-  "@approveAsksTouchId": {
-    "description": "Verify pane: caption under Approve when biometrics are asked before every approval, on the iPhone Duo (Touch ID only)."
-  },
-  "approveAsksBiometrics": "Approve asks for biometrics",
-  "@approveAsksBiometrics": {
-    "description": "Verify pane: caption under Approve when biometrics are asked before every approval (devices other than the iPhone Duo)."
-  },
-  "requestsExpireHint": "Requests expire after 5 minutes. Only approve one you started yourself.",
-  "@requestsExpireHint": {
-    "description": "Two-pane list: hint at the foot of the pending list."
-  },
-  "requestedAgo": "Requested {ago}",
-  "@requestedAgo": {
-    "description": "Verify pane: under the device name; {ago} is e.g. \"1m ago\".",
-    "placeholders": {
-      "ago": {
-        "type": "String",
-        "example": "1m ago"
-      }
-    }
-  },
-  "requestTableDevice": "Device",
-  "@requestTableDevice": {
-    "description": "Request table: column header."
-  },
-  "requestTableAddress": "Address",
-  "@requestTableAddress": {
-    "description": "Request table: column header (IP address)."
-  },
-  "requestTableTimeLeft": "Time left",
-  "@requestTableTimeLeft": {
-    "description": "Request table: column header (countdown)."
-  },
-  "listWaiting": "{count, plural, =0{No sign-ins waiting} =1{1 sign-in waiting} other{{count} sign-ins waiting}}",
-  "@listWaiting": {"description": "List header under the server's host: how many login requests wait (mockup C).", "placeholders": {"count": {"type": "int"}}},
-  "verifyIsThisYou": "Is this you?",
-  "@verifyIsThisYou": {"description": "Daylight Verify pane: the question above the request."},
-  "verifySameWords": "Same words on your other screen?",
-  "@verifySameWords": {"description": "Daylight Verify pane: label above the fingerprint phrase."},
-  "approveYes": "Yes, approve",
-  "@approveYes": {"description": "Daylight: the Approve button, answering 'Is this you?'."},
-  "denyNo": "No, deny",
-  "@denyNo": {"description": "Daylight: the Deny button, answering 'Is this you?'."},
-  "pinShiftMoreLink": "Direction, notes and threat model",
-  "@pinShiftMoreLink": {"description": "PIN Shift, folded (dense) layout: a link under the result that scrolls to the settings and notes cards (mockups A–C)."},
-  "historyPaneHint": "Answered sign-in requests. Nothing here needs a decision.",
-  "@historyPaneHint": {"description": "Two panes, History shown: the Verify pane's placeholder (no Approve)."},
-  "requestTableAnswer": "Answer",
-  "@requestTableAnswer": {"description": "History table (Console): column header — approved or denied, and when."},
   "tabRequests": "Requests",
   "tabPin": "PIN",
   "tabSettings": "Settings",
@@ -1447,12 +1039,8 @@
   "reqCheckNow": "Check now",
   "reqTryAgain": "Try again",
   "reqDemoPill": "Demo",
-  "reqPaceBanner": "{count} requests at once — only one can be yours",
-  "@reqPaceBanner": {"placeholders": {"count": {"type": "int"}}},
   "reqDenyAll": "Deny all",
   "reqAccountBanner": "Someone may be trying to get in",
-  "reqAccountDetail": "Requests denied in 10 minutes: {count}.",
-  "@reqAccountDetail": {"placeholders": {"count": {"type": "int"}}},
   "reqSecure": "Secure",
   "reqWaiting": "Waiting · {count}",
   "@reqWaiting": {"placeholders": {"count": {"type": "int"}}},
@@ -1495,15 +1083,9 @@
   "verifyDevice": "Device",
   "verifyNetwork": "Network",
   "verifyNoApprovals": "No approvals yet",
-  "verifyApprovalsCount": "Approvals: {count}",
-  "@verifyApprovalsCount": {"placeholders": {"count": {"type": "int"}}},
-  "verifyDenialsCount": "Denied: {count}",
-  "@verifyDenialsCount": {"placeholders": {"count": {"type": "int"}}},
   "verifyPace": "{index} of {count} at once — only one can be yours",
   "@verifyPace": {"placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
   "bandSeenBefore": "Seen before",
-  "bandSeenReason": "Approvals from here: {count}",
-  "@bandSeenReason": {"placeholders": {"count": {"type": "int"}}},
   "bandNewIp": "New IP",
   "bandNewReason": "First sign-in from this IP",
   "bandDeniedBefore": "Denied here before",
@@ -1526,8 +1108,6 @@
   "@bandExpiredReason": {"placeholders": {"time": {"type": "String"}}},
   "bandA11yCaution": "Caution",
   "bandA11yWarning": "Warning",
-  "bandTimeLeftA11y": "{minutes} min {seconds} s left",
-  "@bandTimeLeftA11y": {"placeholders": {"minutes": {"type": "int"}, "seconds": {"type": "int"}}},
   "dockHint": "Approve only if you started this sign-in",
   "dockLockedHint": "Type word {number} to unlock Approve",
   "@dockLockedHint": {"placeholders": {"number": {"type": "int"}}},
@@ -1571,11 +1151,7 @@
   "secureReviewDevices": "Review devices",
   "secureDeauthorize": "Deauthorize sessions",
   "secureFooter": "Each opens your web vault in the browser.",
-  "denyAllTitle": "Deny all {count} requests?",
-  "@denyAllTitle": {"placeholders": {"count": {"type": "int"}}},
   "denyAllBody": "Use this if you didn’t start any of them.",
-  "denyAllAction": "Deny all {count}",
-  "@denyAllAction": {"placeholders": {"count": {"type": "int"}}},
   "histTitle": "History",
   "histFilterAll": "All",
   "histApproved": "Approved",
@@ -1597,8 +1173,6 @@
   "histFromIpNow": "From this IP now",
   "histIpCounts": "{denied} denied · {approved} approved",
   "@histIpCounts": {"placeholders": {"denied": {"type": "int"}, "approved": {"type": "int"}}},
-  "histWaitingFromIp": "Requests waiting from this IP: {count}",
-  "@histWaitingFromIp": {"placeholders": {"count": {"type": "int"}}},
   "histWasntMe": "This wasn’t me…",
   "histSignalNew": "New IP · first sign-in from this IP",
   "histSignalSeen": "Seen before",
@@ -1608,8 +1182,6 @@
   "histChooseTitle": "Choose an entry on the left",
   "histEmpty": "No answered requests yet",
   "lockTitle": "Vault Approver is locked",
-  "lockWaiting": "Requests waiting: {count}",
-  "@lockWaiting": {"placeholders": {"count": {"type": "int"}}},
   "lockUnlockWith": "Unlock with {method}",
   "@lockUnlockWith": {"placeholders": {"method": {"type": "String"}}},
   "lockSideButton": "Rest your finger on the side button",
@@ -1671,7 +1243,6 @@
   "setLicenses": "Licences",
   "setSyncOn": "On",
   "setSyncOff": "Off",
-  "setDuoSection": "When the phone is closed",
   "biometricFingerprintStart": "Fingerprint",
   "histChooseBelow": "Choose an entry below",
   "pinIntro": "Works offline. Values stay hidden and are wiped when you leave.",
@@ -1689,8 +1260,6 @@
   "pinScreenshotTaken": "Screenshot taken. It may show PIN values.",
   "pinWipeNow": "Wipe now",
   "pinWipedLeft": "PIN tools were wiped when you left.",
-  "pinWipeAllTitle": "Wipe all PIN tools?",
-  "pinWipeAllBody": "Every value and result on this tab is cleared.",
   "pinChooseToolLeft": "Choose a tool on the left",
   "pinSectionLearn": "Learn",
   "pinSectionOptions": "Options",
@@ -1702,7 +1271,6 @@
   "pinCopiedClears": "Copied · clears in 60 s",
   "pinCopyClearsNote": "Copy clears the clipboard after 60 s.",
   "pinUpdatesAsYouType": "Updates as you type",
-  "pinSeedInMemoryShort": "A seed phrase is in memory",
   "setupUiContinue": "Continue",
   "setupUiStepOf": "Step {step} of {total}",
   "@setupUiStepOf": {"placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
@@ -1906,8 +1474,6 @@
   "secureFooterSafari": "Each opens your web vault in Safari.",
   "histAnswerSeconds": "{count} s",
   "@histAnswerSeconds": {"placeholders": {"count": {"type": "int"}}},
-  "lockWaitingN": "{count, plural, one{1 request waiting} other{{count} requests waiting}}",
-  "@lockWaitingN": {"placeholders": {"count": {"type": "int"}}},
   "lockWaitingCount": "{count, plural, one{{count} request waiting} other{{count} requests waiting}}",
   "@lockWaitingCount": {"placeholders": {"count": {"type": "int"}}},
   "lockMethodUnavailable": "{method} isn't available. Turn it on in the device's Settings.",

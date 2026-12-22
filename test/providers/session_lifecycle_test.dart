@@ -475,7 +475,7 @@ void main() {
       await h.signIn();
       keepAlive(h.container, authRequestsProvider);
       final notifier = h.container.read(authRequestsProvider.notifier);
-      notifier.resume(); // RequestsScreen.initState right after the build
+      notifier.resume(); // the home shell's initState right after the build
       await h.container.read(authRequestsProvider.future);
       expect(h.hub.connects, hasLength(1));
       expect(h.hub.resumes, 0);

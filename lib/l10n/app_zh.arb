@@ -1,7 +1,6 @@
 {
   "@@locale": "zh",
   "appTitle": "Vault Approver",
-  "setupSubtitle": "用主密码完成一次性设置",
   "serverUrlLabel": "服务器地址",
   "serverUrlHint": "https://vault.example.com",
   "serverUrlRequired": "请输入服务器地址",
@@ -12,14 +11,11 @@
   "masterPasswordLabel": "主密码",
   "masterPasswordRequired": "请输入主密码",
   "settingUp": "正在设置…",
-  "setUp": "设置",
   "twoFactorTitle": "两步登录",
   "twoFactorPrompt": "请输入身份验证器中的 6 位验证码。",
-  "twoFactorHint": "000000",
   "twoFactorCodeError": "请输入 6 位数字",
   "cancel": "取消",
   "verify": "验证",
-  "themeTooltip": "主题：{mode}",
   "errorInvalidCredentials": "邮箱或密码错误",
   "errorInvalidTwoFactorCode": "两步登录验证码错误",
   "errorInvalidRequest": "请求无效——请检查凭据",
@@ -38,80 +34,28 @@
   "errorUnexpectedFormat": "服务器响应格式异常",
   "errorSessionExpired": "会话已过期——请重新登录",
   "errorBiometricFailed": "生物识别失败",
-  "errorNoConnection": "未连接到服务器",
-  "errorNoConnectionSubtitle": "请检查网络连接和服务器是否可用",
   "biometricReason": "验证身份以访问 Vault Approver",
   "unlockFailedMessage": "解锁失败：{error}",
   "requestApproved": "请求已批准",
-  "approveFailedMessage": "批准失败：{error}",
   "denyFailedMessage": "拒绝失败：{error}",
   "logoutTitle": "退出登录？",
   "logoutConfirmation": "这将从此设备删除该账户的密钥、会话和请求历史记录；重新设置时需要输入主密码。客户端证书和已保存的 PIN Shift 向量会保留在此设备上。",
   "logout": "退出登录",
   "locked": "已锁定",
-  "unlock": "解锁",
-  "authRequestsTitle": "登录请求",
-  "vaultTab": "Vault",
-  "pendingTab": "待处理",
-  "historyTab": "历史",
   "retry": "重试",
-  "noPendingRequests": "暂无待处理请求",
-  "pullDownToRefresh": "下拉刷新",
-  "clearHistoryTitle": "清除历史记录？",
-  "clearHistoryConfirmation": "所有历史记录将被永久删除。",
   "clear": "清除",
-  "noHistoryYet": "暂无历史记录",
-  "historyEmptySubtitle": "已批准和已拒绝的请求将显示在此",
   "clearAll": "全部清除",
   "approved": "已批准",
   "denied": "已拒绝",
-  "respondedIn": "响应耗时 {responseStr}",
-  "responseTimeSeconds": "{seconds} 秒",
-  "responseTimeMinutes": "{minutes} 分 {seconds} 秒",
-  "justNow": "刚刚",
-  "secondsAgo": "{seconds} 秒前",
-  "minutesAgo": "{minutes} 分钟前",
-  "hoursAgo": "{hours} 小时前",
-  "daysAgo": "{days} 天前",
-  "fingerprintLabel": "指纹短语：",
   "deny": "拒绝",
   "approve": "批准",
   "settings": "设置",
-  "languageSection": "语言",
   "languageSystem": "系统",
-  "themeSection": "主题",
-  "themeAuto": "自动",
-  "themeLight": "浅色",
-  "themeDark": "深色",
-  "lockTimeoutSection": "自动锁定",
-  "autoRefreshSection": "自动刷新间隔",
-  "liveActivitySection": "锁定屏幕和灵动岛",
-  "liveActivityCaption": "仅显示等待中的登录请求数量和剩余时间。核对短语和做出决定只能在应用内进行。",
-  "settingOn": "开启",
-  "settingOff": "关闭",
   "timeoutImmediately": "立即",
-  "timeoutFifteenSeconds": "15 秒",
-  "timeoutOneMinute": "1 分钟",
-  "timeoutFiveMinutes": "5 分钟",
-  "timeoutFifteenMinutes": "15 分钟",
   "timeoutNever": "从不",
-  "pollFiveSeconds": "5 秒",
-  "pollFifteenSeconds": "15 秒",
-  "pollThirtySeconds": "30 秒",
-  "pollOneMinute": "1 分钟",
-  "ipTrusted": "可信 IP",
-  "ipDenied": "已拒绝 IP",
   "biometricRequiredTitle": "需要生物识别",
   "biometricRequiredMessage": "本应用需要 Face ID、Touch ID 或指纹识别来安全存储您的加密密钥。请在设备设置中启用生物识别。",
-  "biometricUnavailable": "生物识别不可用。请在设备设置中启用 Face ID、Touch ID 或指纹识别。",
   "biometricRetry": "重试",
-  "@themeTooltip": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
   "@errorServerRetry": {
     "placeholders": {
       "status": {
@@ -133,13 +77,6 @@
       }
     }
   },
-  "@approveFailedMessage": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "@denyFailedMessage": {
     "placeholders": {
       "error": {
@@ -147,43 +84,7 @@
       }
     }
   },
-  "@respondedIn": {
-    "placeholders": {
-      "responseStr": {
-        "type": "String"
-      }
-    }
-  },
-  "@secondsAgo": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "@minutesAgo": {
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "@hoursAgo": {
-    "placeholders": {
-      "hours": {
-        "type": "int"
-      }
-    }
-  },
-  "@daysAgo": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      }
-    }
-  },
 
-  "demoModeNotice": "演示模式——示例数据，并非真实账户",
   "sessionEndedOnServer": "您的会话已在服务器上结束。请重新登录。",
   "signedOutByServer": "服务器已将此设备退出登录（密码或安全设置已更改）。请重新登录。",
   "storageErrorTitle": "无法读取安全存储",
@@ -195,28 +96,20 @@
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "自托管",
-  "serverCloudCaption": "Bitwarden 云：{host}",
-  "signedInAs": "已登录：{email}",
   "setupStepServerParameters": "正在获取服务器参数…",
   "setupStepDerivingKey": "正在派生主密钥…",
   "setupStepAuthenticating": "正在登录…",
   "setupStepDecryptingKey": "正在解密加密密钥…",
   "setupStepSecuringKeys": "正在保护密钥…",
   "sendingCode": "正在发送验证码…",
-  "clientCertTitle": "客户端证书 (mTLS)",
-  "clientCertNone": "未设置。仅在服务器要求时需要。",
   "clientCertNeedsUrl": "请先输入服务器 URL",
-  "clientCertImport": "导入 .p12 / .pfx",
-  "clientCertReplace": "替换",
   "clientCertRemove": "移除",
   "clientCertRemoveTitle": "移除客户端证书？",
   "clientCertRemoveMessage": "应用将不再向 {server} 出示证书。如果服务器要求证书，应用将无法登录或加载请求。",
   "clientCertRemoved": "已移除客户端证书",
   "clientCertImported": "已导入客户端证书",
   "clientCertUnnamed": "未命名证书",
-  "clientCertIssuedBy": "颁发者：{issuer}",
   "clientCertValidUntil": "有效期至 {date}",
-  "clientCertExpiresSoon": "{days, plural, =0{不到 1 天后过期} other{{days} 天后过期}}（{date}）。请导入续期后的证书。",
   "clientCertExpired": "已于 {date} 过期。请导入新证书。",
   "clientCertPasswordTitle": "证书密码",
   "clientCertPasswordPrompt": "请输入 {file} 的密码。",
@@ -241,16 +134,10 @@
   "errorTooManyAttemptsWait": "尝试次数过多。请在 {seconds} 秒后重试。",
   "errorRequestExpired": "此请求已过期。请让另一台设备重新发送请求。",
   "errorFingerprintUnavailable": "无法验证此请求：无法计算指纹短语",
-  "twoFactorChooseTitle": "选择两步登录方式",
   "twoFactorProviderAuthenticator": "身份验证器应用",
-  "twoFactorProviderAuthenticatorHint": "身份验证器应用中的 6 位验证码",
   "twoFactorProviderEmail": "电子邮件",
-  "twoFactorProviderEmailHint": "验证码将发送到您的邮箱",
-  "twoFactorProviderEmailHintTo": "验证码将发送到 {email}",
   "twoFactorProviderYubiKey": "YubiKey 一次性密码",
-  "twoFactorProviderYubiKeyHint": "触摸 YubiKey 以输入验证码",
   "twoFactorProviderRecoveryCode": "恢复代码",
-  "twoFactorProviderRecoveryCodeHint": "将关闭您账户的两步登录",
   "twoFactorProviderDuo": "Duo Security",
   "twoFactorProviderWebAuthn": "通行密钥或安全密钥 (FIDO2)",
   "twoFactorProviderU2f": "FIDO U2F 安全密钥",
@@ -269,27 +156,13 @@
   "codeIncomplete": "请输入完整的验证码",
   "newDeviceTitle": "验证新设备",
   "newDevicePrompt": "Bitwarden 已向您的邮箱发送验证码。输入验证码以完成在此设备上的登录。",
-  "requestTimeLeft": "剩余 {time}",
-  "requestExpired": "已过期",
-  "requestExpiredHint": "此请求已过期，无法再批准。请让另一台设备重新发送请求。",
-  "fingerprintUnavailable": "无法验证此请求：无法根据其密钥计算指纹短语。请勿批准。",
-  "requestNoLongerPending": "已不再等待",
-  "requestNoLongerPendingHint": "此请求已被处理、已过期或已撤回。请从列表中选择另一个请求。",
-  "verifyPaneEmpty": "您选择的请求将显示在这里，并附有用于比对的指纹短语。",
-  "railRefresh": "刷新",
-  "railMore": "更多",
-  "railNavigation": "应用导航：标签页和操作",
-  "cloudSyncSection": "云同步",
   "cloudSyncSignedOutHint": "登录以在您的设备间同步设置（主题、语言、计时器）。您的密码库密钥永远不会离开此设备。",
   "cloudSyncContinueGoogle": "使用 Google 继续",
   "cloudSyncContinueApple": "使用 Apple 继续",
-  "cloudSyncSignedIn": "已登录",
   "cloudSyncSignedInHint": "设置会在您的设备间同步。",
   "cloudSyncConnectApple": "关联 Apple",
   "cloudSyncSignOut": "退出同步",
-  "cloudSyncSignInSuccessTitle": "已登录 ✓",
   "cloudSyncSignInSuccessBody": "设置现在开始同步。",
-  "cloudSyncSignInResultTitle": "登录结果",
   "cloudSyncErrorNotConfigured": "此版本的应用尚未配置 Google 登录。",
   "cloudSyncErrorUnsupported": "此设备不支持 {provider} 登录。",
   "cloudSyncErrorNoToken": "{provider} 未确认登录。请重试。",
@@ -307,21 +180,15 @@
   "cloudSyncErrorWrongAccount": "此 {provider} 账户不是当前登录云同步的账户。请选择同一个账户进行确认。",
   "cloudSyncDeleteErrorFailed": "无法删除账户（{detail}）。请检查网络连接后重试。",
   "cloudSyncDeleteErrorTimeout": "删除耗时过长。请检查网络连接后重试。",
-  "plainHttpTitle": "未加密的连接",
   "plainHttpMessage": "该服务器地址以 http:// 开头。您的主密码哈希、登录令牌和批准操作将以未加密方式传输，网络中的任何人都可能读取或篡改。除非您完全信任此网络，否则请使用 https://。",
-  "plainHttpContinue": "仍然继续",
   "ok": "确定",
   "demoAddRequest": "添加演示请求",
 
-  "pinTab": "PIN",
-  "pinTitle": "PIN 工具",
   "pinToolPin24": "PIN 24",
   "pinToolShift": "PIN Shift",
   "pinToolYubikey": "YubiKey",
   "pinToolLegacy": "旧版掩码",
   "pinShowLegacy": "显示旧版工具",
-  "pinShowLegacyHelp": "添加旧的 8 位掩码工具（仅用于恢复用它生成的值）。",
-  "pinOfflineNote": "这里的一切都离线运行，仅在本机上。您输入的任何内容都不会被保存、同步或发送到任何地方——除非您选择将 PIN Shift 的向量保存在此设备的钥匙串中。",
   "pinUnavailable": "无法启动 PIN 工具。请关闭并重新打开应用。",
   "pinScreenshotsAllowedBuild": "测试版本：允许对此屏幕截图。",
   "pinSeedInMemory": "来自 PIN 24 的种子仍在内存中（{words} 个单词）。",
@@ -330,18 +197,13 @@
       "words": { "type": "int" }
     }
   },
-  "pinHiddenInactive": "应用未处于活动状态时隐藏",
   "pinHiddenCaptured": "屏幕正在录制或镜像时隐藏",
   "pinHiddenCapturedHint": "停止屏幕录制、AirPlay 或屏幕镜像后即可继续。",
-  "pinScreenshotWarning": "已截屏。如果截图中包含种子、PIN 或密码，请将其删除（包括“最近删除”中的）。",
   "pinWipeAction": "清除",
   "pinWipedSeed": "已清除助记词和密码短语",
   "pinWipedAll": "已清除此标签页中的所有内容",
   "pinWipedBackground": "应用离开屏幕时已清除 PIN 工具",
   "pinWipedInactivity": "2 分钟无操作后已清除 PIN 工具",
-  "pinCopyHint": "点按以复制",
-  "pinTapToCopy": "点按以复制——60 秒后会从剪贴板清除。",
-  "pinCopied": "已复制！",
   "pinCopiedTtl": "已复制——60 秒后从剪贴板清除",
   "pinCopyFailed": "复制失败",
   "pinPastedStillOnClipboard": "粘贴的文本仍在剪贴板中。",
@@ -365,14 +227,7 @@
   "pin24Acknowledge": "我明白",
   "pin24AckRequired": "请阅读上方警告并点按“我明白”以解锁助记词输入框。",
   "pin24SectionSeed": "1 · 助记词",
-  "pin24SectionNickname": "2 · 服务昵称",
   "pin24SectionMode": "3 · 模式",
-  "pin24SectionOutput": "4 · 结果",
-  "pin24SeedLabel": "BIP39 助记词（12 / 15 / 18 / 21 / 24 个单词；空格 / 连字符 / 逗号 / 换行均可）",
-  "pin24SeedHelp": "输入框始终隐藏。下方单词格会映射您的输入——打开“显示已输入的单词”即可看到这些单词。可以粘贴，但不能从中复制。",
-  "pin24ShowWords": "在下方格中显示已输入的单词（默认关闭）",
-  "pin24ShowWordsHelp": "关闭：显示圆点，仅可见校验颜色。打开：每个格显示实际单词。",
-  "pin24WordsMetric": "单词",
   "pin24WordsCounter": "{typed} / {target}",
   "@pin24WordsCounter": {
     "placeholders": {
@@ -440,11 +295,8 @@
   "pin24PassphraseCaption": "除非您在 Ledger 上明确设置过密码短语，否则请留空。如果设置过，必须在此输入——否则派生的 PIN 将与设备不一致。",
   "pin24PassphraseWhitespace": "以空格开头或结尾——空格也是密码短语的一部分",
   "pin24WipeSeed": "清除种子",
-  "pin24WipeSeedHelp": "“清除种子”会清除助记词和密码短语，并将缓存的种子清零；昵称和设置保留。“全部清除”会清除此标签页中的所有内容。",
-  "pin24WipeAll": "全部清除",
   "pin24WipeAllTitle": "全部清除？",
   "pin24WipeAllBody": "这将清除此标签页中的助记词、密码短语、昵称和结果，并将缓存的种子清零。\n\n派生出的 PIN 将丢失——请先复制或记下。",
-  "pin24WipeAllConfirm": "是，立即清除",
   "pin24NicknameLabel": "昵称",
   "pin24NicknameHelp": "与设备上完全一致——区分大小写。必须与 Ledger 上存储的昵称逐字节一致：如果设备上是“Visa”，这里输入“visa”会得到不同的 PIN。",
   "pin24NicknameWhitespace": "以空格开头或结尾——空格也是昵称的一部分",
@@ -456,28 +308,14 @@
       "max": { "type": "int" }
     }
   },
-  "pin24ModePin": "PIN（仅数字）",
   "pin24ModePinHelp": "数字 PIN——设备 NUMBERS+SEPARATORS 输出中的前 N 位数字。",
-  "pin24ModePassword": "密码（任意字符集）",
   "pin24ModePasswordHelp": "完整的 20 字符 Ledger 密码——与在设备上选择字符集相同。",
   "pin24Length": "长度",
-  "pin24LengthButton": "长度 {length}",
-  "@pin24LengthButton": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pin24LengthCustom": "自定义长度（1–12）。",
-  "pin24LengthShorter": "更短",
-  "pin24LengthLonger": "更长",
   "pin24Charsets": "字符集（与设备上的开关一致）",
   "pin24CharsetSeparators": "- _ 空格",
   "pin24CharsetNone": "请至少选择一个字符集。",
   "pin24SpecialsTitle": "特殊字符",
   "pin24SpecialsBody": "最后一个开关的标签只是简写。打开特殊字符后，设备会从以下所有字符中选取：",
-  "pin24Gate1": "请在上方输入有效的 BIP39 助记词以启用派生。",
-  "pin24Gate2": "请在上方输入昵称。",
-  "pin24Gate3": "请在上方至少启用一个字符集以进行派生。",
   "pin24Deriving": "正在派生…",
   "pin24PinSemantics": "派生的 PIN，{length} 位数字",
   "@pin24PinSemantics": {
@@ -491,15 +329,6 @@
       "length": { "type": "int" }
     }
   },
-  "pin24RevealPin": "以文本显示 PIN",
-  "pin24RevealPinHelp": "关闭：只显示数字格。打开：同时以纯文本显示，便于抄写。",
-  "pin24PinCaption": "这就是在 app-passwords 中只选择“Use numbers”+“Use separators”、选中昵称“{nickname}”并读取前 {length} 位数字（跳过分隔符）时 Ledger 会输入的内容。如果与设备不一致，请检查昵称的大小写以及是否设置了 BIP39 密码短语。",
-  "@pin24PinCaption": {
-    "placeholders": {
-      "nickname": { "type": "String" },
-      "length": { "type": "int" }
-    }
-  },
   "pin24PaddingWarning": "设备输出中只有 {digits} 位数字；PIN 末尾补了 {zeros} 个 0。与设备比对时请使用相同规则。",
   "@pin24PaddingWarning": {
     "placeholders": {
@@ -507,22 +336,8 @@
       "zeros": { "type": "int" }
     }
   },
-  "pin24FullToggle": "显示完整的派生密码（用于与设备核对）",
   "pin24FullHelp": "显示 Ledger 会输入的完整数字和分隔符字符串（␣ = 空格）。首次设置时使用一次：在设备上创建一个名为“pin24-test”的条目并逐字符比对，然后关闭此选项。",
-  "pin24FullCaption": "完整的派生密码。上方的 PIN 是此字符串的前 {length} 位数字（跳过分隔符）。请与 Ledger 在相同配置下输入的内容逐字符比对。",
-  "@pin24FullCaption": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pin24CopyFull": "复制完整密码",
-  "pin24PasswordCaption": "字符集：{charsets}。这正是 Ledger 设备在启用相同开关时为昵称“{nickname}”输入的 20 字符字符串（␣ = 空格）。",
-  "@pin24PasswordCaption": {
-    "placeholders": {
-      "charsets": { "type": "String" },
-      "nickname": { "type": "String" }
-    }
-  },
   "pin24ErrorBip39": "助记词未通过 BIP39 校验（词表匹配 + 校验和）。请检查拼写和单词顺序。",
   "pin24ErrorPassphraseUtf8": "密码短语中含有损坏的字符（未配对的代理项），无法编码为 UTF-8。请清除密码短语后重新输入。",
   "pin24ErrorNicknameUtf8": "昵称中含有损坏的字符（未配对的代理项），无法编码为 UTF-8。请清除昵称后重新输入。",
@@ -562,7 +377,6 @@
 
   "pinFixErrorsAbove": "请先修正上方标出的错误，才能看到结果。",
   "pinShiftSummary": "只需记住一个秘密向量，而不是许多 PIN：新 PIN = 基础 PIN + 向量，逐位相加，不进位。",
-  "pinShiftCaption": "按位模 10 移位。这是帮助记忆的混淆，不是加密——请参阅下方的“如何在纸上计算”和“威胁模型”。",
   "pinShiftSectionDirection": "方向",
   "pinShiftEncode": "编码",
   "pinShiftDecode": "解码",
@@ -570,22 +384,8 @@
   "pinShiftDecodeHelp": "基础 = 新 − 向量（mod 10）",
   "pinShiftSectionLength": "长度",
   "pinShiftLengthMustMatch": "PIN 与向量的长度必须相同。",
-  "pinShiftLengthCustom": "自定义长度（1–16）。",
-  "pinShiftSectionPin": "PIN",
   "pinShiftFieldBase": "基础 PIN",
   "pinShiftFieldDerived": "派生 PIN（新）",
-  "pinShiftFieldBaseHelp": "基础 PIN——只能是数字，共 {length} 位。",
-  "@pinShiftFieldBaseHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftFieldDerivedHelp": "派生 PIN——只能是数字，共 {length} 位。",
-  "@pinShiftFieldDerivedHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftPinNonDigit": "PIN 中有非数字字符，位置：{positions}。只允许 0–9。",
   "@pinShiftPinNonDigit": {
     "placeholders": {
@@ -601,12 +401,6 @@
   },
   "pinShiftSectionVector": "移位向量",
   "pinShiftFieldVector": "移位向量",
-  "pinShiftFieldVectorHelp": "按位的秘密——只能是数字，共 {length} 位。",
-  "@pinShiftFieldVectorHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftVectorNonDigit": "向量中有非数字字符，位置：{positions}。只允许 0–9。",
   "@pinShiftVectorNonDigit": {
     "placeholders": {
@@ -629,9 +423,6 @@
     }
   },
   "pinShiftSectionResult": "结果",
-  "pinShiftSectionSettings": "设置",
-  "pinShiftReveal": "显示基础 PIN 和向量",
-  "pinShiftRevealHelp": "关闭（默认）：只显示输出。打开：输入 + 向量 + 输出，以及逐位明细。每次清除本标签页时都会关闭。",
   "pinShiftRowInputBase": "输入（基础 PIN）",
   "pinShiftRowInputDerived": "输入（派生 PIN）",
   "pinShiftRowVector": "向量（每位 {sign}）",
@@ -642,14 +433,6 @@
   },
   "pinShiftRowOutputDerived": "输出（派生 PIN）",
   "pinShiftRowOutputBase": "输出（基础 PIN）",
-  "pinShiftOutputEmpty": "输出：尚未就绪",
-  "pinShiftFillBoth": "两个字段都要填写恰好 {length} 位数字。",
-  "@pinShiftFillBoth": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftHiddenNote": "基础 PIN 和向量已隐藏。打开下方的“显示基础 PIN 和向量”即可查看。",
   "pinShiftRoundTripOk": "往返校验通过——反向运算得到基础 PIN。",
   "pinShiftRoundTripOkDecode": "往返校验通过——对结果编码得到派生 PIN。",
   "pinShiftRoundTripMismatch": "往返校验不一致：反向运算得到的值与输入的不同。",
@@ -686,7 +469,6 @@
   "pinShiftDirectionDecode": "解码",
   "pinShiftPaperDontTitle": "纸上计算的禁忌",
   "pinShiftPaperDontBody": "• 不要把基础 PIN、向量和新 PIN 写在随身携带的同一张纸上：向量只记在脑中，算完立即销毁纸张。\n• 不要使用全 0 的向量——它什么都不改变。\n• 不要使用等于基础 PIN 的向量：新 = 2 × 基础（mod 10）会暴露规律。\n• 不要对敏感程度不同的 PIN 家族共用一个向量：泄露一对（基础，新）就会全部失守。",
-  "pinShiftThreatTitle": "威胁模型与局限",
   "pinShiftThreatBody": "• 这不是加密。它是凯撒式的加法移位，没有任何密码学强度——真正的秘密请使用密码管理器或硬件密钥。\n• 向量必须与 PIN 等长（此处为 {length}）。更短的向量会使密钥空间低于 10^{length}。\n• 基础 PIN 泄露而向量保密：攻击者面对派生 PIN 的 10^{length} 个候选——与随机 PIN 相同。\n• 泄露一对（基础，新）只需一次减法就能还原整个向量——这是任何加法移位的根本弱点。\n• 多个没有对应基础的新 PIN 会泄露各基础 PIN 之间按位的差——如果基础 PIN 彼此相关（日期、电话号码）则很危险。\n• 算法是公开的：只有向量是秘密。",
   "@pinShiftThreatBody": {
     "placeholders": {
@@ -697,7 +479,6 @@
   "pinShiftUseBody": "• 输错几次就会锁定的中低价值 PIN（银行卡、门锁、本地应用）。\n• 不想为每张卡单独记住或写下 PIN。\n• 一旦怀疑某对（基础，新）泄露，愿意更换基础 PIN。",
   "pinShiftDontUseTitle": "不适用情况",
   "pinShiftDontUseBody": "• 真正的秘密：银行密码、助记词、私钥——请使用密码管理器或硬件密钥。\n• 没有重试次数限制的场合：暴力破解瞬间完成。\n• 有人可能同时知道基础 PIN 和新 PIN 时（家人、同事、前任）。",
-  "pinLegacyBadge": "旧版",
   "pinLegacyBanner": "旧版工具，已被 PIN Shift 取代。它只用于恢复用已归档的 pass_pin 脚本生成的 PIN。它只能生成——无法反向解码——而且重复访问的位置会悄悄输出 0。",
   "pinLegacyHow": "一个 8 位掩码在 20 个字符的字符串上行走。第一位数字选择第 1–9 个字符；之后每一位向前移动相应数量的字符，超过 20 则回到开头。每个被访问的字符都会输出，并被替换为 0。",
   "pinLegacyNotPorted": "另一个归档脚本 2_pass.py（FIDO2）没有移植：它无法运行，只会输出随机值。",
@@ -717,11 +498,8 @@
   "pinLegacyInputLabel": "20 个字符的字符串",
   "pinLegacyInputHelp": "空格、制表符和换行会被忽略。其他任何字符都算一个——字母、符号、表情符号。",
   "pinLegacyInputBroken": "字符串中含有损坏的字符（未配对的代理项）。请清空该字段后重新输入。",
-  "pinLegacySectionOutput": "3 · 输出",
   "pinLegacyReveal": "显示行走路径",
   "pinLegacyRevealHelp": "显示访问过的位置以及标出所选字符的字符串——这会同时暴露掩码和字符串。",
-  "pinLegacyOutputEmpty": "输出：尚未就绪",
-  "pinLegacyIncomplete": "输入 8 位掩码和 20 个字符的字符串即可看到输出。",
   "pinLegacyOutputSemantics": "输出：{chars}",
   "@pinLegacyOutputSemantics": {
     "placeholders": {
@@ -761,15 +539,8 @@
   "pinYkSourceLedgerHelp": "PIN 来自 Ledger Passwords 条目 yk-<serial>-pins 和 yk-<serial>-puk（以及 yk-<serial>-admin）：正是设备为这些名称输入的内容。",
   "pinYkSourceMasterHelp": "与 yk-batch-secrets.py 的 derived 模式相同：以主密钥对 yk-fleet/<serial>/<NN> 做 HMAC-SHA256。相同的主密钥和序列号在任何批次中都给出相同的值。",
   "pinYkSourceRandomHelp": "与 yk-batch-secrets.py 的 random 模式使用相同的字母表和长度，来自系统的安全随机数生成器。",
-  "pinYkSectionSerials": "2 · 序列号",
   "pinYkSerialsLabel": "序列号",
   "pinYkSerialsHelp": "一个或多个，用逗号、空格或换行分隔。只能是 ASCII 数字；按输入原样使用。",
-  "pinYkSerialsCount": "密钥数：{count}",
-  "@pinYkSerialsCount": {
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
   "pinYkSerialsInvalid": "不是序列号（只允许 ASCII 数字 0–9）：{tokens}",
   "@pinYkSerialsInvalid": {
     "placeholders": {
@@ -800,7 +571,6 @@
       "serials": { "type": "String" }
     }
   },
-  "pinYkSectionPhases": "3 · 应用模块",
   "pinYkPhasesHelp": "PIV（00 PIN、14 PUK）始终包含。OpenPGP 增加 23/24/25，FIDO2 增加 34，OATH 增加 41，OTP 增加 45/46。",
   "pinYkOtpFromSerial": "OTP 访问码取自序列号",
   "pinYkOtpFromSerialHelp": "两个槽位都使用补零到 12 位的序列号（38715242 → 000038715242）。有意设计为可预测：该码只防止槽位被重新编程。",
@@ -821,16 +591,13 @@
   "pinYkSeparateAdminHelp": "OpenPGP Admin PIN（24）取自 yk-<serial>-admin，而不是共用的 -pins 条目。",
   "pinYkLedgerRest": "Ledger 不填写的字段",
   "pinYkLedgerRestHelp": "25（OpenPGP 重置码）和 41（OATH 密码）来自主密钥或随机生成，与 yubikey-fleet 脚本一致。",
-  "pinYkSectionMaster": "主密钥",
   "pinYkMasterLabel": "主密钥（粘贴）",
   "pinYkMasterHint": "使用所粘贴文本的原始字节（UTF-8），并去掉两端的空格和换行。不会解码 hex：64 个 hex 字符就是 64 字节的密钥——与电脑上的脚本读取密钥文件的方式完全一致。",
   "pinYkMasterMissing": "请粘贴主密钥。",
   "pinYkMasterBroken": "密钥中含有损坏的字符（未配对的代理项）。请清空该字段后重新粘贴。",
   "pinYkMasterTitle": "主密钥",
   "pinYkMasterNeverStored": "主密钥只在本标签页打开期间存在于此字段中：从不保存、同步或发送，并会在应用离开屏幕、离开 PIN 标签页、2 分钟无操作或按“清除”时被清除。",
-  "pinYkSectionResult": "4 · 值",
   "pinYkNoSerials": "请输入一个或多个序列号。",
-  "pinYkGateBadSerials": "请修正上方的序列号。",
   "pinYkGateNoSeed": "内存中没有种子——请先在 PIN 24 中输入。",
   "pinYkComputing": "正在计算…",
   "pinYkComputeFailed": "无法计算这些值。出于安全考虑，此消息不显示细节——请检查输入后重试。",
@@ -873,7 +640,6 @@
   "pinYkLedgerProblemAscii": "含有可打印 ASCII 以外的字符。",
   "pinYkLedgerProblemCsv": "含有逗号、引号、首尾空格或开头的 = + - @，不加引号的 CSV 无法承载。",
   "pinYkWarnAdminShares": "Admin PIN 来自共用的 -pins 条目，因此与每天输入的 User PIN 和 FIDO2 PIN 相同。如果无法接受，请打开“单独的管理员条目”。",
-  "pinYkCopyCsv": "复制为 CSV 供密码管理器使用（Bitwarden 无法直接导入）",
   "pinYkCopyCsvCaption": "格式为 folder,name,field,value——每个秘密一行，与 yk-batch-secrets.py --bitwarden 相同。Bitwarden 无法直接导入这种布局：可把它当作填写条目 NN 字段的清单，或先进行转换。",
   "pinYkCsvConfirmTitle": "将所有值复制为 CSV？",
   "pinYkCsvConfirmBody": "CSV 以明文包含 {count} 个秘密值。Bitwarden 无法直接导入——只把它粘贴到您转换或记录它的地方。",
@@ -883,7 +649,6 @@
     }
   },
   "pinYkCsvConfirm": "复制 CSV",
-  "pinYkCsvRefusedTitle": "未复制 CSV",
   "pinYkCsvRefusedValues": "有些值不符合卡片要求，或无法放入不加引号的 CSV——请查看标红的问题。",
   "pinYkCsvRefusedSerial": "有序列号无法安全地写入 CSV。",
   "pinYkCsvRefusedKeys": "有些密钥无法计算，CSV 将不完整。",
@@ -942,17 +707,13 @@
   "pinYkOtpNote": "访问码不是 PIN：只有在修改或删除槽位配置时才需要，且无法从卡片读回。取自序列号是有意设计为可预测的（yubikey-fleet 的决定，2026-08-31）。",
   "pin24AboutTitle": "关于 PIN 24",
   "pin24AutoCompleteHint": "输入单词的前 4 个字母再加一个空格即可——其余部分会自动补全。",
-  "pin24PassphraseSet": "已设置——会改变所有结果",
-  "pin24FromYubikey": "YubiKey 工具需要种子。请在此输入——无需昵称——然后返回。",
   "pin24BackToYubikey": "返回 YubiKey",
-  "pin24SeedKept": "此助记词的种子会保留在本标签页的内存中（YubiKey 工具可以使用），直到您清除它或离开此标签页。",
   "pinWipedClipboardToo": "{what}——粘贴的文本也已从剪贴板中移除",
   "pinClipboardNoteIos": "复制的值只保留在这台 iPhone 上——不会通过通用剪贴板共享到您的其他设备——并在 60 秒后从剪贴板过期。",
   "pinClipboardNoteAndroid": "复制的值会被标记为敏感内容（Android 13 及以上会在预览中隐藏，遵守该标记的键盘不会把它存入历史），若 60 秒后仍在剪贴板中则会被清除。剪贴板同步（三星、连接至 Windows、键盘云剪贴板）仍可能把它复制到其他设备。",
   "pinYkRandomLoseTitle": "清除随机值？",
   "pinYkRandomLoseBody": "这些值在其他任何地方都不存在。离开此工具或清除都会永久删除它们——如需保留，请先保存到密码管理器。",
   "pinYkRandomLoseConfirm": "清除",
-  "pinYkRandomErasedLeft": "由于您离开了 PIN 标签页，YubiKey 随机值已被清除。",
   "pinYkMasterOk": "长度足够：去除空白后至少 {min} 字节。",
   "pinYkMasterShort": "太短：去除空白后主密钥至少需要 {min} 字节。",
   "pinYkProblemLengthExact": "长度 {length}；此字段只接受恰好 {count}。",
@@ -974,8 +735,6 @@
     }
   },
   "pinHiddenLastCharNote": "隐藏输入框会短暂显示您刚输入的最后一个字符，与系统密码框相同。应用无法针对单个输入框关闭此行为：在 Android 上取决于系统设置“显示密码”，iOS 则始终如此。粘贴的文本从不显示。",
-  "pin24ImportTitle": "从备份导入昵称列表（可选）",
-  "pin24ImportHelp": "选择一个 Ledger Passwords 备份（.json，即 passwords.ledger.com 保存的文件），即可从列表中选取昵称及其字符集，而无需手动输入。只读取昵称和字符集；列表仅保存在内存中，并会与其他内容一起清除。",
   "pin24ImportFile": "从文件导入列表",
   "pin24ImportBlocked": "请在输入助记词之前导入列表：文件选择器会让应用进入后台，而此时种子不应留在内存中。清除种子后即可导入。",
   "pin24ImportLoaded": "列表中有 {count} 个昵称",
@@ -990,9 +749,7 @@
       "count": { "type": "int" }
     }
   },
-  "pin24ImportChoose": "选择昵称",
   "pin24ImportForget": "忘记列表",
-  "pin24ImportChooseTitle": "从列表中选择昵称",
   "pin24ImportErrorRead": "无法读取该文件。请选择 Ledger Passwords 备份（.json）。",
   "pin24ImportErrorTooLarge": "该文件大于 1 MB，不是昵称备份。",
   "pin24ImportErrorEmpty": "该文件中没有可用的昵称。",
@@ -1006,7 +763,6 @@
     }
   },
   "pin24ImportUseToggles": "改用开关",
-  "demoRibbon": "演示",
   "keyboardDone": "完成",
   "pinShiftVectorSave": "保存在此设备上",
   "pinShiftVectorSaveReplace": "保存",
@@ -1029,13 +785,9 @@
   "pinShiftVectorSaveError": "无法将向量保存在此设备上。请重试。",
   "pinShiftVectorDeleteError": "无法删除已保存的向量。请重试。",
   "pinShiftSavedVectors": "已保存的向量",
-  "pinShiftManual": "手动输入",
-  "pinShiftAddVector": "添加",
   "pinShiftVaultChipSemantics": "{name}，来自 Bitwarden 密码库",
   "pinShiftSectionResultFor": "结果 · {name}",
-  "pinShiftVectorNamedTitle": "{name} · {length} 位",
   "pinShiftVectorNamedSemantics": "已保存的移位向量“{name}”，{length} 位。从不显示或朗读。",
-  "pinShiftVectorEdit": "编辑",
   "pinShiftVectorDeleteNamedTitle": "删除“{name}”？",
   "pinShiftFormNew": "新的已保存向量",
   "pinShiftFormEdit": "编辑“{name}”",
@@ -1045,7 +797,6 @@
   "pinShiftNameTaken": "已有同名的已保存向量。",
   "pinShiftVectorKeepHelp": "留空则保留已保存的向量。",
   "pinShiftGenerate": "随机生成",
-  "pinShiftGeneratedNote": "随机向量，仅此时显示。保存前请将其抄录到 Bitwarden 和您的另一个存储位置：保存后应用将不再显示它。",
   "pinShiftVectorsFull": "最多可保存 {max} 个向量。",
   "pinShiftVectorUpdatedSnack": "已更新保存的向量。",
   "pinShiftVectorsOtherAccount": "已保存的向量是用另一个账户的密钥加密的（登录了其他账户，或账户密钥已更改）。无法在此打开；请删除后再保存新的向量。",
@@ -1054,53 +805,14 @@
   "pinShiftVectorsDiscardTitle": "删除所有已保存的向量？",
   "pinShiftVectorsDiscardBody": "无法使用此账户打开它们，因此将从此设备删除。保存在其他位置的副本不受影响。",
   "pinShiftVaultReadLabel": "来自 Bitwarden 密码库的向量（实验性）",
-  "pinShiftVaultReadHelp": "同时提供带有名为“PIN Shift”的自定义字段（最好是隐藏字段）的密码库项目；项目名称即为向量名称。密码库从您的服务器下载并在此设备上解密；向量仅保存在内存中，不会保存在此设备上。",
   "pinShiftVaultLoading": "正在读取密码库…",
   "pinShiftVaultError": "无法读取 Bitwarden 密码库。",
   "pinShiftVaultEmpty": "密码库中没有带“PIN Shift”字段的项目。",
   "pinShiftVaultEntryHelp": "来自您的 Bitwarden 密码库：刚刚读取，未存储在此设备上。如需更改，请在 Bitwarden 中编辑该项目。",
-  "pinShiftLengthSetBySaved": "由所选的已保存向量决定。如需使用其他长度，请选择“手动输入”或编辑该向量。",
-  "pinShiftRevealSaved": "显示基础 PIN",
-  "pinShiftRevealHelpSaved": "关闭（默认）：只显示输出。打开：输入 + 输出，以及逐位明细；已保存的向量始终隐藏。每次清除本标签页时都会关闭。",
-  "pinShiftHiddenNoteSaved": "基础 PIN 已隐藏；已保存的向量从不显示。打开下方的“显示基础 PIN”即可查看 PIN。",
-  "pinShiftFillPin": "请输入恰好 {length} 位数字的 PIN。",
-  "@pinShiftFillPin": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "securitySection": "安全",
-  "approveBiometricSetting": "每次批准都需生物识别",
-  "approveBiometricSettingHelp": "每次发送批准前都需验证 Face ID、Touch ID 或指纹。拒绝无需验证。",
   "approveBiometricReason": "请验证以批准此次登录",
-  "approveBiometricFailed": "未批准：生物识别验证失败或已取消。未发送任何内容。",
-  "approveBiometricUnavailable": "未批准：生物识别不可用。请设置 Face ID、Touch ID 或指纹，或在设置中关闭“每次批准都需生物识别”。",
-  "approveBlockedCaptured": "屏幕正在录制、镜像或通过 AirPlay 显示时，无法批准。拒绝仍可使用。",
-  "approveBiometricLockedOut": "未批准：生物识别已锁定或不可用。如果 Face ID、Touch ID 或指纹因尝试次数过多而被锁定，请锁定手机并用设备密码解锁后重试。未发送任何内容。",
   "biometricLockedOutAlert": "Face ID、Touch ID 或指纹因尝试次数过多已被锁定。请锁定手机并用设备密码解锁后再使用。",
   "securityTurnOffReason": "请验证以关闭此项保护",
-  "lockOnFoldSetting": "合上手机时锁定",
-  "lockOnFoldSettingHelp": "合上手机会立即锁定应用，不受自动锁定时间影响。再次打开需要 Touch ID。",
-  "wipePinOnFoldSetting": "合上手机时清除 PIN",
-  "wipePinOnFoldSettingHelp": "合上手机会清除 PIN 工具的所有输入和结果。",
   "pinWipedFolded": "合上手机时已清除 PIN 工具",
-  "styleSection": "风格",
-  "verifyPhraseHelp": "请将这些词与正在登录的设备上显示的词进行核对。",
-  "approveAsksTouchId": "批准时需要 Touch ID",
-  "approveAsksBiometrics": "批准时需要生物识别",
-  "requestsExpireHint": "请求将在 5 分钟后过期。只批准你自己发起的请求。",
-  "requestedAgo": "{ago}发起",
-  "requestTableDevice": "设备",
-  "requestTableAddress": "地址",
-  "requestTableTimeLeft": "剩余时间",
-  "listWaiting": "{count, plural, =0{没有等待中的登录} other{{count} 个登录等待处理}}",
-  "verifyIsThisYou": "是你吗？",
-  "verifySameWords": "另一块屏幕上是相同的词吗？",
-  "approveYes": "是，批准",
-  "denyNo": "否，拒绝",
-  "pinShiftMoreLink": "方向、说明与威胁模型",
-  "historyPaneHint": "已答复的登录请求。这里没有需要你决定的事项。",
-  "requestTableAnswer": "处理结果",
   "tabRequests": "请求",
   "tabPin": "PIN",
   "tabSettings": "设置",
@@ -1120,10 +832,8 @@
   "reqCheckNow": "立即检查",
   "reqTryAgain": "重试",
   "reqDemoPill": "演示",
-  "reqPaceBanner": "同时有 {count} 个请求——只有一个可能是你的",
   "reqDenyAll": "全部拒绝",
   "reqAccountBanner": "可能有人正试图登录",
-  "reqAccountDetail": "10 分钟内拒绝的请求：{count}。",
   "reqSecure": "保护",
   "reqWaiting": "待处理 · {count}",
   "reqAnsweredToday": "已回答 · 今天",
@@ -1155,11 +865,8 @@
   "verifyDevice": "设备",
   "verifyNetwork": "网络",
   "verifyNoApprovals": "尚无批准",
-  "verifyApprovalsCount": "批准次数：{count}",
-  "verifyDenialsCount": "拒绝次数：{count}",
   "verifyPace": "同时 {count} 个中的第 {index} 个——只有一个可能是你的",
   "bandSeenBefore": "已知 IP",
-  "bandSeenReason": "从此处批准的次数：{count}",
   "bandNewIp": "新 IP",
   "bandNewReason": "首次从此 IP 登录",
   "bandDeniedBefore": "此 IP 曾被拒绝",
@@ -1178,7 +885,6 @@
   "bandExpiredReason": "已于 {time} 超时。请在另一台设备上重新开始。",
   "bandA11yCaution": "注意",
   "bandA11yWarning": "警告",
-  "bandTimeLeftA11y": "剩余 {minutes} 分 {seconds} 秒",
   "dockHint": "仅当你发起了此次登录时才批准",
   "dockLockedHint": "输入第 {number} 个词以解锁批准",
   "dockDeny": "拒绝",
@@ -1212,9 +918,7 @@
   "secureReviewDevices": "检查设备",
   "secureDeauthorize": "注销所有会话",
   "secureFooter": "每项都会在浏览器中打开你的网页密码库。",
-  "denyAllTitle": "拒绝全部 {count} 个请求？",
   "denyAllBody": "如果这些都不是你发起的，请使用此项。",
-  "denyAllAction": "全部拒绝（{count}）",
   "histTitle": "记录",
   "histFilterAll": "全部",
   "histApproved": "已批准",
@@ -1233,7 +937,6 @@
   "histPhrase": "短语",
   "histFromIpNow": "此 IP 当前",
   "histIpCounts": "已拒绝 {denied} · 已批准 {approved}",
-  "histWaitingFromIp": "来自此 IP 的待处理请求：{count}",
   "histWasntMe": "这不是我…",
   "histSignalNew": "新 IP · 首次从此 IP 登录",
   "histSignalSeen": "已知 IP",
@@ -1243,7 +946,6 @@
   "histChooseTitle": "从左侧选择一条记录",
   "histEmpty": "暂无已回答的请求",
   "lockTitle": "Vault Approver 已锁定",
-  "lockWaiting": "待处理请求：{count}",
   "lockUnlockWith": "使用 {method} 解锁",
   "lockSideButton": "将手指放在侧边按钮上",
   "devExtension": "{brand} 扩展",
@@ -1297,7 +999,6 @@
   "setLicenses": "许可",
   "setSyncOn": "开",
   "setSyncOff": "关",
-  "setDuoSection": "合上手机时",
   "biometricFingerprintStart": "指纹",
   "histChooseBelow": "从下方选择一条记录",
   "pinIntro": "离线可用。数值保持隐藏，离开时即被清除。",
@@ -1313,8 +1014,6 @@
   "pinScreenshotTaken": "已截屏。截图中可能有 PIN 数值。",
   "pinWipeNow": "立即清除",
   "pinWipedLeft": "您离开时 PIN 工具已被清除。",
-  "pinWipeAllTitle": "清除所有 PIN 工具？",
-  "pinWipeAllBody": "此页上的所有数值和结果都会被清除。",
   "pinChooseToolLeft": "请在左侧选择工具",
   "pinSectionLearn": "了解",
   "pinSectionOptions": "选项",
@@ -1326,7 +1025,6 @@
   "pinCopiedClears": "已复制 · 60 秒后清除",
   "pinCopyClearsNote": "复制的内容 60 秒后从剪贴板清除。",
   "pinUpdatesAsYouType": "随输入实时更新",
-  "pinSeedInMemoryShort": "助记词仍在内存中",
   "setupUiContinue": "继续",
   "setupUiStepOf": "第 {step} 步，共 {total} 步",
   "setupUiTagline": "在手机上批准 Bitwarden 登录。",
@@ -1495,7 +1193,6 @@
   "biometricLockedOutAlertFor": "{method} 因尝试次数过多已被锁定。请锁定手机并用设备密码解锁后再使用。",
   "secureFooterSafari": "每项都会在 Safari 中打开你的网页密码库。",
   "histAnswerSeconds": "{count} 秒",
-  "lockWaitingN": "{count, plural, other{{count} 个请求正在等待}}",
   "lockWaitingCount": "{count, plural, other{{count} 个请求等待中}}",
   "lockMethodUnavailable": "{method} 不可用。请在设备设置中开启。",
   "setApproveFooterMethod": "每次批准前都会请求 {method}。",

@@ -1,107 +1,74 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
-import '../glass.dart' show systemOverlayStyleFor;
-import 'app_tokens.dart';
 import 'ds.dart';
 
-/// Floating, rounded, dark translucent SnackBar — same in light and dark so the
-/// default Material 3 light bar never jars against the dark theme.
-SnackBarThemeData _snackBarTheme(AppTokens t) => SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(t.shapes.snackBar)),
-      ),
-      backgroundColor: t.palette.snackBar,
-      contentTextStyle:
-          TextStyle(color: t.palette.onSnackBar, fontSize: t.text.body),
-      elevation: t.elevation.snackBar,
-      insetPadding: t.density.snackBarInset,
-    );
+/// Status-bar style for a theme [brightness]: dark icons and text on the
+/// light theme, light ones on the dark theme, over a transparent bar (the
+/// ground shows through). Status bar only, like AppBar's own default, so the
+/// system navigation bar keeps its platform handling.
+SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) =>
+    brightness == Brightness.dark
+        ? const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            // Android: icon colour; iOS: the bar's background brightness.
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+          )
+        : const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+          );
 
-/// Dialogs in a flat style ([AppChrome.glass] off): the overlay corner in
-/// the style's geometry (Console's barely rounded 6, Daylight's 28), the
-/// opaque card surface, and the chrome's hairline as their edge. Glass
-/// (Night Glass) keeps Material's own dialogs, as before the styles.
-DialogThemeData? _dialogTheme(AppTokens t) {
-  if (t.chrome.glass) return null;
-  final edge = t.chrome.flatEdge;
-  return DialogThemeData(
-    shape: t.shapes.rounded(
-      t.shapes.overlay,
-      side: edge == null ? BorderSide.none : BorderSide(color: edge),
-    ),
-    backgroundColor: t.palette.cardOpaque,
-    surfaceTintColor: Colors.transparent,
+/// Material's colour roles from the design's (DESIGN.md §3.1), for what
+/// Material still draws itself: text selection, the selection handles and
+/// a few framework defaults. The app's own widgets read [Ds.of] directly.
+ColorScheme _colorScheme(Ds ds) {
+  final c = ds.colors;
+  return ColorScheme(
+    brightness: ds.brightness,
+    primary: c.tint,
+    onPrimary: c.onApprove,
+    secondary: c.tint,
+    onSecondary: c.onApprove,
+    error: c.danger,
+    onError: c.onBadge,
+    surface: c.page,
+    onSurface: c.label,
+    onSurfaceVariant: c.label2,
+    surfaceContainerHighest: c.control,
+    outline: c.separator,
+    outlineVariant: c.separator,
+    shadow: c.scrim,
+    scrim: c.scrim,
   );
 }
 
-/// The app's theme for [brightness] in [style]. One definition for the light
-/// and dark variants (and for widget tests that need the real dialog, snack
-/// bar and app bar styling), built from the style's tokens ([tokensFor]),
-/// which it carries as a theme extension ([AppTokens.of]).
+/// The app's theme for [brightness]: the "Cover & Signal" tokens ([Ds],
+/// DESIGN.md §3) as a theme extension, with Material's own defaults
+/// following them. [highContrast] picks the Increase Contrast tokens
+/// (MaterialApp's high-contrast themes).
 ///
-/// The accent is the style's ([AppPalette.accent]; Night Glass: the system
-/// blue, plan DUO-34);
-/// [highContrast] picks its Increase Contrast variant (MaterialApp's
-/// high-contrast themes).
-///
-/// The accent rule: the blue is only for the active top tab's underline
-/// (and the side rail's indicator, which does the same job) and Approve,
-/// which sets it itself ([requestDecisionButtons]) — plus, from the
-/// mockups, the selected request's frame and tile in a two-pane list and
-/// Night Glass's folded PIN result frame. Material would put
-/// `primary` on every text, outlined and filled button, on a focused
-/// field's border and label and on spinners, so those defaults are neutral
-/// here. Blue text would also miss 4.5:1 on the dialog surface (#007AFF on
-/// #E6E8EE is 3.28:1, #0A84FF on #272A2F is 3.95:1).
-ThemeData appTheme(
-  Brightness brightness, {
-  bool highContrast = false,
-  AppStyle style = AppStyle.nightGlass,
-}) {
-  final tokens = tokensFor(style, brightness, highContrast: highContrast);
-  final cs = tokens.colorScheme;
-  // Pill: Material's own stadium (null); rect: the style's corner.
-  final buttonShape = tokens.shapes.buttonBorder(tokens.components.buttons);
-  final theme = ThemeData(
+/// The accent rule: the blue is for the tint and Approve, which the kit
+/// sets itself. Material would put `primary` on its own buttons, a focused
+/// field and spinners; the app draws none of them, and the kit's fields
+/// draw their own fill and focus ring (§5.17), so the theme adds no
+/// outline, underline or fill of its own.
+ThemeData appTheme(Brightness brightness, {bool highContrast = false}) {
+  final ds = Ds.resolve(brightness, highContrast: highContrast);
+  final cs = _colorScheme(ds);
+  return ThemeData(
     useMaterial3: true,
     colorScheme: cs,
-    // The AppBackground scene shows through every screen.
+    // Screens draw their own ground (AppBackground under every route).
     scaffoldBackgroundColor: Colors.transparent,
-    fontFamily: tokens.text.uiFamily,
-    extensions: [tokens, Ds.resolve(brightness, highContrast: highContrast)],
-    snackBarTheme: _snackBarTheme(tokens),
-    dialogTheme: _dialogTheme(tokens),
-    // A transparent AppBar would otherwise pick light icons (it reads
-    // its see-through colour as dark): white on the light scene.
+    extensions: [ds],
+    // A transparent AppBar would otherwise pick light icons (it reads its
+    // see-through colour as dark): white on the light ground.
     appBarTheme: AppBarTheme(
       systemOverlayStyle: systemOverlayStyleFor(brightness),
     ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: cs.onSurface,
-        shape: buttonShape,
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: cs.onSurface,
-        shape: buttonShape,
-      ),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: cs.onSurface,
-        foregroundColor: cs.surface,
-        shape: buttonShape,
-      ),
-    ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: cs.onSurfaceVariant,
-    ),
-    // The kit's fields (DsField, DsCodeBoxes, the type-word field) draw
-    // their own fill and focus ring (§5.17): the theme adds no outline,
-    // underline or fill of its own, so nothing draws a second ring.
     inputDecorationTheme: const InputDecorationTheme(
       filled: false,
       border: InputBorder.none,
@@ -110,20 +77,6 @@ ThemeData appTheme(
       disabledBorder: InputBorder.none,
       errorBorder: InputBorder.none,
       focusedErrorBorder: InputBorder.none,
-    ),
-  );
-  // A style with a larger type scale (Daylight) moves Material's text
-  // geometry with it (every script's: English-like, dense, tall); 0 keeps
-  // Material's own sizes.
-  final delta = tokens.text.materialDelta;
-  if (delta == 0) return theme;
-  return theme.copyWith(
-    typography: Typography.material2021(
-      platform: theme.platform,
-      colorScheme: cs,
-      englishLike: Typography.englishLike2021.apply(fontSizeDelta: delta),
-      dense: Typography.dense2021.apply(fontSizeDelta: delta),
-      tall: Typography.tall2021.apply(fontSizeDelta: delta),
     ),
   );
 }

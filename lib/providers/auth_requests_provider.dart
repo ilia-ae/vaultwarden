@@ -139,7 +139,7 @@ class FingerprintUnavailableException implements Exception {
 ///
 /// Lifecycle: [build] follows the signed-in account (not token refreshes):
 /// it subscribes to the hub, connects it once, starts polling and fetches.
-/// [pause]/[resume] follow the RequestsScreen and app lifecycle; [stop] is
+/// [pause]/[resume] follow the home shell and app lifecycle; [stop] is
 /// called on logout and the demo toggles. Every result is tagged with an
 /// epoch so a late response of an old account/session is dropped (F7).
 /// Demo never reaches the API, the hub or a timer.

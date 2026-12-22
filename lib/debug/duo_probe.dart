@@ -8,7 +8,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../layout/adaptive.dart';
 import '../services/duo_geometry.dart';
-import '../theme/app_tokens.dart';
+import '../theme/ds.dart';
 import '../widgets/control_id.dart';
 
 export '../services/duo_geometry.dart'
@@ -43,10 +43,9 @@ export '../services/duo_geometry.dart'
 ///
 /// Each record goes to [debugPrint] (prefix `[duo-probe]`) and to an
 /// in-memory ring buffer ([DuoProbe.log]). Touch the screen with three
-/// fingers at once (any screen: setup, lock, requests; the touch never
-/// reaches the app) or long-press the requests screen's top bar title to
-/// show or hide an opaque overlay with the current values, the log and a
-/// Copy button.
+/// fingers at once (any screen: setup, lock, the shell; the touch never
+/// reaches the app) to show or hide an opaque overlay with the current
+/// values, the log and a Copy button.
 
 /// One record of the probe's log.
 @immutable
@@ -424,11 +423,11 @@ class _DuoProbePanel extends StatelessWidget {
   final DuoGeometryService? service;
   final VoidCallback onClose;
 
-  /// A terminal font for the readout, whatever the style (diagnostics).
-  static TextStyle _mono(AppTypography type) => TextStyle(
+  /// A terminal font for the readout, at Caption 2's size (diagnostics).
+  static TextStyle _mono(DsType type) => TextStyle(
         fontFamily: 'Menlo',
         fontFamilyFallback: const ['Courier New', 'monospace'],
-        fontSize: type.caption2,
+        fontSize: type.caption2.fontSize,
         height: 1.3,
       );
 
@@ -469,14 +468,12 @@ class _DuoProbePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final ds = Ds.of(context);
+    final c = ds.colors;
     final size = MediaQuery.sizeOf(context);
-    // Neutral, never the accent: blue is reserved for Approve and the
-    // active tab.
-    final buttonStyle = TextButton.styleFrom(foregroundColor: cs.onSurface);
-    final tokens = AppTokens.of(context);
-    final textStyle = _mono(tokens.text).copyWith(color: cs.onSurface);
+    // Neutral, never the accent: blue is reserved for Approve and the tint.
+    final buttonStyle = TextButton.styleFrom(foregroundColor: c.label);
+    final textStyle = _mono(ds.text).copyWith(color: c.label);
     return SafeArea(
       minimum: const EdgeInsets.all(8),
       child: Align(
@@ -491,10 +488,9 @@ class _DuoProbePanel extends StatelessWidget {
             container: true,
             // Opaque content layer, not glass.
             child: Material(
-              color: cs.surfaceContainerHighest,
+              color: c.page,
               elevation: 6,
-              borderRadius:
-                  BorderRadius.all(Radius.circular(tokens.shapes.overlay)),
+              borderRadius: DsRadius.boxAll,
               clipBehavior: Clip.antiAlias,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
@@ -513,7 +509,8 @@ class _DuoProbePanel extends StatelessWidget {
                           children: [
                             Text(
                               'Duo probe · ${entries.length}',
-                              style: theme.textTheme.titleSmall,
+                              style: ds.text.subheadStrong
+                                  .copyWith(color: c.label),
                             ),
                             ControlId(
                               'btn_duo_probe_copy',
@@ -552,7 +549,7 @@ class _DuoProbePanel extends StatelessWidget {
                             itemBuilder: (context, i) {
                               if (i == snapshot.length) {
                                 return Divider(
-                                    height: 12, color: cs.outlineVariant);
+                                    height: 12, color: c.separator);
                               }
                               final line = i < snapshot.length
                                   ? snapshot[i]

@@ -1,4 +1,4 @@
-// Approve / Deny sequencing, lifted out of the old RequestsScreen so it lives
+// Approve / Deny sequencing, kept out of the views so it lives
 // above the layout switch (DESIGN.md §8.2) and drives every frame's dock.
 //
 // Security rules kept from the old screen (DUO-23, DUO-66, DUO-69, F5, A1):

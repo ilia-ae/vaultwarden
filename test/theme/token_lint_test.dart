@@ -1,7 +1,7 @@
-// Plan STY-02: every visual decision lives in the token system
-// (lib/theme/). This lint fails when a colour, radius, font size, tracking,
-// font family, weight, shadow or glass literal shows up anywhere else in
-// lib/ — read it from `AppTokens.of(context)` instead.
+// Every visual decision lives in the design tokens (lib/theme/, DESIGN.md
+// §3). This lint fails when a colour, radius, font size, tracking, font
+// family, weight, shadow or glass literal shows up anywhere else in lib/ —
+// read it from `Ds.of(context)` (or DsSize, DsRadius, DsMotion) instead.
 //
 // Genuinely non-visual or style-independent exceptions are allow-listed
 // below, each with its reason. Comments are ignored.
@@ -72,23 +72,16 @@ final List<_Rule> _rules = [
 
 /// Allowed exceptions: file → line fragments that may match, with why.
 const Map<String, List<({String fragment, String reason})>> _allow = {
-  'lib/glass.dart': [
-    (
-      fragment: 'FontWeight.bold',
-      reason: "withSystemBold mirrors the platform's Bold Text setting "
-          '(what a Text paints under it), not a style decision',
-    ),
-  ],
   'lib/debug/duo_probe.dart': [
     (
       fragment: 'elevation: 6',
       reason: 'the diagnostics probe (TestFlight only) floats its panel '
-          'the same way in every style',
+          'over every screen, outside the design',
     ),
     (
       fragment: "fontFamily: 'Menlo'",
       reason: 'the diagnostics probe (TestFlight only) reads like a '
-          'terminal in every style',
+          'terminal, outside the design',
     ),
   ],
 };
@@ -148,7 +141,7 @@ List<String> _violations() {
 }
 
 void main() {
-  test('no visual literals outside lib/theme/ (use AppTokens.of(context))', () {
+  test('no visual literals outside lib/theme/ (use Ds.of(context))', () {
     final found = _violations();
     expect(found, isEmpty, reason: found.join('\n'));
   });

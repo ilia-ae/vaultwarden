@@ -1,7 +1,6 @@
 {
   "@@locale": "ar",
   "appTitle": "Vault Approver",
-  "setupSubtitle": "إعداد مرة واحدة فقط بكلمة المرور الرئيسية",
   "serverUrlLabel": "عنوان الخادم",
   "serverUrlHint": "https://vault.example.com",
   "serverUrlRequired": "أدخل عنوان الخادم",
@@ -12,14 +11,11 @@
   "masterPasswordLabel": "كلمة المرور الرئيسية",
   "masterPasswordRequired": "أدخل كلمة المرور الرئيسية",
   "settingUp": "جارٍ الإعداد…",
-  "setUp": "إعداد",
   "twoFactorTitle": "تسجيل الدخول بخطوتين",
   "twoFactorPrompt": "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة.",
-  "twoFactorHint": "000000",
   "twoFactorCodeError": "أدخل 6 أرقام",
   "cancel": "إلغاء",
   "verify": "تحقّق",
-  "themeTooltip": "السمة: {mode}",
   "errorInvalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
   "errorInvalidTwoFactorCode": "رمز تسجيل الدخول بخطوتين غير صحيح",
   "errorInvalidRequest": "طلب غير صالح — تحقّق من بياناتك",
@@ -38,80 +34,28 @@
   "errorUnexpectedFormat": "تنسيق استجابة غير متوقع من الخادم",
   "errorSessionExpired": "انتهت الجلسة — سجّل الدخول مجدّدًا",
   "errorBiometricFailed": "فشلت المصادقة الحيوية",
-  "errorNoConnection": "لا اتصال بالخادم",
-  "errorNoConnectionSubtitle": "تحقّق من اتصال الشبكة وتوفّر الخادم",
   "biometricReason": "أكّد هويتك للدخول إلى Vault Approver",
   "unlockFailedMessage": "فشل فتح القفل: {error}",
   "requestApproved": "تمّت الموافقة على الطلب",
-  "approveFailedMessage": "تعذّرت الموافقة: {error}",
   "denyFailedMessage": "تعذّر الرفض: {error}",
   "logoutTitle": "تسجيل الخروج؟",
   "logoutConfirmation": "سيؤدّي هذا إلى حذف مفاتيح الحساب والجلسة وسجل الطلبات من هذا الجهاز، وستحتاج إلى كلمة المرور الرئيسية لإعادة الإعداد. تبقى شهادات العميل ومتجه PIN Shift المحفوظ على هذا الجهاز.",
   "logout": "تسجيل الخروج",
   "locked": "مقفل",
-  "unlock": "فتح القفل",
-  "authRequestsTitle": "طلبات تسجيل الدخول",
-  "vaultTab": "Vault",
-  "pendingTab": "معلّقة",
-  "historyTab": "السجل",
   "retry": "إعادة المحاولة",
-  "noPendingRequests": "لا طلبات معلّقة",
-  "pullDownToRefresh": "اسحب للأسفل للتحديث",
-  "clearHistoryTitle": "مسح السجل؟",
-  "clearHistoryConfirmation": "ستُحذف جميع إدخالات السجل نهائيًا.",
   "clear": "مسح",
-  "noHistoryYet": "لا سجل بعد",
-  "historyEmptySubtitle": "ستظهر هنا الطلبات المقبولة والمرفوضة",
   "clearAll": "مسح الكل",
   "approved": "مقبول",
   "denied": "مرفوض",
-  "respondedIn": "تم الرد خلال {responseStr}",
-  "responseTimeSeconds": "{seconds} ث",
-  "responseTimeMinutes": "{minutes} د {seconds} ث",
-  "justNow": "الآن",
-  "secondsAgo": "قبل {seconds} ث",
-  "minutesAgo": "قبل {minutes} د",
-  "hoursAgo": "قبل {hours} س",
-  "daysAgo": "قبل {days} ي",
-  "fingerprintLabel": "عبارة البصمة:",
   "deny": "رفض",
   "approve": "موافقة",
   "settings": "الإعدادات",
-  "languageSection": "اللغة",
   "languageSystem": "النظام",
-  "themeSection": "السمة",
-  "themeAuto": "تلقائي",
-  "themeLight": "فاتح",
-  "themeDark": "داكن",
-  "lockTimeoutSection": "مهلة القفل التلقائي",
-  "autoRefreshSection": "فترة التحديث التلقائي",
-  "liveActivitySection": "شاشة القفل وDynamic Island",
-  "liveActivityCaption": "يعرض فقط عدد طلبات تسجيل الدخول المنتظرة والوقت المتبقي. التحقق من العبارة واتخاذ القرار داخل التطبيق فقط.",
-  "settingOn": "تشغيل",
-  "settingOff": "إيقاف",
   "timeoutImmediately": "فورًا",
-  "timeoutFifteenSeconds": "15 ثانية",
-  "timeoutOneMinute": "دقيقة واحدة",
-  "timeoutFiveMinutes": "5 دقائق",
-  "timeoutFifteenMinutes": "15 دقيقة",
   "timeoutNever": "أبدًا",
-  "pollFiveSeconds": "5 ثوانٍ",
-  "pollFifteenSeconds": "15 ثانية",
-  "pollThirtySeconds": "30 ثانية",
-  "pollOneMinute": "دقيقة واحدة",
-  "ipTrusted": "IP موثوق",
-  "ipDenied": "IP مرفوض",
   "biometricRequiredTitle": "المصادقة الحيوية مطلوبة",
   "biometricRequiredMessage": "يحتاج التطبيق إلى Face ID أو Touch ID أو البصمة لحفظ مفاتيح التشفير بأمان. فعّل المصادقة الحيوية من إعدادات الجهاز.",
-  "biometricUnavailable": "المصادقة الحيوية غير متاحة. فعّل Face ID أو Touch ID أو البصمة من إعدادات الجهاز.",
   "biometricRetry": "إعادة المحاولة",
-  "@themeTooltip": {
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
-  },
   "@errorServerRetry": {
     "placeholders": {
       "status": {
@@ -133,13 +77,6 @@
       }
     }
   },
-  "@approveFailedMessage": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "@denyFailedMessage": {
     "placeholders": {
       "error": {
@@ -147,43 +84,7 @@
       }
     }
   },
-  "@respondedIn": {
-    "placeholders": {
-      "responseStr": {
-        "type": "String"
-      }
-    }
-  },
-  "@secondsAgo": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
-  "@minutesAgo": {
-    "placeholders": {
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "@hoursAgo": {
-    "placeholders": {
-      "hours": {
-        "type": "int"
-      }
-    }
-  },
-  "@daysAgo": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      }
-    }
-  },
 
-  "demoModeNotice": "الوضع التجريبي — بيانات نموذجية، وليس حسابًا حقيقيًا",
   "sessionEndedOnServer": "انتهت جلستك على الخادم. سجّل الدخول مجدّدًا.",
   "signedOutByServer": "سجّل الخادم خروج هذا الجهاز (تغيير كلمة المرور أو إعدادات الأمان). سجّل الدخول مجدّدًا.",
   "storageErrorTitle": "تعذّرت قراءة التخزين الآمن",
@@ -195,28 +96,20 @@
   "serverRegionUs": "bitwarden.com",
   "serverRegionEu": "bitwarden.eu",
   "serverRegionSelfHosted": "خادم خاص",
-  "serverCloudCaption": "سحابة Bitwarden: {host}",
-  "signedInAs": "تم تسجيل الدخول باسم {email}",
   "setupStepServerParameters": "جارٍ جلب إعدادات الخادم…",
   "setupStepDerivingKey": "جارٍ اشتقاق المفتاح الرئيسي…",
   "setupStepAuthenticating": "جارٍ تسجيل الدخول…",
   "setupStepDecryptingKey": "جارٍ فك تشفير مفتاح التشفير…",
   "setupStepSecuringKeys": "جارٍ تأمين المفاتيح…",
   "sendingCode": "جارٍ إرسال الرمز…",
-  "clientCertTitle": "شهادة العميل (mTLS)",
-  "clientCertNone": "لا توجد. مطلوبة فقط إذا كان خادمك يطلبها.",
   "clientCertNeedsUrl": "أدخل عنوان الخادم أولًا",
-  "clientCertImport": "استيراد ملف .p12 / .pfx",
-  "clientCertReplace": "استبدال",
   "clientCertRemove": "إزالة",
   "clientCertRemoveTitle": "إزالة شهادة العميل؟",
   "clientCertRemoveMessage": "سيتوقف التطبيق عن تقديم شهادة إلى {server}. إذا كان الخادم يتطلبها فلن يتمكن التطبيق من تسجيل الدخول أو تحميل الطلبات.",
   "clientCertRemoved": "تمت إزالة شهادة العميل",
   "clientCertImported": "تم استيراد شهادة العميل",
   "clientCertUnnamed": "شهادة بلا اسم",
-  "clientCertIssuedBy": "صادرة عن {issuer}",
   "clientCertValidUntil": "صالحة حتى {date}",
-  "clientCertExpiresSoon": "تنتهي صلاحيتها خلال {days, plural, =0{أقل من يوم} =1{يوم واحد} =2{يومين} few{{days} أيام} many{{days} يومًا} other{{days} يوم}} ({date}). استورد شهادة مجددة.",
   "clientCertExpired": "انتهت صلاحيتها في {date}. استورد شهادة جديدة.",
   "clientCertPasswordTitle": "كلمة مرور الشهادة",
   "clientCertPasswordPrompt": "أدخل كلمة المرور للملف {file}.",
@@ -241,16 +134,10 @@
   "errorTooManyAttemptsWait": "محاولات كثيرة جدًا. أعد المحاولة بعد {seconds, plural, =1{ثانية واحدة} =2{ثانيتين} few{{seconds} ثوانٍ} many{{seconds} ثانية} other{{seconds} ثانية}}.",
   "errorRequestExpired": "انتهت صلاحية هذا الطلب. اطلب من الجهاز الآخر إرسال طلب جديد.",
   "errorFingerprintUnavailable": "لا يمكن التحقق من هذا الطلب: تعذر حساب عبارة البصمة",
-  "twoFactorChooseTitle": "اختر طريقة تسجيل الدخول بخطوتين",
   "twoFactorProviderAuthenticator": "تطبيق المصادقة",
-  "twoFactorProviderAuthenticatorHint": "رمز من 6 أرقام من تطبيق المصادقة",
   "twoFactorProviderEmail": "البريد الإلكتروني",
-  "twoFactorProviderEmailHint": "سيتم إرسال رمز إلى بريدك الإلكتروني",
-  "twoFactorProviderEmailHintTo": "سيتم إرسال رمز إلى {email}",
   "twoFactorProviderYubiKey": "رمز YubiKey لمرة واحدة",
-  "twoFactorProviderYubiKeyHint": "المس مفتاح YubiKey لإدخال الرمز",
   "twoFactorProviderRecoveryCode": "رمز الاسترداد",
-  "twoFactorProviderRecoveryCodeHint": "يُعطّل تسجيل الدخول بخطوتين في حسابك",
   "twoFactorProviderDuo": "Duo Security",
   "twoFactorProviderWebAuthn": "مفتاح مرور أو مفتاح أمان (FIDO2)",
   "twoFactorProviderU2f": "مفتاح أمان FIDO U2F",
@@ -269,27 +156,13 @@
   "codeIncomplete": "أدخل الرمز كاملًا",
   "newDeviceTitle": "التحقق من جهاز جديد",
   "newDevicePrompt": "أرسل Bitwarden رمز تحقق إلى بريدك الإلكتروني. أدخله لإكمال تسجيل الدخول على هذا الجهاز.",
-  "requestTimeLeft": "متبقٍ {time}",
-  "requestExpired": "منتهي الصلاحية",
-  "requestExpiredHint": "انتهت صلاحية هذا الطلب ولم يعد بالإمكان الموافقة عليه. اطلب من الجهاز الآخر إرسال طلب جديد.",
-  "fingerprintUnavailable": "لا يمكن التحقق من هذا الطلب: تعذر حساب عبارة البصمة من مفتاحه. لا توافق عليه.",
-  "requestNoLongerPending": "لم يعد بانتظار الرد",
-  "requestNoLongerPendingHint": "تمت معالجة هذا الطلب أو انتهت صلاحيته أو سُحب. اختر طلبًا آخر من القائمة.",
-  "verifyPaneEmpty": "يظهر هنا الطلب الذي تختاره مع عبارة البصمة الخاصة به للمقارنة.",
-  "railRefresh": "تحديث",
-  "railMore": "المزيد",
-  "railNavigation": "تنقّل التطبيق: علامات التبويب والإجراءات",
-  "cloudSyncSection": "المزامنة السحابية",
   "cloudSyncSignedOutHint": "سجّل الدخول لمزامنة إعداداتك (المظهر واللغة والمؤقتات) بين أجهزتك. مفاتيح خزنتك لا تغادر هذا الجهاز أبدًا.",
   "cloudSyncContinueGoogle": "المتابعة باستخدام Google",
   "cloudSyncContinueApple": "المتابعة باستخدام Apple",
-  "cloudSyncSignedIn": "تم تسجيل الدخول",
   "cloudSyncSignedInHint": "تتم مزامنة الإعدادات بين أجهزتك.",
   "cloudSyncConnectApple": "ربط حساب Apple",
   "cloudSyncSignOut": "تسجيل الخروج من المزامنة",
-  "cloudSyncSignInSuccessTitle": "تم تسجيل الدخول ✓",
   "cloudSyncSignInSuccessBody": "ستتم مزامنة الإعدادات الآن.",
-  "cloudSyncSignInResultTitle": "نتيجة تسجيل الدخول",
   "cloudSyncErrorNotConfigured": "تسجيل الدخول عبر Google غير مُعدّ في هذا الإصدار من التطبيق.",
   "cloudSyncErrorUnsupported": "تسجيل الدخول عبر {provider} غير متاح على هذا الجهاز.",
   "cloudSyncErrorNoToken": "لم يؤكد {provider} تسجيل الدخول. حاول مرة أخرى.",
@@ -307,21 +180,15 @@
   "cloudSyncErrorWrongAccount": "حساب {provider} هذا ليس الحساب المسجَّل به في المزامنة السحابية. اختر الحساب نفسه للتأكيد.",
   "cloudSyncDeleteErrorFailed": "تعذّر حذف الحساب ({detail}). تحقق من اتصالك وحاول مرة أخرى.",
   "cloudSyncDeleteErrorTimeout": "يستغرق الحذف وقتًا طويلًا. تحقق من اتصالك وحاول مرة أخرى.",
-  "plainHttpTitle": "اتصال غير مشفّر",
   "plainHttpMessage": "يبدأ عنوان الخادم بـ ‎http://‎. ستُرسَل تجزئة كلمة المرور الرئيسية ورموز تسجيل الدخول والموافقات دون تشفير، ويمكن لأي شخص على الشبكة قراءتها أو تغييرها. استخدم ‎https://‎ ما لم تكن تثق بهذه الشبكة تمامًا.",
-  "plainHttpContinue": "المتابعة على أي حال",
   "ok": "حسنًا",
   "demoAddRequest": "إضافة طلب تجريبي",
 
-  "pinTab": "PIN",
-  "pinTitle": "أدوات PIN",
   "pinToolPin24": "PIN 24",
   "pinToolShift": "PIN Shift",
   "pinToolYubikey": "YubiKey",
   "pinToolLegacy": "القناع القديم",
   "pinShowLegacy": "إظهار الأدوات القديمة",
-  "pinShowLegacyHelp": "يضيف أداة القناع القديمة ذات 8 أرقام (للاسترداد فقط للقيم التي أُنشئت بها).",
-  "pinOfflineNote": "كل ما هنا يعمل دون اتصال وعلى هذا الهاتف فقط. لا يُحفظ أي شيء تكتبه ولا يُزامَن ولا يُرسَل إلى أي مكان — باستثناء متجه PIN Shift إذا اخترت حفظه في سلسلة مفاتيح هذا الجهاز.",
   "pinUnavailable": "تعذّر تشغيل أدوات PIN. أغلق التطبيق ثم افتحه من جديد.",
   "pinScreenshotsAllowedBuild": "إصدار تجريبي: لقطات الشاشة لهذه الشاشة مسموح بها.",
   "pinSeedInMemory": "ما زالت بذرة من PIN 24 في الذاكرة (عدد الكلمات: {words}).",
@@ -330,18 +197,13 @@
       "words": { "type": "int" }
     }
   },
-  "pinHiddenInactive": "مخفي ما دام التطبيق غير نشط",
   "pinHiddenCaptured": "مخفي أثناء تسجيل الشاشة أو عرضها على جهاز آخر",
   "pinHiddenCapturedHint": "أوقف تسجيل الشاشة أو AirPlay أو النسخ المطابق للشاشة للمتابعة.",
-  "pinScreenshotWarning": "تم التقاط لقطة شاشة. إذا كانت تُظهر بذرة أو رمز PIN أو كلمة مرور فاحذفها — ومن «المحذوفة مؤخرًا» أيضًا.",
   "pinWipeAction": "مسح",
   "pinWipedSeed": "تم مسح عبارة البذرة وعبارة المرور",
   "pinWipedAll": "تم مسح كل ما في هذا التبويب",
   "pinWipedBackground": "تم مسح أدوات PIN عندما غادر التطبيق الشاشة",
   "pinWipedInactivity": "تم مسح أدوات PIN بعد دقيقتين دون نشاط",
-  "pinCopyHint": "انقر للنسخ",
-  "pinTapToCopy": "انقر للنسخ — يُمسح من الحافظة بعد 60 ثانية.",
-  "pinCopied": "تم النسخ!",
   "pinCopiedTtl": "تم النسخ — يُمسح من الحافظة خلال 60 ثانية",
   "pinCopyFailed": "تعذّر النسخ",
   "pinPastedStillOnClipboard": "النص الملصق ما زال في الحافظة.",
@@ -365,14 +227,7 @@
   "pin24Acknowledge": "أفهم ذلك",
   "pin24AckRequired": "اقرأ التحذير أعلاه وانقر «أفهم ذلك» لفتح حقل عبارة البذرة.",
   "pin24SectionSeed": "1 · عبارة البذرة",
-  "pin24SectionNickname": "2 · الاسم المستعار للخدمة",
   "pin24SectionMode": "3 · الوضع",
-  "pin24SectionOutput": "4 · النتيجة",
-  "pin24SeedLabel": "عبارة بذرة BIP39 (‏12 / 15 / 18 / 21 / 24 كلمة؛ تعمل المسافات والشرطات والفواصل وفواصل الأسطر)",
-  "pin24SeedHelp": "الحقل مخفي دائمًا. تعكس الخانات أدناه ما كتبته — فعّل «إظهار الكلمات المكتوبة» لرؤية الكلمات فيها. اللصق متاح، أما النسخ منه فغير متاح.",
-  "pin24ShowWords": "إظهار الكلمات المكتوبة في الخانات أدناه (معطّل افتراضيًا)",
-  "pin24ShowWordsHelp": "معطّل: نقاط وألوان التحقق فقط. مفعّل: تظهر الكلمة نفسها في كل خانة.",
-  "pin24WordsMetric": "الكلمات",
   "pin24WordsCounter": "{typed} / {target}",
   "@pin24WordsCounter": {
     "placeholders": {
@@ -440,11 +295,8 @@
   "pin24PassphraseCaption": "اتركها فارغة ما لم تكن قد عيّنت عبارة مرور على Ledger. إن كنت عيّنتها فيجب إدخالها هنا — وإلا فلن يطابق رمز PIN الجهاز.",
   "pin24PassphraseWhitespace": "تبدأ أو تنتهي بمسافة — وهي جزء من عبارة المرور",
   "pin24WipeSeed": "مسح البذرة",
-  "pin24WipeSeedHelp": "«مسح البذرة» يمسح عبارة البذرة وعبارة المرور ويصفّر البذرة المخزنة مؤقتًا، ويبقى الاسم المستعار والإعدادات. «مسح الكل» يمسح كل شيء في هذا التبويب.",
-  "pin24WipeAll": "مسح الكل",
   "pin24WipeAllTitle": "مسح كل شيء؟",
   "pin24WipeAllBody": "سيُمسح عبارة البذرة وعبارة المرور والاسم المستعار والنتائج في هذا التبويب، وتُصفَّر البذرة المخزنة مؤقتًا.\n\nسيضيع رمز PIN المستخرج — انسخه أو دوّنه أولًا.",
-  "pin24WipeAllConfirm": "نعم، امسح الآن",
   "pin24NicknameLabel": "الاسم المستعار",
   "pin24NicknameHelp": "تمامًا كما على الجهاز — حساس لحالة الأحرف. يجب أن يطابق الاسم المستعار المخزّن على Ledger بايتًا ببايت: إذا استخدمت «Visa» على الجهاز فإن «visa» هنا سيعطي رمز PIN مختلفًا.",
   "pin24NicknameWhitespace": "يبدأ أو ينتهي بمسافة — وهي جزء من الاسم المستعار",
@@ -456,28 +308,14 @@
       "max": { "type": "int" }
     }
   },
-  "pin24ModePin": "PIN (أرقام فقط)",
   "pin24ModePinHelp": "رمز PIN رقمي — أول N رقمًا من مخرجات الجهاز NUMBERS+SEPARATORS.",
-  "pin24ModePassword": "كلمة مرور (أي مجموعة أحرف)",
   "pin24ModePasswordHelp": "كلمة مرور Ledger كاملة من 20 حرفًا — كاختيار مجموعات الأحرف على الجهاز.",
   "pin24Length": "الطول",
-  "pin24LengthButton": "الطول {length}",
-  "@pin24LengthButton": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pin24LengthCustom": "طول مخصص (‎1–12‎).",
-  "pin24LengthShorter": "أقصر",
-  "pin24LengthLonger": "أطول",
   "pin24Charsets": "مجموعات الأحرف (كما تفعّلها على الجهاز)",
   "pin24CharsetSeparators": "- _ مسافة",
   "pin24CharsetNone": "اختر مجموعة أحرف واحدة على الأقل.",
   "pin24SpecialsTitle": "الرموز الخاصة",
   "pin24SpecialsBody": "تسمية المفتاح الأخير اختصار. عند تفعيل الرموز الخاصة يختار الجهاز من كل هذه:",
-  "pin24Gate1": "أدخل عبارة BIP39 صحيحة أعلاه لتفعيل الاشتقاق.",
-  "pin24Gate2": "أدخل اسمًا مستعارًا أعلاه.",
-  "pin24Gate3": "فعّل مجموعة أحرف واحدة على الأقل أعلاه للاشتقاق.",
   "pin24Deriving": "جارٍ الاشتقاق…",
   "pin24PinSemantics": "رمز PIN المستخرج، عدد الأرقام: {length}",
   "@pin24PinSemantics": {
@@ -491,15 +329,6 @@
       "length": { "type": "int" }
     }
   },
-  "pin24RevealPin": "إظهار رمز PIN كنص",
-  "pin24RevealPinHelp": "معطّل: خانات الأرقام فقط. مفعّل: يظهر أيضًا كنص عادي لتدوينه.",
-  "pin24PinCaption": "هذا ما سيكتبه جهاز Ledger لو فتحت app-passwords واخترت فقط «Use numbers» + «Use separators» والاسم المستعار «{nickname}» وقرأت {length, plural, one{الرقم الأول} two{أول رقمين} few{أول {length} أرقام} many{أول {length} رقمًا} other{أول {length} رقم}} (مع تجاهل الفواصل). إن لم يطابق الجهاز فتحقق من حالة أحرف الاسم المستعار ومن عبارة مرور BIP39 إن كنت عيّنتها.",
-  "@pin24PinCaption": {
-    "placeholders": {
-      "nickname": { "type": "String" },
-      "length": { "type": "int" }
-    }
-  },
   "pin24PaddingWarning": "مخرجات الجهاز فيها {digits, plural, zero{0 أرقام} one{رقم واحد} two{رقمان} few{{digits} أرقام} many{{digits} رقمًا} other{{digits} رقم}} فقط، فأُكمل رمز PIN بـ{zeros, plural, one{صفر واحد} two{صفرين} few{{zeros} أصفار} many{{zeros} صفرًا} other{{zeros} صفر}} في آخره. قارن مع الجهاز بالقاعدة نفسها.",
   "@pin24PaddingWarning": {
     "placeholders": {
@@ -507,22 +336,8 @@
       "zeros": { "type": "int" }
     }
   },
-  "pin24FullToggle": "إظهار كلمة المرور المستخرجة كاملة (للمقارنة مع الجهاز)",
   "pin24FullHelp": "يعرض سلسلة الأرقام والفواصل الكاملة التي سيكتبها Ledger (␣ = مسافة). استخدمه مرة واحدة عند الإعداد الأول: أنشئ على الجهاز إدخالًا باسم «pin24-test» وقارن حرفًا بحرف، ثم أوقفه.",
-  "pin24FullCaption": "كلمة المرور المستخرجة كاملة. رمز PIN أعلاه هو {length, plural, one{الرقم الأول} two{أول رقمين} few{أول {length} أرقام} many{أول {length} رقمًا} other{أول {length} رقم}} من هذه السلسلة (دون الفواصل). قارنها حرفًا بحرف بما يكتبه Ledger بالإعدادات نفسها.",
-  "@pin24FullCaption": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pin24CopyFull": "نسخ كلمة المرور الكاملة",
-  "pin24PasswordCaption": "مجموعات الأحرف: {charsets}. هذه السلسلة المكوّنة من 20 حرفًا هي بالضبط ما سيكتبه جهاز Ledger للاسم المستعار «{nickname}» مع تفعيل الخيارات نفسها على الجهاز (␣ = مسافة).",
-  "@pin24PasswordCaption": {
-    "placeholders": {
-      "charsets": { "type": "String" },
-      "nickname": { "type": "String" }
-    }
-  },
   "pin24ErrorBip39": "فشل التحقق من عبارة البذرة وفق BIP39 (قائمة الكلمات + المجموع الاختباري). تحقق من الإملاء وترتيب الكلمات.",
   "pin24ErrorPassphraseUtf8": "تحتوي عبارة المرور على حرف تالف (بديل غير مقترن) لا يمكن ترميزه بـ UTF-8. امسح عبارة المرور واكتبها من جديد.",
   "pin24ErrorNicknameUtf8": "يحتوي الاسم المستعار على حرف تالف (بديل غير مقترن) لا يمكن ترميزه بـ UTF-8. امسح الاسم المستعار واكتبه من جديد.",
@@ -562,7 +377,6 @@
 
   "pinFixErrorsAbove": "صحّح الأخطاء المميّزة أعلاه لرؤية النتيجة.",
   "pinShiftSummary": "احفظ متجهًا سريًا واحدًا بدل رموز PIN كثيرة: رمز PIN الجديد = رمز PIN الأساسي + المتجه، رقمًا برقم ودون حمل.",
-  "pinShiftCaption": "إزاحة لكل خانة بباقي القسمة على 10. تمويه يساعد على التذكّر وليس تشفيرًا — راجع «كيف تحسبها على الورق» و«نموذج التهديد» أدناه.",
   "pinShiftSectionDirection": "الاتجاه",
   "pinShiftEncode": "ترميز",
   "pinShiftDecode": "فك الترميز",
@@ -570,22 +384,8 @@
   "pinShiftDecodeHelp": "الأساسي = الجديد − المتجه (mod 10)",
   "pinShiftSectionLength": "الطول",
   "pinShiftLengthMustMatch": "يجب أن يتساوى طول رمز PIN وطول المتجه.",
-  "pinShiftLengthCustom": "طول مخصص (‎1–16‎).",
-  "pinShiftSectionPin": "رمز PIN",
   "pinShiftFieldBase": "رمز PIN الأساسي",
   "pinShiftFieldDerived": "رمز PIN المشتق (الجديد)",
-  "pinShiftFieldBaseHelp": "رمز PIN الأساسي — أرقام فقط، وعددها {length}.",
-  "@pinShiftFieldBaseHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftFieldDerivedHelp": "رمز PIN المشتق — أرقام فقط، وعددها {length}.",
-  "@pinShiftFieldDerivedHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftPinNonDigit": "في رمز PIN محارف ليست أرقامًا في الخانات: {positions}. المسموح ‎0–9‎ فقط.",
   "@pinShiftPinNonDigit": {
     "placeholders": {
@@ -601,12 +401,6 @@
   },
   "pinShiftSectionVector": "متجه الإزاحة",
   "pinShiftFieldVector": "متجه الإزاحة",
-  "pinShiftFieldVectorHelp": "سرّ لكل خانة — أرقام فقط، وعددها {length}.",
-  "@pinShiftFieldVectorHelp": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
   "pinShiftVectorNonDigit": "في المتجه محارف ليست أرقامًا في الخانات: {positions}. المسموح ‎0–9‎ فقط.",
   "@pinShiftVectorNonDigit": {
     "placeholders": {
@@ -629,9 +423,6 @@
     }
   },
   "pinShiftSectionResult": "النتيجة",
-  "pinShiftSectionSettings": "الإعدادات",
-  "pinShiftReveal": "إظهار رمز PIN الأساسي والمتجه",
-  "pinShiftRevealHelp": "معطّل (افتراضيًا): الناتج فقط. مفعّل: المُدخل + المتجه + الناتج والتفصيل رقمًا برقم. يتعطّل في كل مرة يُمسح فيها التبويب.",
   "pinShiftRowInputBase": "المُدخل (رمز PIN الأساسي)",
   "pinShiftRowInputDerived": "المُدخل (رمز PIN المشتق)",
   "pinShiftRowVector": "المتجه ({sign} لكل خانة)",
@@ -642,14 +433,6 @@
   },
   "pinShiftRowOutputDerived": "الناتج (رمز PIN المشتق)",
   "pinShiftRowOutputBase": "الناتج (رمز PIN الأساسي)",
-  "pinShiftOutputEmpty": "الناتج: غير جاهز بعد",
-  "pinShiftFillBoth": "املأ الحقلين بـ{length, plural, one{رقم واحد} two{رقمين} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}} بالضبط.",
-  "@pinShiftFillBoth": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "pinShiftHiddenNote": "رمز PIN الأساسي والمتجه مخفيان. فعّل «إظهار رمز PIN الأساسي والمتجه» أدناه لرؤيتهما.",
   "pinShiftRoundTripOk": "التحقق العكسي سليم — العملية العكسية تعيد الأساسي.",
   "pinShiftRoundTripOkDecode": "التحقق العكسي سليم — ترميز الناتج يعيد رمز PIN المشتق.",
   "pinShiftRoundTripMismatch": "فشل التحقق العكسي: العملية العكسية تعطي قيمة مختلفة عمّا كُتب.",
@@ -686,7 +469,6 @@
   "pinShiftDirectionDecode": "فك ترميز",
   "pinShiftPaperDontTitle": "ما يجب تجنّبه على الورق",
   "pinShiftPaperDontBody": "• لا تحتفظ بالأساسي والمتجه والجديد على ورقة واحدة تحملها معك: احفظ المتجه في ذهنك وأتلف الورقة فورًا.\n• لا تستخدم متجهًا كله أصفار — فهو لا يغيّر شيئًا.\n• لا تستخدم متجهًا يساوي الأساسي: الجديد = 2 × الأساسي (mod 10) يكشف النمط.\n• لا تكرر متجهًا واحدًا لعائلات رموز PIN مختلفة الحساسية: تسرّب زوج واحد (الأساسي، الجديد) يكسرها كلها.",
-  "pinShiftThreatTitle": "نموذج التهديد والقيود",
   "pinShiftThreatBody": "• ليس تشفيرًا. إزاحة جمعية على طريقة قيصر بلا قوة تشفيرية — استخدم مدير كلمات مرور أو مفتاحًا عتاديًا للأسرار الحقيقية.\n• يجب أن يكون المتجه بطول رمز PIN (هنا {length}). أي متجه أقصر يقلّص فضاء المفاتيح إلى ما دون ‎10^{length}‎.\n• تسرّب رمز PIN الأساسي وبقي المتجه سريًا: أمام المهاجم ‎10^{length}‎ احتمالًا لرمز PIN المشتق — مثل رمز PIN عشوائي.\n• تسرّب زوج واحد (الأساسي، الجديد) يكشف المتجه كله بعملية طرح واحدة — وهذه خاصية أساسية لأي إزاحة جمعية.\n• عدة رموز جديدة دون أساسياتها تكشف الفروق الثنائية بين الأساسيات في كل خانة — وهذا خطر إذا كانت الأساسيات مترابطة (تواريخ، أرقام هواتف).\n• الخوارزمية علنية: المتجه وحده هو السر.",
   "@pinShiftThreatBody": {
     "placeholders": {
@@ -697,7 +479,6 @@
   "pinShiftUseBody": "• رموز PIN منخفضة أو متوسطة القيمة تُقفل بعد محاولات خاطئة قليلة (بطاقات، أقفال أبواب، تطبيقات محلية).\n• لا تريد حفظ رمز PIN منفصل لكل بطاقة أو كتابته.\n• أنت مستعد لتغيير رموز PIN الأساسية إذا احتمل تسرّب زوج (الأساسي، الجديد).",
   "pinShiftDontUseTitle": "متى لا تستخدمها",
   "pinShiftDontUseBody": "• الأسرار الحقيقية: كلمات مرور البنوك وعبارات البذرة والمفاتيح الخاصة — استخدم لها مدير كلمات مرور أو مفتاحًا عتاديًا.\n• أي شيء بلا حدّ لعدد المحاولات: التخمين هناك فوري.\n• عندما قد يعرف أحدٌ الأساسي والجديد معًا (العائلة، الزملاء، الشركاء السابقون).",
-  "pinLegacyBadge": "قديمة",
   "pinLegacyBanner": "أداة قديمة حلّت محلها PIN Shift. هي هنا فقط لاسترداد رموز PIN أُنشئت بسكربت pass_pin المؤرشف. تعمل في اتجاه واحد — لا يمكن فك أي شيء — والخانة التي يُعاد المرور بها تُخرج 0 بصمت.",
   "pinLegacyHow": "قناع من 8 أرقام يمرّ على سلسلة من 20 محرفًا. الرقم الأول يختار المحرف ‎1–9‎؛ وكل رقم تالٍ يتقدم بعدد مساوٍ من المحارف مع الالتفاف بعد 20. كل محرف يُزار يدخل في الناتج ويُستبدل بـ 0.",
   "pinLegacyNotPorted": "السكربت المؤرشف الآخر، ‏2_pass.py (FIDO2)، غير مُضمَّن: فهو لا يعمل ولن يطبع إلا قيمة عشوائية.",
@@ -717,11 +498,8 @@
   "pinLegacyInputLabel": "سلسلة من 20 محرفًا",
   "pinLegacyInputHelp": "تُتجاهل المسافات وعلامات الجدولة وفواصل الأسطر. وكل محرف آخر يُحسب واحدًا — حروف ورموز ورموز تعبيرية.",
   "pinLegacyInputBroken": "في السلسلة محرف تالف (بديل غير مقترن). امسح الحقل واكتبها من جديد.",
-  "pinLegacySectionOutput": "3 · الناتج",
   "pinLegacyReveal": "إظهار المسار",
   "pinLegacyRevealHelp": "يعرض الخانات المُزارة والسلسلة مع المحارف المختارة — وهذا يكشف القناع والسلسلة معًا.",
-  "pinLegacyOutputEmpty": "الناتج: غير جاهز بعد",
-  "pinLegacyIncomplete": "أدخل قناعًا من 8 أرقام وسلسلة من 20 محرفًا لرؤية الناتج.",
   "pinLegacyOutputSemantics": "الناتج: {chars}",
   "@pinLegacyOutputSemantics": {
     "placeholders": {
@@ -761,15 +539,8 @@
   "pinYkSourceLedgerHelp": "تأتي رموز PIN من إدخالات Ledger Passwords‏ yk-<serial>-pins وyk-<serial>-puk (وyk-<serial>-admin): تمامًا ما يكتبه الجهاز لهذه الأسماء.",
   "pinYkSourceMasterHelp": "القيم نفسها التي يعطيها yk-batch-secrets.py في وضع derived: ‏HMAC-SHA256 للمفتاح الرئيسي على yk-fleet/<serial>/<NN>. المفتاح الرئيسي والرقم التسلسلي نفساهما يعطيان دائمًا القيم نفسها في كل دفعة.",
   "pinYkSourceRandomHelp": "الأبجديات والأطوال نفسها التي يستخدمها yk-batch-secrets.py في وضع random، من المولّد العشوائي الآمن للنظام.",
-  "pinYkSectionSerials": "2 · الأرقام التسلسلية",
   "pinYkSerialsLabel": "الأرقام التسلسلية",
   "pinYkSerialsHelp": "رقم واحد أو أكثر، مفصولة بفواصل أو مسافات أو أسطر جديدة. أرقام ASCII فقط؛ تُستخدم تمامًا كما كُتبت.",
-  "pinYkSerialsCount": "عدد المفاتيح: {count}",
-  "@pinYkSerialsCount": {
-    "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
   "pinYkSerialsInvalid": "ليس رقمًا تسلسليًا (أرقام ASCII ‏0–9 فقط): {tokens}",
   "@pinYkSerialsInvalid": {
     "placeholders": {
@@ -800,7 +571,6 @@
       "serials": { "type": "String" }
     }
   },
-  "pinYkSectionPhases": "3 · التطبيقات المصغّرة",
   "pinYkPhasesHelp": "PIV ‏(00 رمز PIN، ‏14 رمز PUK) مضمَّن دائمًا. OpenPGP يضيف 23/24/25، وFIDO2 يضيف 34، وOATH يضيف 41، وOTP يضيف 45/46.",
   "pinYkOtpFromSerial": "رمز وصول OTP من الرقم التسلسلي",
   "pinYkOtpFromSerialHelp": "تحصل الفتحتان على الرقم التسلسلي مكمّلًا بأصفار حتى 12 رقمًا (‎38715242 → 000038715242‎). قابل للتوقع عن قصد: الرمز يمنع فقط إعادة برمجة الفتحة.",
@@ -821,16 +591,13 @@
   "pinYkSeparateAdminHelp": "يأخذ رمز Admin PIN لـ OpenPGP ‏(24) من yk-<serial>-admin بدل الإدخال المشترك ‎-pins.",
   "pinYkLedgerRest": "حقول لا يملؤها Ledger",
   "pinYkLedgerRestHelp": "25 (رمز إعادة تعيين OpenPGP) و41 (كلمة مرور OATH) تأتيان من مفتاح رئيسي أو عشوائيًا، كما في سكربت yubikey-fleet.",
-  "pinYkSectionMaster": "المفتاح الرئيسي",
   "pinYkMasterLabel": "المفتاح الرئيسي (الصق)",
   "pinYkMasterHint": "تُستخدم البايتات الخام للنص الملصوق (UTF-8) بعد حذف المسافات وفواصل الأسطر من الطرفين. لا يُفكّ ترميز hex: ‏64 محرف hex هي مفتاح من 64 بايت — تمامًا كما يقرأ سكربت الحاسوب ملف المفتاح.",
   "pinYkMasterMissing": "الصق المفتاح الرئيسي.",
   "pinYkMasterBroken": "في المفتاح محرف تالف (بديل غير مقترن). امسح الحقل والصقه من جديد.",
   "pinYkMasterTitle": "المفتاح الرئيسي",
   "pinYkMasterNeverStored": "يعيش المفتاح الرئيسي في هذا الحقل فقط ما دام التبويب مفتوحًا: لا يُحفظ ولا يُزامَن ولا يُرسَل، ويُمسح عندما يغادر التطبيق الشاشة، وعند مغادرة تبويب PIN، وبعد دقيقتين دون نشاط، وعند النقر على «مسح».",
-  "pinYkSectionResult": "4 · القيم",
   "pinYkNoSerials": "أدخل رقمًا تسلسليًا واحدًا أو أكثر.",
-  "pinYkGateBadSerials": "صحّح الأرقام التسلسلية أعلاه.",
   "pinYkGateNoSeed": "لا توجد بذرة في الذاكرة — أدخلها في PIN 24 أولًا.",
   "pinYkComputing": "جارٍ الحساب…",
   "pinYkComputeFailed": "تعذّر حساب القيم. حفاظًا على الأمان لا تعرض هذه الرسالة تفاصيل — تحقق من المدخلات وأعد المحاولة.",
@@ -873,7 +640,6 @@
   "pinYkLedgerProblemAscii": "محارف خارج ASCII القابلة للطباعة.",
   "pinYkLedgerProblemCsv": "يحتوي فاصلة أو علامة اقتباس أو مسافة طرفية أو = + - @ في البداية، ولا يستطيع CSV غير المقتبس حملها.",
   "pinYkWarnAdminShares": "رمز Admin PIN يأتي من الإدخال المشترك ‎-pins، أي أنه يساوي رمزي User وFIDO2 اللذين يُكتبان يوميًا. فعّل «إدخال منفصل للمسؤول» إذا لم يكن ذلك مقبولًا.",
-  "pinYkCopyCsv": "نسخ بصيغة CSV لمدير كلمات المرور (لا يستورده Bitwarden مباشرة)",
   "pinYkCopyCsvCaption": "الصيغة folder,name,field,value — سطر لكل سر، مثل yk-batch-secrets.py --bitwarden. لا يستطيع Bitwarden استيراد هذا التخطيط مباشرة: استخدمه قائمة تحقق لحقول NN في العنصر، أو حوّله أولًا.",
   "pinYkCsvConfirmTitle": "نسخ كل القيم بصيغة CSV؟",
   "pinYkCsvConfirmBody": "يحتوي ملف CSV على {count, plural, zero{0 قيم سرية} one{قيمة سرية واحدة} two{قيمتين سريتين} few{{count} قيم سرية} many{{count} قيمة سرية} other{{count} قيمة سرية}} بنص صريح. لا يستورده Bitwarden مباشرة — الصقه فقط حيث تحوّله أو تسجّله.",
@@ -883,7 +649,6 @@
     }
   },
   "pinYkCsvConfirm": "نسخ CSV",
-  "pinYkCsvRefusedTitle": "لم يُنسخ CSV",
   "pinYkCsvRefusedValues": "بعض القيم لا تناسب البطاقة أو لا يمكن نقلها في CSV غير مقتبس — راجع المشكلات المعلَّمة بالأحمر.",
   "pinYkCsvRefusedSerial": "لا يمكن كتابة رقم تسلسلي في CSV بأمان.",
   "pinYkCsvRefusedKeys": "تعذّر حساب بعض المفاتيح، فسيكون CSV ناقصًا.",
@@ -942,17 +707,13 @@
   "pinYkOtpNote": "رمز الوصول ليس رمز PIN: يُطلب فقط لتغيير إعداد الفتحة أو حذفه، ولا يمكن قراءته من البطاقة. أخذه من الرقم التسلسلي قابل للتوقع عن قصد (قرار yubikey-fleet في 2026-08-31).",
   "pin24AboutTitle": "حول PIN 24",
   "pin24AutoCompleteHint": "تكفي أول 4 أحرف من الكلمة ثم مسافة — يُكمَل باقي الكلمة تلقائيًا.",
-  "pin24PassphraseSet": "مُعيَّنة — تغيّر كل النتائج",
-  "pin24FromYubikey": "تحتاج أداة YubiKey إلى البذرة. أدخلها هنا — لا حاجة إلى اسم مستعار — ثم ارجع.",
   "pin24BackToYubikey": "العودة إلى YubiKey",
-  "pin24SeedKept": "تبقى بذرة هذه العبارة في الذاكرة لهذا التبويب (يمكن لأداة YubiKey استخدامها) حتى تمسحها أو تغادر التبويب.",
   "pinWipedClipboardToo": "{what} — وأُزيل النص الملصوق من الحافظة أيضًا",
   "pinClipboardNoteIos": "تبقى القيم المنسوخة على هذا الـ iPhone فقط — لا تُشارك مع أجهزتك الأخرى عبر الحافظة العامة — وتنتهي صلاحيتها في الحافظة بعد 60 ثانية.",
   "pinClipboardNoteAndroid": "تُعلَّم القيم المنسوخة بأنها حساسة (يخفيها Android 13 وما بعده في المعاينة، ولوحات المفاتيح التي تحترم هذا الوسم لا تحفظها في سجلها) وتُمسح بعد 60 ثانية إن بقيت في الحافظة. قد تنسخها مزامنة الحافظة (Samsung أو Phone Link أو حافظات لوحات المفاتيح السحابية) إلى أجهزة أخرى رغم ذلك.",
   "pinYkRandomLoseTitle": "مسح القيم العشوائية؟",
   "pinYkRandomLoseBody": "هذه القيم غير موجودة في أي مكان آخر. مغادرة هذه الأداة أو مسحها يزيلها نهائيًا — احفظها أولًا في مدير كلمات المرور إن كنت تحتاجها.",
   "pinYkRandomLoseConfirm": "امسح",
-  "pinYkRandomErasedLeft": "مُسحت قيم YubiKey العشوائية لأنك غادرت تبويب PIN.",
   "pinYkMasterOk": "طويل بما يكفي: {min} بايت على الأقل بعد القص.",
   "pinYkMasterShort": "قصير جدًا: يحتاج المفتاح الرئيسي إلى {min} بايت على الأقل بعد القص.",
   "pinYkProblemLengthExact": "الطول {length}؛ هذا الحقل يقبل {count} بالضبط.",
@@ -974,8 +735,6 @@
     }
   },
   "pinHiddenLastCharNote": "تُظهر الحقول المخفية آخر حرف تكتبه لبرهة، كما تفعل حقول كلمات المرور في النظام. لا يستطيع التطبيق إيقاف ذلك لكل حقل على حدة: على Android يتبع إعداد النظام «إظهار كلمات المرور»، ويفعل iOS ذلك دائمًا. النص الملصق لا يُعرض أبدًا.",
-  "pin24ImportTitle": "قائمة الأسماء المستعارة من نسخة احتياطية (اختياري)",
-  "pin24ImportHelp": "اختر نسخة احتياطية من Ledger Passwords ‏(.json، كما يحفظها passwords.ledger.com) لتختار الاسم المستعار ومجموعات أحرفه من قائمة بدل كتابتها. لا يُقرأ سوى الأسماء المستعارة ومجموعات الأحرف، وتبقى القائمة في الذاكرة فقط وتُمسح مع كل شيء آخر.",
   "pin24ImportFile": "استيراد القائمة من ملف",
   "pin24ImportBlocked": "استورد القائمة قبل إدخال عبارة البذرة: يرسل منتقي الملفات التطبيق إلى الخلفية، ويجب ألّا تبقى البذرة في الذاكرة خلال ذلك. امسح البذرة لتتمكن من الاستيراد.",
   "pin24ImportLoaded": "عدد الأسماء المستعارة في القائمة: {count}",
@@ -990,9 +749,7 @@
       "count": { "type": "int" }
     }
   },
-  "pin24ImportChoose": "اختيار اسم مستعار",
   "pin24ImportForget": "نسيان القائمة",
-  "pin24ImportChooseTitle": "اسم مستعار من القائمة",
   "pin24ImportErrorRead": "تعذّرت قراءة الملف. اختر نسخة احتياطية من Ledger Passwords ‏(.json).",
   "pin24ImportErrorTooLarge": "حجم الملف أكبر من 1 ميغابايت، لذا فهو ليس نسخة احتياطية لقائمة الأسماء المستعارة.",
   "pin24ImportErrorEmpty": "لا يحتوي الملف على أسماء مستعارة قابلة للاستخدام.",
@@ -1006,7 +763,6 @@
     }
   },
   "pin24ImportUseToggles": "استخدام المفاتيح",
-  "demoRibbon": "تجريبي",
   "keyboardDone": "تم",
   "pinShiftVectorSave": "حفظ على هذا الجهاز",
   "pinShiftVectorSaveReplace": "حفظ",
@@ -1029,13 +785,9 @@
   "pinShiftVectorSaveError": "تعذّر حفظ المتجه على هذا الجهاز. حاول مرة أخرى.",
   "pinShiftVectorDeleteError": "تعذّر حذف المتجه المحفوظ. حاول مرة أخرى.",
   "pinShiftSavedVectors": "المتجهات المحفوظة",
-  "pinShiftManual": "يدويًا",
-  "pinShiftAddVector": "إضافة",
   "pinShiftVaultChipSemantics": "{name}، من خزنة Bitwarden",
   "pinShiftSectionResultFor": "النتيجة · {name}",
-  "pinShiftVectorNamedTitle": "{name} · {length, plural, one{رقم واحد} two{رقمان} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}}",
   "pinShiftVectorNamedSemantics": "متجه الإزاحة المحفوظ «{name}»، {length, plural, one{رقم واحد} two{رقمان} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}}. لا يُعرض ولا يُقرأ بصوت عالٍ أبدًا.",
-  "pinShiftVectorEdit": "تعديل",
   "pinShiftVectorDeleteNamedTitle": "حذف «{name}»؟",
   "pinShiftFormNew": "متجه محفوظ جديد",
   "pinShiftFormEdit": "تعديل «{name}»",
@@ -1045,7 +797,6 @@
   "pinShiftNameTaken": "يوجد متجه محفوظ بهذا الاسم بالفعل.",
   "pinShiftVectorKeepHelp": "اتركه فارغًا للإبقاء على المتجه المحفوظ.",
   "pinShiftGenerate": "توليد متجه عشوائي",
-  "pinShiftGeneratedNote": "متجه عشوائي يظهر الآن فقط. انسخه إلى Bitwarden وإلى مخزنك المنفصل قبل الحفظ: بعد الحفظ لن يعرضه التطبيق أبدًا.",
   "pinShiftVectorsFull": "يمكن حفظ {max} متجهًا كحد أقصى.",
   "pinShiftVectorUpdatedSnack": "تم تحديث المتجه المحفوظ.",
   "pinShiftVectorsOtherAccount": "المتجهات المحفوظة مشفّرة بمفتاح حساب آخر (سُجّل الدخول بحساب آخر أو تغيّر مفتاح الحساب). لا يمكن فتحها هنا؛ احذفها لحفظ متجهات جديدة.",
@@ -1054,53 +805,14 @@
   "pinShiftVectorsDiscardTitle": "حذف كل المتجهات المحفوظة؟",
   "pinShiftVectorsDiscardBody": "لا يمكن فتحها بهذا الحساب، لذا ستُحذف من هذا الجهاز. لا تتأثر النسخ المحفوظة في أماكن أخرى.",
   "pinShiftVaultReadLabel": "متجهات من خزنة Bitwarden (تجريبي)",
-  "pinShiftVaultReadHelp": "يعرض أيضًا عناصر الخزنة التي تحتوي على حقل مخصص باسم «PIN Shift» (والأفضل أن يكون حقلًا مخفيًا)؛ ويصبح اسم العنصر اسم المتجه. تُنزَّل الخزنة من خادمك وتُفك على هذا الجهاز؛ وتبقى المتجهات في الذاكرة فقط ولا تُحفظ هنا.",
   "pinShiftVaultLoading": "جارٍ قراءة الخزنة…",
   "pinShiftVaultError": "تعذّرت قراءة خزنة Bitwarden.",
   "pinShiftVaultEmpty": "لا توجد عناصر في الخزنة تحتوي على حقل «PIN Shift».",
   "pinShiftVaultEntryHelp": "من خزنة Bitwarden الخاصة بك: قُرئ للتو ولا يُخزَّن على هذا الجهاز. لتغييره عدّل العنصر في Bitwarden.",
-  "pinShiftLengthSetBySaved": "يحدده المتجه المحفوظ المختار. لاستخدام طول آخر اختر «يدويًا» أو عدّل المتجه.",
-  "pinShiftRevealSaved": "إظهار رمز PIN الأساسي",
-  "pinShiftRevealHelpSaved": "معطّل (افتراضيًا): الناتج فقط. مفعّل: المُدخل + الناتج والتفصيل رقمًا برقم؛ ويبقى المتجه المحفوظ مخفيًا. يتعطّل في كل مرة يُمسح فيها التبويب.",
-  "pinShiftHiddenNoteSaved": "رمز PIN الأساسي مخفي، والمتجه المحفوظ لا يُعرض أبدًا. فعّل «إظهار رمز PIN الأساسي» أدناه لرؤية رمز PIN.",
-  "pinShiftFillPin": "أدخِل رمز PIN: {length, plural, one{رقم واحد} two{رقمان} few{{length} أرقام} many{{length} رقمًا} other{{length} رقم}} بالضبط.",
-  "@pinShiftFillPin": {
-    "placeholders": {
-      "length": { "type": "int" }
-    }
-  },
-  "securitySection": "الأمان",
-  "approveBiometricSetting": "المصادقة البيومترية لكل موافقة",
-  "approveBiometricSettingHelp": "‏Face ID أو Touch ID أو بصمة الإصبع قبل إرسال كل موافقة مباشرةً. الرفض لا يتطلبها أبدًا.",
   "approveBiometricReason": "أكّد للموافقة على تسجيل الدخول هذا",
-  "approveBiometricFailed": "لم تتم الموافقة: فشل التحقق البيومتري أو أُلغي. لم يُرسَل أي شيء.",
-  "approveBiometricUnavailable": "لم تتم الموافقة: المصادقة البيومترية غير متاحة. أعِدّ Face ID أو Touch ID أو بصمة الإصبع، أو أوقف «المصادقة البيومترية لكل موافقة» في الإعدادات.",
-  "approveBlockedCaptured": "«موافقة» غير متاحة أثناء تسجيل الشاشة أو نسخها أو عرضها عبر AirPlay. «رفض» يعمل كالمعتاد.",
-  "approveBiometricLockedOut": "لم تتم الموافقة: المصادقة البيومترية مقفلة أو غير متاحة. إذا قُفل Face ID أو Touch ID أو مستشعر البصمة بعد محاولات كثيرة، فاقفل الهاتف وافتحه برمز الدخول، ثم أعد المحاولة. لم يُرسل أي شيء.",
   "biometricLockedOutAlert": "قُفل Face ID أو Touch ID أو مستشعر البصمة بعد محاولات كثيرة. اقفل الهاتف وافتحه برمز الدخول لاستخدامه مجددًا.",
   "securityTurnOffReason": "أكّد لإيقاف هذه الحماية",
-  "lockOnFoldSetting": "القفل عند إغلاق الهاتف",
-  "lockOnFoldSettingHelp": "إغلاق الهاتف يقفل التطبيق فورًا مهما كانت مهلة القفل التلقائي. فتحه مجددًا يتطلب Touch ID.",
-  "wipePinOnFoldSetting": "مسح PIN عند إغلاق الهاتف",
-  "wipePinOnFoldSettingHelp": "إغلاق الهاتف يمسح كل مدخلات أدوات PIN ونتائجها.",
   "pinWipedFolded": "تم مسح أدوات PIN عند إغلاق الهاتف",
-  "styleSection": "النمط",
-  "verifyPhraseHelp": "طابِق هذه الكلمات مع الكلمات المعروضة على الجهاز الذي يسجّل الدخول.",
-  "approveAsksTouchId": "الموافقة تطلب Touch ID",
-  "approveAsksBiometrics": "الموافقة تطلب التحقق بالقياسات الحيوية",
-  "requestsExpireHint": "تنتهي صلاحية الطلبات بعد 5 دقائق. لا توافق إلا على طلب بدأته بنفسك.",
-  "requestedAgo": "طُلب {ago}",
-  "requestTableDevice": "الجهاز",
-  "requestTableAddress": "العنوان",
-  "requestTableTimeLeft": "الوقت المتبقي",
-  "listWaiting": "{count, plural, =0{لا طلبات دخول بانتظارك} =1{طلب دخول واحد بانتظارك} =2{طلبا دخول بانتظارك} few{{count} طلبات دخول بانتظارك} many{{count} طلب دخول بانتظارك} other{{count} طلب دخول بانتظارك}}",
-  "verifyIsThisYou": "هل هذا أنت؟",
-  "verifySameWords": "هل الكلمات نفسها على شاشتك الأخرى؟",
-  "approveYes": "نعم، موافقة",
-  "denyNo": "لا، رفض",
-  "pinShiftMoreLink": "الاتجاه والملاحظات ونموذج التهديد",
-  "historyPaneHint": "طلبات الدخول التي أجبت عنها. لا شيء هنا يحتاج إلى قرار.",
-  "requestTableAnswer": "الرد",
   "tabRequests": "الطلبات",
   "tabPin": "PIN",
   "tabSettings": "الإعدادات",
@@ -1120,10 +832,8 @@
   "reqCheckNow": "تحقّق الآن",
   "reqTryAgain": "حاول مجددًا",
   "reqDemoPill": "تجريبي",
-  "reqPaceBanner": "طلبات في الوقت نفسه: {count} — واحد فقط قد يكون لك",
   "reqDenyAll": "رفض الكل",
   "reqAccountBanner": "ربما يحاول شخص ما الدخول",
-  "reqAccountDetail": "طلبات مرفوضة خلال 10 دقائق: {count}.",
   "reqSecure": "تأمين",
   "reqWaiting": "بانتظار · {count}",
   "reqAnsweredToday": "تمت الإجابة · اليوم",
@@ -1155,11 +865,8 @@
   "verifyDevice": "الجهاز",
   "verifyNetwork": "الشبكة",
   "verifyNoApprovals": "لا موافقات بعد",
-  "verifyApprovalsCount": "الموافقات: {count}",
-  "verifyDenialsCount": "مرفوضة: {count}",
   "verifyPace": "{index} من {count} في الوقت نفسه — واحد فقط قد يكون لك",
   "bandSeenBefore": "عنوان IP معروف",
-  "bandSeenReason": "الموافقات من هنا: {count}",
   "bandNewIp": "عنوان IP جديد",
   "bandNewReason": "أول تسجيل دخول من هذا العنوان",
   "bandDeniedBefore": "رُفض من هنا سابقًا",
@@ -1178,7 +885,6 @@
   "bandExpiredReason": "انتهت المهلة في {time}. ابدأ من جديد على الجهاز الآخر.",
   "bandA11yCaution": "تنبيه",
   "bandA11yWarning": "تحذير",
-  "bandTimeLeftA11y": "متبقٍ {minutes} د {seconds} ث",
   "dockHint": "وافق فقط إذا بدأت تسجيل الدخول هذا",
   "dockLockedHint": "اكتب الكلمة {number} لتفعيل الموافقة",
   "dockDeny": "رفض",
@@ -1212,9 +918,7 @@
   "secureReviewDevices": "مراجعة الأجهزة",
   "secureDeauthorize": "إنهاء جميع الجلسات",
   "secureFooter": "يفتح كلٌّ منها خزنتك على الويب في المتصفح.",
-  "denyAllTitle": "رفض جميع الطلبات ({count})؟",
   "denyAllBody": "استخدم هذا إذا لم تبدأ أيًا منها.",
-  "denyAllAction": "رفض الكل ({count})",
   "histTitle": "السجل",
   "histFilterAll": "الكل",
   "histApproved": "موافق عليه",
@@ -1233,7 +937,6 @@
   "histPhrase": "العبارة",
   "histFromIpNow": "من هذا العنوان الآن",
   "histIpCounts": "مرفوضة {denied} · موافق عليها {approved}",
-  "histWaitingFromIp": "طلبات بانتظار من هذا العنوان: {count}",
   "histWasntMe": "لم أكن أنا…",
   "histSignalNew": "عنوان IP جديد · أول تسجيل دخول منه",
   "histSignalSeen": "عنوان IP معروف",
@@ -1243,7 +946,6 @@
   "histChooseTitle": "اختر إدخالًا من اليسار",
   "histEmpty": "لا توجد طلبات مُجابة بعد",
   "lockTitle": "Vault Approver مقفل",
-  "lockWaiting": "طلبات بانتظار: {count}",
   "lockUnlockWith": "فتح القفل باستخدام {method}",
   "lockSideButton": "ضع إصبعك على الزر الجانبي",
   "devExtension": "إضافة {brand}",
@@ -1297,7 +999,6 @@
   "setLicenses": "التراخيص",
   "setSyncOn": "مفعّل",
   "setSyncOff": "متوقف",
-  "setDuoSection": "عند إغلاق الهاتف",
   "biometricFingerprintStart": "بصمة الإصبع",
   "histChooseBelow": "اختر إدخالًا أدناه",
   "pinIntro": "يعمل دون اتصال. تبقى القيم مخفية وتُمسح عند مغادرتك.",
@@ -1313,8 +1014,6 @@
   "pinScreenshotTaken": "تم التقاط لقطة شاشة. قد تُظهر قيم PIN.",
   "pinWipeNow": "امسح الآن",
   "pinWipedLeft": "مُسحت أدوات PIN عند مغادرتك.",
-  "pinWipeAllTitle": "مسح كل أدوات PIN؟",
-  "pinWipeAllBody": "تُمسح كل القيم والنتائج في هذا القسم.",
   "pinChooseToolLeft": "اختر أداة على اليسار",
   "pinSectionLearn": "تعرّف أكثر",
   "pinSectionOptions": "الخيارات",
@@ -1326,7 +1025,6 @@
   "pinCopiedClears": "نُسخ · يُمسح خلال 60 ث",
   "pinCopyClearsNote": "يُمسح المنسوخ من الحافظة بعد 60 ث.",
   "pinUpdatesAsYouType": "يتحدّث أثناء الكتابة",
-  "pinSeedInMemoryShort": "عبارة البذرة في الذاكرة",
   "setupUiContinue": "متابعة",
   "setupUiStepOf": "الخطوة {step} من {total}",
   "setupUiTagline": "وافق على عمليات تسجيل الدخول إلى Bitwarden من هاتفك.",
@@ -1495,7 +1193,6 @@
   "biometricLockedOutAlertFor": "قُفل {method} بعد محاولات كثيرة. اقفل الهاتف وافتحه برمز الدخول لاستخدامه مجددًا.",
   "secureFooterSafari": "يفتح كلٌّ منها خزنتك على الويب في Safari.",
   "histAnswerSeconds": "{count} ث",
-  "lockWaitingN": "{count, plural, zero{لا طلبات بانتظار} one{طلب واحد بانتظار} two{طلبان بانتظار} few{{count} طلبات بانتظار} many{{count} طلبًا بانتظار} other{{count} طلب بانتظار}}",
   "lockWaitingCount": "{count, plural, zero{لا طلبات بانتظار} one{طلب واحد بانتظار} two{طلبان بانتظار} few{{count} طلبات بانتظار} many{{count} طلبًا بانتظار} other{{count} طلب بانتظار}}",
   "lockMethodUnavailable": "{method} غير متاح. فعّله في إعدادات الجهاز.",
   "setApproveFooterMethod": "يُطلب {method} مباشرةً قبل كل موافقة.",
