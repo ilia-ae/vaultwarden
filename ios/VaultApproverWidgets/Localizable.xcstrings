@@ -1,123 +1,188 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Awaiting approval" : {
+    "%@ left" : {
+      "comment" : "Dynamic Island, expanded: %@ is the countdown to the soonest expiry, e.g. 4:32.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "بانتظار الموافقة"
+            "value" : "متبقٍ %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ожидает подтверждения"
+            "value" : "Осталось %@"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "等待批准"
+            "value" : "剩余 %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "等待批准"
+            "value" : "剩余 %@"
           }
         }
       }
     },
-    "Expired" : {
+    "%lld sign-in requests" : {
+      "comment" : "Live Activity title: how many sign-in requests wait. Nothing else about them is shown.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "منتهي الصلاحية"
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld طلبات تسجيل دخول"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld طلب تسجيل دخول"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "طلب تسجيل دخول واحد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld طلب تسجيل دخول"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "طلبا تسجيل دخول"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "لا توجد طلبات تسجيل دخول"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sign-in request"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sign-in requests"
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Истёк"
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запроса на вход"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запросов на вход"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запрос на вход"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запроса на вход"
+                }
+              }
+            }
           }
         },
         "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已过期"
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个登录请求"
+                }
+              }
+            }
           }
         },
         "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已过期"
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld 个登录请求"
+                }
+              }
+            }
           }
         }
       }
     },
-    "Login requests" : {
+    "Check in the app · %@" : {
+      "comment" : "Lock Screen Live Activity, second line: %@ is the countdown, e.g. 4:32.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "طلبات تسجيل الدخول"
+            "value" : "تحقّق في التطبيق · %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запросы на вход"
+            "value" : "Проверьте в приложении · %@"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录请求"
+            "value" : "请在应用内核对 · %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "登录请求"
-          }
-        }
-      }
-    },
-    "Login requests: %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "طلبات تسجيل الدخول: %lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запросы на вход: %lld"
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录请求：%lld"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "登录请求：%lld"
+            "value" : "请在应用内核对 · %@"
           }
         }
       }
     },
     "Open" : {
+      "comment" : "Dynamic Island, expanded: the button that opens the app.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -146,13 +211,104 @@
         }
       }
     },
-    "Opens the pending login requests in Vault Approver." : {
+    "Open to check" : {
+      "comment" : "Home Screen widget, second line. The widget shows no count: open the app to see.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يفتح طلبات تسجيل الدخول المعلّقة في Vault Approver."
+            "value" : "افتح للتحقّق"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте и проверьте"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开查看"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开查看"
+          }
+        }
+      }
+    },
+    "Opens behind %@" : {
+      "comment" : "Control Center control, second line: %@ is Touch ID or Face ID (not translated).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح بعد %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откроется после %@"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经 %@ 验证后打开"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经 %@ 验证后打开"
+          }
+        }
+      }
+    },
+    "Opens behind the app lock" : {
+      "comment" : "Control Center control, second line, when the kind of biometry is unknown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح بعد فتح القفل"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откроется после разблокировки"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁后打开"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁后打开"
+          }
+        }
+      }
+    },
+    "Opens the waiting sign-in requests in Vault Approver." : {
+      "comment" : "Description of the widget, the control and the shortcut in the system's galleries.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح طلبات تسجيل الدخول المنتظرة في Vault Approver."
           }
         },
         "ru" : {
@@ -175,7 +331,68 @@
         }
       }
     },
+    "Sign-in request expired" : {
+      "comment" : "Live Activity once the soonest request ran out of time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "انتهت صلاحية طلب تسجيل الدخول"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос на вход истёк"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录请求已过期"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录请求已过期"
+          }
+        }
+      }
+    },
+    "Sign-in requests" : {
+      "comment" : "Name of the widget, the control and the shortcut: what they open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "طلبات تسجيل الدخول"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросы на вход"
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录请求"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录请求"
+          }
+        }
+      }
+    },
     "Time left" : {
+      "comment" : "VoiceOver label of the countdown ring.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -200,39 +417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "剩余时间"
-          }
-        }
-      }
-    },
-    "Vault Approver" : {
-      "extractionState" : "manual",
-      "shouldTranslate" : false
-    },
-    "Verify and decide only in the app" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "التحقق والقرار داخل التطبيق فقط"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сверка и решение — только в приложении"
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅在应用内核对并决定"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅在应用内核对并决定"
           }
         }
       }

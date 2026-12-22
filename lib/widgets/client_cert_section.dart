@@ -6,14 +6,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../glass.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/service_providers.dart';
 import '../services/client_cert_service.dart';
-import '../theme/app_tokens.dart';
+import '../theme/ds.dart';
+import '../theme/ds_setup.dart';
+import '../ui/kit/controls.dart';
+import '../ui/kit/overlays.dart';
+import '../ui/kit/signal.dart';
+import '../ui/kit/surface.dart';
+import '../ui/setup/setup_frame.dart';
+import '../ui/setup/setup_rows.dart';
 import '../utils/error_formatter.dart';
 import '../utils/external_picker.dart';
-import 'control_id.dart';
 
 /// A certificate file chosen by the user.
 class PickedCertificateFile {
@@ -103,10 +108,40 @@ String certificateDisplayName(String dn) {
   return dn;
 }
 
-/// "Client certificate (mTLS)" row for one server (F1, A14): shows the
-/// stored certificate (subject, issuer, expiry with a warning under 30 days)
-/// and imports, replaces or removes it. Certificates are stored per origin
-/// (`scheme://host:port`) of [serverUrl].
+/// What the certificate of one server looks like now (RD-61b).
+enum ClientCertState {
+  loading,
+
+  /// No (valid) server URL yet: nothing to attach a certificate to.
+  needsUrl,
+  none,
+
+  /// None stored, and the server just asked for one.
+  required,
+  valid,
+
+  /// Fewer than 30 days left (caution).
+  expiringSoon,
+
+  /// Past its end date (danger).
+  expired,
+}
+
+/// The client certificate (mTLS) of one server (F1, A14), in two looks:
+///
+/// * with [onOpen] — the Setup server step's row (B18): `doc.badge`, the
+///   certificate's name, its state on a second line (caution chip "Expires
+///   in 9 days", danger chip "Expired" / "Server asks for a certificate"),
+///   chevron; a tap opens the certificate page;
+/// * without — the certificate page (B19, and Settings › Account & server):
+///   a status row (tile + state word + date), "Issued to" / "Issued by", then
+///   "Import / Replace certificate…" and "Remove certificate" (asks first),
+///   the result of the last action and a footer.
+///
+/// Certificates are stored per origin (`scheme://host:port`) of
+/// [serverUrl]. Importing picks a .p12/.pfx and asks for its password in a
+/// sheet (`input_cert_password`); a wrong password or a bad file stays in
+/// the sheet with an inline error.
 class ClientCertificateSection extends ConsumerStatefulWidget {
   const ClientCertificateSection({
     super.key,
@@ -115,18 +150,27 @@ class ClientCertificateSection extends ConsumerStatefulWidget {
     this.highlight = false,
     this.margin,
     this.onChanged,
+    this.onOpen,
+    this.fixedInfo,
   });
 
   /// Server URL as entered/stored; null or invalid = "enter the URL first".
   final String? serverUrl;
   final bool enabled;
 
-  /// Draws attention to the row (the server just demanded a certificate).
+  /// The server just demanded a certificate (shown when none is stored).
   final bool highlight;
   final EdgeInsetsGeometry? margin;
 
   /// Called after a successful import or removal.
   final VoidCallback? onChanged;
+
+  /// Shows the compact row (B18) that calls this when tapped.
+  final VoidCallback? onOpen;
+
+  /// Shows this certificate without reading or writing the keychain (demo
+  /// builds and store screenshots); every action is off.
+  final ClientCertificateInfo? fixedInfo;
 
   @override
   ConsumerState<ClientCertificateSection> createState() =>
@@ -143,10 +187,12 @@ class _ClientCertificateSectionState
   bool _busy = false;
   int _generation = 0;
 
-  /// Result of the last action, shown inside the card: in Settings the row
-  /// sits in a modal sheet, which would cover a SnackBar.
+  /// Result of the last action, shown with the certificate: in Settings the
+  /// page may sit in a sheet, which would cover a SnackBar.
   String? _status;
   bool _statusIsError = false;
+
+  bool get _fixed => widget.fixedInfo != null;
 
   static String? _originOf(String? url) {
     if (url == null) return null;
@@ -164,6 +210,11 @@ class _ClientCertificateSectionState
   @override
   void initState() {
     super.initState();
+    if (_fixed) {
+      _info = widget.fixedInfo;
+      _origin = _originOf(widget.serverUrl) ?? '';
+      return;
+    }
     _changes = _service.changes.listen((origin) {
       if (origin == _origin && mounted) setState(() => unawaited(_reload()));
     });
@@ -174,6 +225,10 @@ class _ClientCertificateSectionState
   @override
   void didUpdateWidget(covariant ClientCertificateSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_fixed) {
+      _info = widget.fixedInfo;
+      return;
+    }
     final origin = _originOf(widget.serverUrl);
     if (origin != _origin) {
       _origin = origin;
@@ -221,9 +276,16 @@ class _ClientCertificateSectionState
     });
   }
 
+  /// The half of the unfolded Duo that holds this section (R8).
+  Offset? _anchor() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    return box.localToGlobal(box.size.center(Offset.zero));
+  }
+
   Future<void> _import() async {
     final origin = _origin;
-    if (origin == null || _busy) return;
+    if (origin == null || _busy || _fixed) return;
     final l = AppLocalizations.of(context)!;
     setState(() {
       _busy = true;
@@ -254,32 +316,30 @@ class _ClientCertificateSectionState
         );
         return;
       }
-      // The dialog shows its own progress; the row stays calm behind it.
+      // The sheet shows its own progress; the page stays calm behind it.
       setState(() => _busy = false);
       ClientCertificateInfo? imported;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => CertificatePasswordDialog(
-          fileName: file!.name,
-          onSubmit: (password) async {
-            try {
-              imported = await _service.importCertificate(
-                serverUrl: origin,
-                pkcs12: bytes,
-                password: password,
-              );
-              return null;
-            } on ClientCertException catch (e) {
-              return formatError(e, l);
-            } catch (e) {
-              return formatError(e, l);
-            }
-          },
-        ),
+      await showCertificatePasswordSheet(
+        context,
+        fileName: file.name,
+        anchorPoint: _anchor(),
+        onSubmit: (password) async {
+          try {
+            imported = await _service.importCertificate(
+              serverUrl: origin,
+              pkcs12: bytes,
+              password: password,
+            );
+            return null;
+          } on ClientCertException catch (e) {
+            return formatError(e, l);
+          } catch (e) {
+            return formatError(e, l);
+          }
+        },
       );
       wipeCertificateBytes(bytes);
-      // Closing the dialog hands focus back to the URL field; don't let that
+      // Closing the sheet hands focus back to the URL field; don't let that
       // pop the keyboard up.
       FocusManager.instance.primaryFocus?.unfocus();
       final info = imported;
@@ -294,30 +354,20 @@ class _ClientCertificateSectionState
 
   Future<void> _remove() async {
     final origin = _origin;
-    if (origin == null || _busy) return;
+    if (origin == null || _busy || _fixed) return;
     final l = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.clientCertRemoveTitle),
-        content: Text(l.clientCertRemoveMessage(origin)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.clientCertRemove),
-          ),
-        ],
-      ),
+    final confirmed = await showDsAlert(
+      context,
+      title: l.clientCertRemoveTitle,
+      message: l.clientCertRemoveMessage(origin),
+      cancelLabel: l.cancel,
+      actionLabel: l.clientCertRemove,
+      destructive: true,
+      cancelIdentifier: 'btn_cert_remove_cancel',
+      actionIdentifier: 'btn_cert_remove_confirm',
+      anchorPoint: _anchor(),
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() {
       _busy = true;
       _status = null;
@@ -335,211 +385,319 @@ class _ClientCertificateSectionState
     }
   }
 
+  ClientCertState get _state {
+    final info = _info;
+    if (_loading) return ClientCertState.loading;
+    if (_origin == null) return ClientCertState.needsUrl;
+    if (info == null) {
+      return widget.highlight ? ClientCertState.required : ClientCertState.none;
+    }
+    if (info.isExpired()) return ClientCertState.expired;
+    if (info.isExpiringSoon()) return ClientCertState.expiringSoon;
+    return ClientCertState.valid;
+  }
+
+  String _name(AppLocalizations l, ClientCertificateInfo info) =>
+      info.commonName ??
+      (info.subject == null
+          ? l.clientCertUnnamed
+          : certificateDisplayName(info.subject!));
+
+  /// The state word (headline) and its date line.
+  (String word, String? detail) _words(
+      AppLocalizations l, ClientCertState state) {
+    final info = _info;
+    final end = info?.notAfter;
+    final date = end == null ? null : formatCertificateDate(context, end);
+    return switch (state) {
+      ClientCertState.loading => (l.setClientCert, null),
+      ClientCertState.needsUrl => (l.clientCertNeedsUrl, null),
+      ClientCertState.none => (l.setupUiCertNone, l.setupUiCertNoneHint),
+      ClientCertState.required => (
+          l.setupUiCertRequired,
+          l.setupUiCertRequiredHint
+        ),
+      ClientCertState.valid => (
+          l.setCertValid,
+          date == null ? null : l.clientCertValidUntil(date)
+        ),
+      ClientCertState.expiringSoon => (
+          l.setupUiCertExpiresIn(_daysLeft(info!)),
+          date == null ? null : l.clientCertValidUntil(date)
+        ),
+      ClientCertState.expired => (
+          l.setupUiCertExpired,
+          date == null ? null : l.clientCertExpired(date)
+        ),
+    };
+  }
+
+  static int _daysLeft(ClientCertificateInfo info) {
+    final days = info.timeLeft()?.inDays ?? 0;
+    return days < 0 ? 0 : days;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final body = widget.onOpen != null ? _row(context) : _page(context);
+    final margin = widget.margin;
+    return margin == null ? body : Padding(padding: margin, child: body);
+  }
+
+  // ── B18: the row on the server step ──
+
+  Widget _row(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final palette = AppTokens.of(context).palette;
-    // Status icons in the text-safe tones (≥ 3:1 on white, FIN-P11).
-    final warning = palette.pinWarningText;
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final state = _state;
     final info = _info;
-    final hasOrigin = _origin != null;
-    final canAct = widget.enabled && hasOrigin && !_busy && !_loading;
+    final (word, _) = _words(l, state);
+    final title = info == null
+        ? (state == ClientCertState.needsUrl || state == ClientCertState.loading
+            ? l.setClientCert
+            : l.setupUiCertNone)
+        : _name(l, info);
+    final Widget? second = switch (state) {
+      ClientCertState.loading => null,
+      ClientCertState.needsUrl => Text(l.clientCertNeedsUrl,
+          style: ds.text.footnote.copyWith(color: c.label2)),
+      ClientCertState.none => null,
+      ClientCertState.required => DsChip(ChipKind.deniedBefore, word),
+      ClientCertState.expired => DsChip(ChipKind.deniedBefore, word),
+      ClientCertState.expiringSoon => DsChip(ChipKind.newIp, word),
+      ClientCertState.valid => Text(_words(l, state).$2 ?? word,
+          style: ds.text.footnote.copyWith(color: c.label2)),
+    };
+    final canOpen = _origin != null && widget.enabled;
+    return SetupGroup(children: [
+      SetupRow(
+        identifier: 'btn_cert_open',
+        minHeight: DsSetupSize.certRow,
+        dimWhenInactive: false,
+        onTap: canOpen ? widget.onOpen : null,
+        semanticLabel: [
+          l.setClientCert,
+          title,
+          if (second != null && state != ClientCertState.needsUrl) word,
+          if (state == ClientCertState.needsUrl) l.clientCertNeedsUrl,
+        ].join(', '),
+        leading: Glyph(AppGlyph.docBadge, size: 20, color: c.label2),
+        title: Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ds.text.body.copyWith(color: c.label)),
+        subtitle: second == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: DsSize.s4),
+                child: Semantics(identifier: 'text_cert_expiry', child: second),
+              ),
+        trailing: state == ClientCertState.loading
+            ? const DsSpinner(size: 17)
+            : canOpen
+                ? const SetupChevron()
+                : null,
+      ),
+    ]);
+  }
 
-    final expired = info?.isExpired() ?? false;
-    final expiringSoon = !expired && (info?.isExpiringSoon() ?? false);
+  // ── B19: the certificate page ──
 
-    final IconData icon;
-    final Color iconColor;
-    if (info == null) {
-      icon = Icons.badge_outlined;
-      iconColor = widget.highlight ? cs.error : cs.onSurfaceVariant;
-    } else if (expired) {
-      icon = Icons.gpp_bad_outlined;
-      iconColor = cs.error;
-    } else if (expiringSoon) {
-      icon = Icons.gpp_maybe_outlined;
-      iconColor = warning;
-    } else {
-      icon = Icons.verified_user_outlined;
-      iconColor = palette.successText;
-    }
+  Widget _page(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final state = _state;
+    final info = _info;
+    final (word, detail) = _words(l, state);
+    final canAct =
+        widget.enabled && _origin != null && !_busy && !_loading && !_fixed;
 
-    final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: cs.onSurfaceVariant,
-    );
-    final lines = <Widget>[];
-    if (_loading) {
-      lines.add(const Padding(
-        padding: EdgeInsets.only(top: 6),
-        child: SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 2),
+    final (SignalKind kind, AppGlyph glyph, Color wordColor) = switch (state) {
+      ClientCertState.loading ||
+      ClientCertState.needsUrl ||
+      ClientCertState.none =>
+        (SignalKind.neutral, AppGlyph.docBadge, c.label),
+      ClientCertState.valid => (
+          SignalKind.neutral,
+          AppGlyph.shieldCheck,
+          c.label
         ),
-      ));
-    } else if (!hasOrigin) {
-      lines.add(Text(l.clientCertNeedsUrl, style: secondary));
-    } else if (info == null) {
-      lines.add(Text(l.clientCertNone, style: secondary));
-    } else {
-      final name = info.commonName ??
-          (info.subject == null
-              ? l.clientCertUnnamed
-              : certificateDisplayName(info.subject!));
-      lines.add(Text(
-        name,
-        style: theme.textTheme.bodyMedium,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ));
-      final issuer = info.issuer;
-      if (issuer != null && issuer.isNotEmpty) {
-        lines.add(Text(
-          l.clientCertIssuedBy(certificateDisplayName(issuer)),
-          style: secondary,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ));
-      }
-      final notAfter = info.notAfter;
-      if (notAfter != null) {
-        final date = formatCertificateDate(context, notAfter);
-        final String text;
-        final Color color;
-        if (expired) {
-          text = l.clientCertExpired(date);
-          color = cs.error;
-        } else if (expiringSoon) {
-          final days = info.timeLeft()!.inDays;
-          text = l.clientCertExpiresSoon(days, date);
-          color = warning;
-        } else {
-          text = l.clientCertValidUntil(date);
-          color = cs.onSurfaceVariant;
-        }
-        lines.add(Semantics(
-          identifier: 'text_cert_expiry',
-          child: Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: expired || expiringSoon
-                  ? AppTokens.of(context).text.semibold
-                  : null,
+      ClientCertState.expiringSoon => (
+          SignalKind.caution,
+          AppGlyph.triangleExclamation,
+          c.caution
+        ),
+      ClientCertState.required || ClientCertState.expired => (
+          SignalKind.danger,
+          AppGlyph.octagonX,
+          c.danger
+        ),
+    };
+
+    final statusRow = Semantics(
+      container: true,
+      liveRegion: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DsSetupSize.certStatusRow),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: setupInset(context), vertical: DsSize.s8),
+          child: Row(children: [
+            if (state == ClientCertState.loading)
+              const SizedBox.square(
+                dimension: DsSetupSize.factTile,
+                child: Center(child: DsSpinner(size: 20)),
+              )
+            else
+              ExcludeSemantics(
+                child:
+                    SignalTile(kind, size: DsSetupSize.factTile, glyph: glyph),
+              ),
+            const SizedBox(width: DsSize.s12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(word,
+                      style: ds.text.headline.copyWith(color: wordColor)),
+                  if (detail != null)
+                    Semantics(
+                      identifier: 'text_cert_expiry',
+                      child: Text(detail,
+                          style: ds.text.footnote.copyWith(color: c.label2)),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ));
-      }
-    }
+          ]),
+        ),
+      ),
+    );
+
+    final issuer = info?.issuer;
+    final first = <Widget>[
+      statusRow,
+      if (info != null) _ValueLine(l.setupUiCertIssuedTo, _name(l, info)),
+      if (info != null && issuer != null && issuer.isNotEmpty)
+        _ValueLine(l.setupUiCertIssuedBy, certificateDisplayName(issuer)),
+    ];
+
+    final actions = <Widget>[
+      SetupRow(
+        identifier: 'btn_cert_import',
+        onTap: canAct ? _import : null,
+        dimWhenInactive: !_fixed,
+        title: Text(
+          info == null ? l.setupUiCertImport : l.setupUiCertReplace,
+          style: ds.text.body.copyWith(color: c.tint),
+        ),
+        trailing: _busy ? const DsSpinner(size: 17) : null,
+      ),
+      if (info != null)
+        SetupRow(
+          identifier: 'btn_cert_remove',
+          onTap: canAct ? _remove : null,
+          dimWhenInactive: !_fixed,
+          title: Text(l.setupUiCertRemove,
+              style: ds.text.body.copyWith(color: c.danger)),
+        ),
+    ];
 
     final status = _status;
-    if (status != null && hasOrigin) {
-      lines.add(Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Semantics(
-          identifier: 'text_cert_status',
-          liveRegion: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                _statusIsError
-                    ? Icons.error_outline
-                    : Icons.check_circle_outline,
-                size: 16,
-                color: _statusIsError ? cs.error : palette.successText,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  status,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: _statusIsError ? cs.error : cs.onSurface,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SetupGroup(children: first),
+        const SizedBox(height: DsSize.s24),
+        SetupGroup(children: actions),
+        if (status != null && _origin != null)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+                start: setupInset(context),
+                end: setupInset(context),
+                top: DsSize.s8),
+            child: _statusIsError
+                ? SetupLine.error(context, status,
+                    identifier: 'text_cert_status')
+                : SetupLine(
+                    text: status,
+                    glyph: AppGlyph.circleCheck,
+                    color: c.success,
+                    textColor: c.label,
+                    live: true,
+                    identifier: 'text_cert_status',
                   ),
-                ),
-              ),
-            ],
           ),
-        ),
-      ));
-    }
+        SetupFooter(l.setupUiCertKeychain),
+      ],
+    );
+  }
+}
 
-    return ContentCard(
-      margin: widget.margin,
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 8),
-      borderColor: widget.highlight && info == null ? cs.error : null,
-      borderWidth: widget.highlight && info == null ? 1.5 : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(icon, color: iconColor),
+/// "Issued to · alex@example.com": `body` label, `body` `label2` value.
+class _ValueLine extends StatelessWidget {
+  const _ValueLine(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return Semantics(
+      container: true,
+      label: '$label, $value',
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DsSize.rowSettings),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: setupInset(context), vertical: 10),
+          child: Row(children: [
+            Text(label, style: ds.text.body.copyWith(color: c.label)),
+            const SizedBox(width: DsSize.s16),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: ds.text.body.copyWith(color: c.label2),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.clientCertTitle, style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 2),
-                    ...lines,
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 4,
-            children: [
-              if (info != null)
-                Semantics(
-                  identifier: 'btn_cert_remove',
-                  child: TextButton(
-                    style: TextButton.styleFrom(foregroundColor: cs.error),
-                    onPressed: canAct ? _remove : null,
-                    child: Text(l.clientCertRemove),
-                  ),
-                ),
-              Semantics(
-                identifier: 'btn_cert_import',
-                child: TextButton.icon(
-                  onPressed: canAct ? _import : null,
-                  icon: _busy
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          info == null ? Icons.file_open_outlined : Icons.sync,
-                          size: 18,
-                        ),
-                  label: Text(
-                      info == null ? l.clientCertImport : l.clientCertReplace),
-                ),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ]),
+        ),
       ),
     );
   }
 }
 
-/// Asks for the .p12/.pfx password and validates/imports inside the dialog:
-/// a wrong password or an unusable file shows an inline error and the
-/// dialog stays open. [onSubmit] returns null on success (the dialog
-/// closes) or the error text.
-class CertificatePasswordDialog extends StatefulWidget {
-  const CertificatePasswordDialog({
+/// Asks for the .p12/.pfx password in a medium sheet (§5.19) and imports
+/// inside it: a wrong password or an unusable file shows an inline error
+/// and the sheet stays. [onSubmit] returns null on success (the sheet
+/// closes) or the error text. Not dismissible while it may be importing.
+Future<void> showCertificatePasswordSheet(
+  BuildContext context, {
+  required String fileName,
+  required Future<String?> Function(String password) onSubmit,
+  Offset? anchorPoint,
+}) =>
+    showDsSheet<void>(
+      context,
+      isDismissible: false,
+      anchorPoint: anchorPoint,
+      builder: (context) => plainFields(context,
+          CertificatePasswordSheet(fileName: fileName, onSubmit: onSubmit)),
+    );
+
+/// See [showCertificatePasswordSheet].
+class CertificatePasswordSheet extends StatefulWidget {
+  const CertificatePasswordSheet({
     super.key,
     required this.fileName,
     required this.onSubmit,
@@ -549,13 +707,12 @@ class CertificatePasswordDialog extends StatefulWidget {
   final Future<String?> Function(String password) onSubmit;
 
   @override
-  State<CertificatePasswordDialog> createState() =>
-      _CertificatePasswordDialogState();
+  State<CertificatePasswordSheet> createState() =>
+      _CertificatePasswordSheetState();
 }
 
-class _CertificatePasswordDialogState extends State<CertificatePasswordDialog> {
+class _CertificatePasswordSheetState extends State<CertificatePasswordSheet> {
   final _controller = TextEditingController();
-  bool _obscure = true;
   bool _busy = false;
   String? _error;
 
@@ -586,58 +743,61 @@ class _CertificatePasswordDialogState extends State<CertificatePasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return AlertDialog(
-      icon: const Icon(Icons.badge_outlined),
-      title: Text(l.clientCertPasswordTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(l.clientCertPasswordPrompt(widget.fileName)),
-          const SizedBox(height: 16),
-          Semantics(
-            identifier: 'input_cert_password',
-            child: TextField(
-              controller: _controller,
-              autofocus: true,
-              obscureText: _obscure,
-              enableSuggestions: false,
-              autocorrect: false,
-              enabled: !_busy,
-              keyboardType: TextInputType.visiblePassword,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: l.clientCertPasswordLabel,
-                border: const OutlineInputBorder(),
-                errorText: _error,
-                errorMaxLines: 4,
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscure ? Icons.visibility_off : Icons.visibility,
-                  ),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          namesRoute: true,
+          child: Text(l.clientCertPasswordTitle,
+              style: ds.text.title3.copyWith(color: c.label)),
         ),
-        ControlId(
-          'btn_cert_password_import',
-          child: FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l.clientCertImportAction),
+        const SizedBox(height: DsSize.s8),
+        Text(l.clientCertPasswordPrompt(widget.fileName),
+            style: ds.text.footnote.copyWith(color: c.label2)),
+        const SizedBox(height: DsSize.s20),
+        SectionHeader(l.clientCertPasswordLabel, inset: 0),
+        DsSecureField(
+          controller: _controller,
+          onPage: true,
+          autofocus: true,
+          enabled: !_busy,
+          error: _error,
+          autofillHints: null,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          showLabel: l.setupUiShowPassword,
+          hideLabel: l.setupUiHidePassword,
+          semanticLabel: l.clientCertPasswordLabel,
+          semanticsIdentifier: 'input_cert_password',
+        ),
+        const SizedBox(height: DsSize.s24),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: DsButton.primaryMaxWidth),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DsButton.primary(
+                  label: l.clientCertImportAction,
+                  busy: _busy,
+                  onPressed: _submit,
+                  semanticsIdentifier: 'btn_cert_password_import',
+                ),
+                const SizedBox(height: DsSize.s12),
+                DsButton.neutral(
+                  label: l.cancel,
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  semanticsIdentifier: 'btn_cert_password_cancel',
+                ),
+              ],
+            ),
           ),
         ),
       ],

@@ -55,8 +55,10 @@
 		     Plugins (Google Sign-In) still receive openURL. -->
 		<key>FlutterDeepLinkingEnabled</key>
 		<false/>
+		<!-- Localised in InfoPlist.xcstrings (en, ru, ar, zh, zh-Hans); keep
+		     this English text the same as its "en" value. -->
 		<key>NSFaceIDUsageDescription</key>
-		<string>Authenticate to approve login requests</string>
+		<string>Authenticate to unlock Vault Approver and approve sign-in requests</string>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
 		<true/>
 		<key>UILaunchStoryboardName</key>

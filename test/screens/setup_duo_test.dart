@@ -1,56 +1,83 @@
-// Setup on short, wide windows and on the iPhone Duo's inner display: one
-// column there put the account card (e-mail, master password) under the
-// pinned Set Up button (DEMO_MODE=setup screenshots, 951 × 669). The form
-// now comes in two parts — the app and the server first, the account and
-// Set Up second — side by side on short wide windows and in the two panes
-// of the split tiers, clear of the fold.
+// The Setup steps on the iPhone Duo and wide windows (DESIGN.md B38, B46,
+// §4, R8): the cover keeps 375 pt of content with Back in the strip; the
+// spread puts the steps on the left page and the form on the right page
+// (physical, also in Arabic) with the primary trailing; Stand / Desk is one
+// column split by the fold. Nothing tappable or textual sits in the fold
+// band; every field and the primary stay reachable at text ×2 and with the
+// keyboard up.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:vault_approver/app.dart';
-import 'package:vault_approver/glass.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/layout/adaptive.dart';
-import 'package:vault_approver/layout/panes.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
+import 'package:vault_approver/ui/frame.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
 import '../providers/provider_fakes.dart';
+import 'pin/pin_harness.dart' show byId, fieldById;
 import 'screen_harness.dart';
 
 typedef _Window = ({
   String name,
   Size size,
   EdgeInsets padding,
-  Rect? fold,
+  DuoGeometry? geometry,
+  UiFrame frame,
 });
 
 const List<_Window> _windows = [
   (
-    name: 'Duo inner 951×669, fold',
+    name: 'Duo spread 951×669',
     size: Size(951, 669),
-    padding: EdgeInsets.only(right: 84, bottom: 21),
-    fold: Rect.fromLTWH(455.5, 0, 40, 669),
+    padding: EdgeInsets.only(right: 84, bottom: 20),
+    geometry: DuoGeometry(
+      fold: Rect.fromLTWH(455.5, 0, 40, 669),
+      verticalBarEdge: VerticalBarEdge.trailing,
+      hinge: HingeStatus.flat,
+    ),
+    frame: UiFrame.spread,
   ),
   (
-    name: 'Duo inner 669×951, fold',
+    name: 'Duo Stand 669×951',
     size: Size(669, 951),
-    padding: EdgeInsets.only(top: 59, bottom: 21),
-    fold: Rect.fromLTWH(0, 455.5, 669, 40),
+    padding: EdgeInsets.only(top: 40, bottom: 20),
+    geometry: DuoGeometry(
+        fold: Rect.fromLTWH(0, 455.5, 669, 40), hinge: HingeStatus.flat),
+    frame: UiFrame.stand,
   ),
   (
-    name: 'Duo inner 951×669, no bridge',
-    size: Size(951, 669),
-    padding: EdgeInsets.only(right: 84, bottom: 21),
-    fold: null,
+    name: 'Duo Desk 669×951',
+    size: Size(669, 951),
+    padding: EdgeInsets.only(top: 40, bottom: 20),
+    geometry: DuoGeometry(
+        fold: Rect.fromLTWH(0, 455.5, 669, 40), hinge: HingeStatus.halfOpen),
+    frame: UiFrame.desk,
   ),
   (
-    name: 'Duo outer 678×466',
+    name: 'Duo cover 466×678',
+    size: Size(466, 678),
+    padding: EdgeInsets.only(right: 91, bottom: 21),
+    geometry: DuoGeometry(
+        verticalBarEdge: VerticalBarEdge.trailing, hinge: HingeStatus.closed),
+    frame: UiFrame.cover,
+  ),
+  (
+    name: 'Duo outer 678×466, landscape (compact)',
     size: Size(678, 466),
     padding: EdgeInsets.only(right: 84, bottom: 21),
-    fold: null,
+    geometry: null,
+    frame: UiFrame.phone,
+  ),
+  (
+    name: 'wide window 951×669, no bridge',
+    size: Size(951, 669),
+    padding: EdgeInsets.only(right: 84, bottom: 21),
+    geometry: null,
+    frame: UiFrame.spread,
   ),
 ];
 
@@ -83,9 +110,7 @@ Future<Harness> _pump(
     clientCertServiceProvider.overrideWithValue(FakeClientCertService()),
     certificateFilePickerProvider.overrideWithValue(FakePicker(null).call),
   ]);
-  final geometry = ValueNotifier<DuoGeometry?>(w.fold == null
-      ? null
-      : DuoGeometry(fold: w.fold, hinge: HingeStatus.flat));
+  final geometry = ValueNotifier<DuoGeometry?>(w.geometry);
   addTearDown(geometry.dispose);
   await tester.pumpWidget(UncontrolledProviderScope(
     container: h.container,
@@ -102,6 +127,19 @@ Future<Harness> _pump(
   await tester.pump();
   await tester.pump();
   return h;
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _tapId(WidgetTester tester, String id) async {
+  await tester.ensureVisible(byId(id));
+  await tester.pump();
+  await tester.tap(byId(id));
+  await _settle(tester);
 }
 
 Future<void> _finish(WidgetTester tester, Harness h) async {
@@ -130,74 +168,82 @@ Future<List<String>> _overflowsDuring(Future<void> Function() body) async {
   return overflows;
 }
 
+FrameGeometry _geometry(WidgetTester tester) =>
+    FrameGeometry.fromContext(tester.element(find.byType(SetupScreen)));
+
+/// [r] (what is on screen of it) keeps out of the fold band.
+void _expectClearOfFold(FrameGeometry g, Rect r, String what) {
+  final fold = g.fold;
+  if (fold == null) return;
+  final hits = r.deflate(0.5).overlaps(fold.deflate(0.5));
+  expect(hits, isFalse, reason: '$what $r on the fold $fold');
+}
+
+void _expectInSafeArea(_Window w, Rect r, String what) {
+  final safe = w.padding.deflateRect(Offset.zero & w.size).inflate(0.5);
+  expect(safe.contains(r.topLeft) && safe.contains(r.bottomRight), isTrue,
+      reason: '$what $r outside $safe');
+}
+
 void main() {
   for (final w in _windows) {
     for (final locale in const [Locale('en'), Locale('ar')]) {
       testWidgets(
-          '${w.name} ${locale.languageCode}: e-mail, password and Set Up on '
-          'screen together, nothing on the fold', (tester) async {
+          '${w.name} ${locale.languageCode}: each step in its frame, nothing '
+          'on the fold', (tester) async {
         final h = await _pump(tester, w, locale: locale);
-        final l = lookupAppLocalizations(locale);
-        final email = find.widgetWithText(TextFormField, l.emailLabel);
-        final password =
-            find.widgetWithText(TextFormField, l.masterPasswordLabel);
-        final setUp = find.widgetWithText(FilledButton, l.setUp);
-        final server = find.text(l.serverSection);
-        final safe = w.padding.deflateRect(Offset.zero & w.size);
-        for (final f in [email, password, setUp]) {
-          expect(f.hitTestable(), findsOneWidget, reason: '$f');
-          final r = tester.getRect(f);
-          expect(safe.inflate(0.5).contains(r.topLeft), isTrue,
-              reason: '$f $r');
-          expect(safe.inflate(0.5).contains(r.bottomRight), isTrue,
-              reason: '$f $r');
-        }
-        // The password field is above Set Up, not under it.
-        expect(tester.getRect(password).bottom,
-            lessThanOrEqualTo(tester.getRect(setUp).top));
-        final layout =
-            AdaptiveScope.of(tester.element(find.byType(SetupScreen)));
-        if (layout.isSplit) {
-          final (start, end) = seamBand(layout);
-          final vertical = layout.tier == LayoutTier.splitVertical;
-          final cards = find.byType(ContentCard);
-          for (final f in [email, password, setUp, cards]) {
-            for (var i = 0; i < f.evaluate().length; i++) {
-              // The fields and the server card are whole, not cut by their
-              // part's scroll view, at text ×1 (the certificate card under
-              // the server may need a scroll in the upper pane).
-              var r = tester.getRect(f.at(i));
-              final scroll =
-                  find.ancestor(of: f.at(i), matching: find.byType(Scrollable));
-              final whole = !identical(f, cards) || i == 0;
-              if (whole && scroll.evaluate().isNotEmpty) {
-                final view = tester.getRect(scroll.first);
-                expect(view.inflate(0.5).contains(r.topLeft), isTrue,
-                    reason: '$r cut by $view');
-                expect(view.inflate(0.5).contains(r.bottomRight), isTrue,
-                    reason: '$r cut by $view');
-              }
-              // What is on screen of it (its scroll view clips the rest).
-              if (scroll.evaluate().isNotEmpty) {
-                r = r.intersect(tester.getRect(scroll.first));
-              }
-              final a = vertical ? r.left : r.top;
-              final b = vertical ? r.right : r.bottom;
-              expect(b <= start + 0.5 || a >= end - 0.5, isTrue,
-                  reason: '$r on the fold $start…$end');
+        final g = _geometry(tester);
+        expect(g.frame, w.frame);
+
+        Future<void> check(List<String> ids) async {
+          for (final id in ids) {
+            final f = byId(id);
+            expect(f, findsOneWidget, reason: id);
+            await tester.ensureVisible(f);
+            await tester.pump();
+            final r = tester.getRect(f);
+            expect(f.hitTestable(), findsOneWidget, reason: id);
+            final stripItem = (w.frame == UiFrame.cover ||
+                    w.frame == UiFrame.spread) &&
+                (id == 'btn_back' || id == 'btn_language');
+            // Strip items live in the system bar's inset (§4.2).
+            if (!stripItem) _expectInSafeArea(w, r, id);
+            _expectClearOfFold(g, r, id);
+            if (w.frame == UiFrame.spread && id != 'btn_back' &&
+                id != 'btn_language') {
+              // The form is on the right page, also in Arabic (§13 A1).
+              expect(r.left, greaterThanOrEqualTo(g.right!.left), reason: id);
+            }
+            if (w.frame == UiFrame.cover || w.frame == UiFrame.spread) {
+              final inStrip = g.strip!.inflate(0.5).contains(r.center);
+              expect(inStrip, id == 'btn_back' || id == 'btn_language',
+                  reason: '$id strip ${g.strip}');
             }
           }
-          // Reading order: the server part first (left, right in RTL;
-          // above when stacked), the account part second.
-          final sr = tester.getRect(server);
-          final er = tester.getRect(email);
-          if (!vertical) {
-            expect(sr.bottom, lessThan(er.top));
-          } else if (locale.languageCode == 'ar') {
-            expect(sr.left, greaterThan(er.right));
-          } else {
-            expect(sr.right, lessThan(er.left));
-          }
+        }
+
+        await check(['btn_continue', 'btn_language']);
+        await _tapId(tester, 'btn_continue');
+        await check(['btn_back', 'input_server_url', 'btn_continue']);
+        await tester.enterText(fieldById('input_server_url'), kServer);
+        await _tapId(tester, 'btn_continue');
+        await check([
+          'btn_back',
+          'input_email',
+          'input_master_password',
+          'btn_submit_setup'
+        ]);
+        // The password field is above the primary, not under it.
+        expect(tester.getRect(byId('input_master_password')).bottom,
+            lessThanOrEqualTo(tester.getRect(byId('btn_submit_setup')).top));
+        if (w.frame == UiFrame.spread) {
+          // B46: the primary trails the right page, 200 wide.
+          final r = tester.getRect(byId('btn_submit_setup'));
+          expect(r.width, moreOrLessEquals(200, epsilon: 0.5));
+          final trailing = locale.languageCode == 'ar'
+              ? r.left - g.right!.left
+              : g.right!.right - r.right;
+          expect(trailing, lessThan(40));
         }
         await _finish(tester, h);
       });
@@ -209,15 +255,18 @@ void main() {
         late Harness h;
         final overflows = await _overflowsDuring(() async {
           h = await _pump(tester, w, textScale: scale);
-          final l = lookupAppLocalizations(const Locale('en'));
-          for (final label in [l.emailLabel, l.masterPasswordLabel]) {
-            final f = find.widgetWithText(TextFormField, label);
-            await tester.ensureVisible(f);
+          await _tapId(tester, 'btn_continue');
+          await tester.enterText(fieldById('input_server_url'), kServer);
+          await tester.pump(const Duration(milliseconds: 500));
+          await _tapId(tester, 'btn_cert_open');
+          await _tapId(tester, 'btn_back');
+          await _tapId(tester, 'btn_continue');
+          for (final id in ['input_email', 'input_master_password']) {
+            await tester.ensureVisible(fieldById(id));
             await tester.pump();
-            expect(f.hitTestable(), findsOneWidget, reason: label);
+            expect(fieldById(id).hitTestable(), findsOneWidget, reason: id);
           }
-          expect(find.widgetWithText(FilledButton, l.setUp).hitTestable(),
-              findsOneWidget);
+          expect(byId('btn_submit_setup').hitTestable(), findsOneWidget);
         });
         expect(overflows, isEmpty);
         await _finish(tester, h);
@@ -225,37 +274,26 @@ void main() {
     }
   }
 
-  testWidgets('phones in portrait keep one column', (tester) async {
-    final h = await _pump(tester, (
-      name: '402×874',
-      size: const Size(402, 874),
-      padding: const EdgeInsets.only(top: 62, bottom: 34),
-      fold: null,
-    ));
-    final l = lookupAppLocalizations(const Locale('en'));
-    final server = tester.getRect(find.text(l.serverSection));
-    final email =
-        tester.getRect(find.widgetWithText(TextFormField, l.emailLabel));
-    expect(server.top, lessThan(email.top));
-    expect((server.center.dx - email.center.dx).abs(), lessThan(80));
-    await _finish(tester, h);
-  });
-
   for (final w in [_windows[0], _windows[3]]) {
-    testWidgets('${w.name}, keyboard up: the account and Set Up stay usable',
+    testWidgets('${w.name}, keyboard up: the account and Sign in stay usable',
         (tester) async {
       final h = await _pump(tester, w);
-      final l = lookupAppLocalizations(const Locale('en'));
-      final password =
-          find.widgetWithText(TextFormField, l.masterPasswordLabel);
-      await tester.showKeyboard(password);
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      await _tapId(tester, 'btn_continue');
+      await tester.enterText(fieldById('input_server_url'), kServer);
+      await _tapId(tester, 'btn_continue');
+      await tester.showKeyboard(fieldById('input_master_password'));
+      const keyboard = 260.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard * 3);
       await tester.pump();
-      final top = w.size.height - 300;
+      final top = w.size.height - keyboard;
+      final signIn = byId('btn_submit_setup');
+      // 12 above the keyboard (§9.3).
+      expect(tester.getRect(signIn).bottom,
+          moreOrLessEquals(top - 12, epsilon: 0.5));
       for (final f in [
-        find.widgetWithText(TextFormField, l.emailLabel),
-        password,
-        find.widgetWithText(FilledButton, l.setUp),
+        fieldById('input_email'),
+        fieldById('input_master_password'),
+        signIn,
       ]) {
         await tester.ensureVisible(f);
         await tester.pump();
@@ -266,4 +304,50 @@ void main() {
       await _finish(tester, h);
     });
   }
+
+  testWidgets('Stand, a tall keyboard: Sign in rides above it, off the fold',
+      (tester) async {
+    final w = _windows[1];
+    final h = await _pump(tester, w);
+    await _tapId(tester, 'btn_continue');
+    await tester.enterText(fieldById('input_server_url'), kServer);
+    await _tapId(tester, 'btn_continue');
+    final g = _geometry(tester);
+    for (final keyboard in const [300.0, 520.0]) {
+      await tester.showKeyboard(fieldById('input_email'));
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 3);
+      await tester.pump();
+      final signIn = byId('btn_submit_setup');
+      expect(signIn.hitTestable(), findsOneWidget, reason: '$keyboard');
+      final r = tester.getRect(signIn);
+      expect(r.bottom, lessThanOrEqualTo(w.size.height - keyboard - 12 + 0.5),
+          reason: '$keyboard');
+      _expectClearOfFold(g, r, 'btn_submit_setup');
+      await tester.ensureVisible(fieldById('input_email'));
+      await tester.pump();
+      expect(tester.getRect(fieldById('input_email')).bottom,
+          lessThanOrEqualTo(r.top));
+    }
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await _finish(tester, h);
+  });
+
+  testWidgets('spread: the steps page shows where the flow is (B46)',
+      (tester) async {
+    final h = await _pump(tester, _windows[0]);
+    final l = lookupAppLocalizations(const Locale('en'));
+    await _tapId(tester, 'btn_continue');
+    await tester.enterText(fieldById('input_server_url'), kServer);
+    await _tapId(tester, 'btn_continue');
+    final g = _geometry(tester);
+    // "Server" done with its host, "Account" current; on the left page.
+    final server = find.bySemanticsLabel(l.setupUiStepDone(l.serverSection));
+    final account =
+        find.bySemanticsLabel(l.setupUiStepCurrent(l.accountSection));
+    expect(server, findsOneWidget);
+    expect(account, findsOneWidget);
+    expect(tester.getRect(account).right, lessThanOrEqualTo(g.fold!.left));
+    expect(find.textContaining('vault.example.com'), findsWidgets);
+    await _finish(tester, h);
+  });
 }

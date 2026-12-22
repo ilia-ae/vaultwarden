@@ -1,7 +1,38 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Login requests" : {
+    "Opens the waiting sign-in requests in Vault Approver." : {
+      "comment" : "Description of the widget, the control and the shortcut in the system's galleries.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يفتح طلبات تسجيل الدخول المنتظرة في Vault Approver."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает ожидающие запросы на вход в Vault Approver."
+          }
+        },
+        "zh" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Vault Approver 中打开待处理的登录请求。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Vault Approver 中打开待处理的登录请求。"
+          }
+        }
+      }
+    },
+    "Sign-in requests" : {
+      "comment" : "Name of the widget, the control and the shortcut: what they open.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -26,35 +57,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录请求"
-          }
-        }
-      }
-    },
-    "Opens the pending login requests in Vault Approver." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يفتح طلبات تسجيل الدخول المعلّقة في Vault Approver."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открывает ожидающие запросы на вход в Vault Approver."
-          }
-        },
-        "zh" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Vault Approver 中打开待处理的登录请求。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Vault Approver 中打开待处理的登录请求。"
           }
         }
       }

@@ -17,6 +17,7 @@ import '../kit/faces.dart';
 import '../kit/rows.dart';
 import '../kit/signal.dart';
 import '../kit/surface.dart';
+import '../kit/tick.dart';
 import 'request_view.dart';
 
 /// How the header of the list looks.
@@ -99,7 +100,11 @@ class _RequestsListState extends ConsumerState<RequestsList> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // Countdowns and the "12 s ago" line move with time.
+      SecondTick(builder: _build);
+
+  Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
     final c = ds.colors;
@@ -107,7 +112,6 @@ class _RequestsListState extends ConsumerState<RequestsList> {
     final pending = async.valueOrNull ?? const <AuthRequest>[];
     _track(pending);
     final history = ref.watch(historyProvider);
-    ref.watch(secondTickProvider);
     final now = ref.watch(signalClockProvider)();
     final watch = ref.watch(requestsWatchProvider);
     final session = ref.watch(sessionProvider).valueOrNull;
@@ -270,7 +274,9 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       children.add(SizedBox(height: pending.isEmpty ? 32 : 16));
       if (today.isNotEmpty) children.add(SectionHeader(l.reqAnsweredToday));
       children.add(InsetBox(dividerIndent: 46, children: [
-        for (final e in today) historyRow(context, l, e, locale, onTap: () => widget.onOpenHistoryEntry(e.requestId)),
+        for (final e in today)
+          historyRow(context, l, e, locale, now,
+              onTap: () => widget.onOpenHistoryEntry(e.requestId)),
         NavRow(
           label: l.reqAllHistory,
           link: true,
@@ -338,25 +344,26 @@ class AlsoWaiting extends ConsumerWidget {
         .toList();
     if (pending.isEmpty) return const SizedBox.shrink();
     final history = ref.watch(historyProvider);
-    ref.watch(secondTickProvider);
-    final now = ref.watch(signalClockProvider)();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionHeader(l.reqAlsoWaiting(pending.length)),
-      InsetBox(dividerIndent: 52, children: [
-        for (var i = 0; i < pending.length; i++)
-          requestRow(l, pending[i], i + 1, history, now,
-              alsoWaiting: true, onTap: () => onOpen(pending[i].id)),
-      ]),
-    ]);
+    final clock = ref.watch(signalClockProvider);
+    return SecondTick(builder: (context) {
+      final now = clock();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionHeader(l.reqAlsoWaiting(pending.length)),
+        InsetBox(dividerIndent: 52, children: [
+          for (var i = 0; i < pending.length; i++)
+            requestRow(l, pending[i], i + 1, history, now,
+                alsoWaiting: true, onTap: () => onOpen(pending[i].id)),
+        ]),
+      ]);
+    });
   }
 }
 
 /// One history row (§5.11).
 Widget historyRow(BuildContext context, AppLocalizations l, HistoryEntry e,
-    String locale,
+    String locale, DateTime now,
     {VoidCallback? onTap, bool selected = false, bool showDate = false}) {
   final t = e.respondedAt.toLocal();
-  final now = DateTime.now();
   final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
   final time = sameDay || !showDate
       ? DateFormat.Hm(locale).format(t)

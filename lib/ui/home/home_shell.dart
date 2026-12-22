@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app.dart' show wipePinOnFoldProvider;
 import '../../demo_runtime.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/adaptive.dart';
@@ -14,7 +15,7 @@ import '../../models/auth_request.dart';
 import '../../providers/auth_requests_provider.dart';
 import '../../services/link_service.dart' show openPendingRequestedProvider;
 import '../../providers/verify_state.dart';
-import '../../screens/pin/pin_section.dart';
+import '../../screens/pin/pin_section.dart' show pinTabVisible;
 import '../../services/privacy_service.dart';
 import '../../theme/ds.dart';
 import '../frame.dart';
@@ -34,6 +35,7 @@ import '../requests/verify_view.dart';
 import '../settings/settings_views.dart';
 import 'decision_controller.dart';
 import 'home_state.dart';
+import '../pin/pin_area.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -85,7 +87,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _decisions.dispose();
     _inputs.dispose();
     if (_pinSecureHeld) unawaited(_privacy.setSecureScreen(false));
-    pinTabVisible.value = false;
+    // After this frame: the PIN section reacts by wiping, which must not
+    // happen while the tree is being torn down.
+    scheduleMicrotask(() => pinTabVisible.value = false);
     super.dispose();
   }
 
@@ -169,6 +173,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
     pinTabVisible.value = pin; // leaving the tab wipes it
   }
 
+  /// "Wipe PIN tools when closed" (DUO-56), read when the phone closes: the
+  /// PIN code never imports the app's settings.
+  bool _wipePinOnFold() => ref.read(wipePinOnFoldProvider);
+
   void _selectTab(HomeTab t) {
     if (ref.read(homeNavProvider).tab == t) {
       _nav.popToRoot(t);
@@ -249,7 +257,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
       final before = prev?.valueOrNull?.map((r) => r.id).toSet() ?? const {};
       if (ids.length != before.length || !ids.containsAll(before)) {
         if (list.isNotEmpty) _decisions.disarm();
-        ref.read(wordIndexProvider.notifier).keepOnly(ids);
       }
     });
     ref.listen(homeNavProvider.select((n) => n.tab), (_, __) => _syncPinVisibility());
@@ -361,7 +368,22 @@ class _HomeShellState extends ConsumerState<HomeShell>
           onWasntMe: () => showSecureAccount(context, ref, anchorPoint: _anchor(g)),
           onOpenWaiting: (id) => _nav.openVerify(id),
         ),
-      PinRoot() || PinToolPage() => const PinSection(key: ValueKey('pin_section')),
+      PinRoot() => PinArea(
+          frame: g.frame,
+          geometry: g,
+          tool: null,
+          onOpenTool: (t) => _nav.push(PinToolPage(t)),
+          onBack: _back,
+          wipeOnFold: _wipePinOnFold,
+        ),
+      PinToolPage(:final tool) => PinArea(
+          frame: g.frame,
+          geometry: g,
+          tool: tool,
+          onOpenTool: (t) => _nav.replaceTop(PinToolPage(t)),
+          onBack: _back,
+          wipeOnFold: _wipePinOnFold,
+        ),
       SettingsRoot() => SettingsRootView(
           padding: pad,
           frame: g.frame,
@@ -390,7 +412,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final pad = MediaQuery.paddingOf(context);
     final isRoot = !nav.canPop;
     final tabs = isRoot;
-    final hasNavRow = top is! RequestsRoot;
+    final hasNavRow = top is! RequestsRoot && nav.tab != HomeTab.pin;
     final bottomPad = tabs ? 96.0 + 8 : pad.bottom + 16;
 
     final pending = ref.watch(authRequestsProvider).valueOrNull ?? const [];
@@ -505,7 +527,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final bg = _onPage(top) ? c.page : c.ground;
     final strip = g.strip!;
     final pad = MediaQuery.paddingOf(context);
-    final title = top is VerifyPage || top is HistoryDetailPage || top is RequestsRoot
+    final title = top is VerifyPage ||
+            top is HistoryDetailPage ||
+            top is RequestsRoot ||
+            nav.tab == HomeTab.pin
         ? null
         : _title(l, top);
     final showTabs = top.showsTabs && top is! PinToolPage;
@@ -543,6 +568,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
             onTap: () => _historyMenu(ctx),
           ),
         ),
+      if (top is PinToolPage)
+        for (final a in ref.watch(stripActionsProvider))
+          StripItem(
+            glyph: a.glyph,
+            label: a.label,
+            identifier: a.identifier,
+            onTap: a.onTap,
+          ),
     ];
 
     return ColoredBox(
@@ -622,7 +655,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 removeTop: true,
                 removeBottom: true,
                 removeRight: true,
-                child: const PinSection(key: ValueKey('pin_section'), twoPane: true),
+                child: PinArea(
+                  frame: UiFrame.spread,
+                  geometry: g,
+                  tool: top is PinToolPage ? top.tool : null,
+                  onOpenTool: (t) => top is PinToolPage
+                      ? _nav.replaceTop(PinToolPage(t))
+                      : _nav.push(PinToolPage(t)),
+                  onBack: _back,
+                  wipeOnFold: _wipePinOnFold,
+                ),
               ),
             ),
             Positioned.fromRect(rect: strip, child: _spreadStrip(l, nav, pad.bottom, c.ground)),
@@ -835,7 +877,34 @@ class _HomeShellState extends ConsumerState<HomeShell>
     Widget body;
     switch (nav.tab) {
       case HomeTab.pin:
-        body = const PinSection(key: ValueKey('pin_section'), twoPane: true);
+        // The PIN area draws its own top bar (Back, title ⌄, Wipe; the tab
+        // capsule on its root).
+        return ColoredBox(
+          color: c.ground,
+          child: Padding(
+            padding: EdgeInsets.only(top: barTop, bottom: pad.bottom),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: PinArea(
+                frame: g.frame,
+                geometry: g,
+                tool: top is PinToolPage ? top.tool : null,
+                onOpenTool: (t) => top is PinToolPage
+                    ? _nav.replaceTop(PinToolPage(t))
+                    : _nav.push(PinToolPage(t)),
+                onBack: _back,
+                wipeOnFold: _wipePinOnFold,
+                standTabs: StandTopTabs(
+                  tabs: _tabs(l),
+                  selected: nav.tab.index,
+                  onSelect: (i) => _selectTab(HomeTab.values[i]),
+                ),
+              ),
+            ),
+          ),
+        );
       case HomeTab.settings:
         body = _compactPage(context, g, top,
             pad: const EdgeInsets.fromLTRB(24, 8, 24, 24), dockBottom: 20);

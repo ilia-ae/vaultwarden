@@ -30,6 +30,7 @@ import 'models/auth_request.dart';
 import 'models/user_session.dart';
 import 'providers/auth_requests_provider.dart';
 import 'providers/session_provider.dart';
+import 'providers/verify_state.dart';
 import 'services/shift_vectors.dart';
 
 // Re-export the demo flags so the many `import 'demo_fixtures.dart'` sites keep
@@ -42,6 +43,7 @@ export 'demo_runtime.dart';
 /// notifiers never call the services.
 List<Override> runtimeDemoOverrides() => [
       runtimeDemoScopeProvider.overrideWithValue(true),
+      ..._demoClockOverrides(),
       sessionProvider.overrideWith(() => _DemoSessionNotifier(demoSession())),
       authRequestsProvider
           .overrideWith(() => _DemoAuthRequestsNotifier(demoPendingRequests())),
@@ -78,35 +80,75 @@ List<Override> demoModeOverrides() {
 }
 
 UserSession demoSession() => UserSession(
-      email: 'demo@vaultapprover.app',
+      email: 'alex@example.com',
       serverUrl: 'https://vault.example.com',
       accessToken: 'demo-access-token',
       refreshToken: 'demo-refresh-token',
       accessTokenExpiry: DateTime.now().add(const Duration(hours: 1)),
     );
 
-List<AuthRequest> demoPendingRequests() {
-  final now = DateTime.now();
-  return [
-    AuthRequest(
-      id: 'demo-pending-1',
-      publicKey: 'demo-public-key',
-      requestDeviceType: 'macOS Browser',
-      requestIpAddress: '203.0.113.7', // new → grey frame
-      creationDate: now.subtract(const Duration(minutes: 1)),
-      fingerprint: 'ocean-mountain-river-cloud-fox',
-    ),
-  ];
+/// The demo's wall clock (DESIGN.md §7: "9:41"): today at 09:41:00 plus
+/// the time since the demo started, so the canonical copy ("You denied it
+/// today at 09:40", the 4:32 / 3:05 / 0:48 timers) holds whatever the real
+/// time is.
+final DateTime _demoStart = DateTime.now();
+DateTime demoNow() {
+  final t = DateTime.now();
+  return DateTime(t.year, t.month, t.day, 9, 41)
+      .add(t.difference(_demoStart));
 }
 
-/// Demo pull-to-refresh: a copy created a minute ago, so fixtures never run
-/// out of their 5-minute window while a tester looks at them.
+/// Time left on a request created [left] before its 5-minute window ends.
+DateTime _createdFor(Duration left) =>
+    demoNow().toUtc().subtract(const Duration(minutes: 5) - left);
+
+/// The three waiting requests of §7: A new IP, B seen before, C denied here
+/// before (newest first).
+List<AuthRequest> demoPendingRequests() => [
+      AuthRequest(
+        id: 'demo-a',
+        publicKey: 'demo-public-key',
+        requestDeviceType: 'Chrome macOS',
+        requestIpAddress: '203.0.113.42',
+        creationDate: _createdFor(const Duration(minutes: 4, seconds: 32)),
+        fingerprint: 'lantern-tundra-unwrapped-quartz-meadow',
+      ),
+      AuthRequest(
+        id: 'demo-b',
+        publicKey: 'demo-public-key',
+        requestDeviceType: 'Safari macOS',
+        requestIpAddress: '192.0.2.50',
+        creationDate: _createdFor(const Duration(minutes: 3, seconds: 5)),
+        fingerprint: 'saffron-raven-willow-anchor-pebble',
+      ),
+      AuthRequest(
+        id: 'demo-c',
+        publicKey: 'demo-public-key',
+        requestDeviceType: 'Firefox Windows',
+        requestIpAddress: '198.51.100.18',
+        creationDate: _createdFor(const Duration(seconds: 48)),
+        fingerprint: 'marble-ember-violet-candle-harbor',
+      ),
+    ];
+
+/// The masked word of each demo request (§7: A 3, B 2, C 4).
+const Map<String, int> demoWordIndexes = {'demo-a': 3, 'demo-b': 2, 'demo-c': 4};
+
+/// The time left the demo gives a request again on "Check now": the §7
+/// values for A, B and C, 4:00 for the ones a tester added.
+const Map<String, Duration> _demoLeft = {
+  'demo-a': Duration(minutes: 4, seconds: 32),
+  'demo-b': Duration(minutes: 3, seconds: 5),
+  'demo-c': Duration(seconds: 48),
+};
+
+/// Fixtures are static: a refresh winds their countdown back.
 AuthRequest demoRestamp(AuthRequest r) => AuthRequest(
       id: r.id,
       publicKey: r.publicKey,
       requestDeviceType: r.requestDeviceType,
       requestIpAddress: r.requestIpAddress,
-      creationDate: DateTime.now().subtract(const Duration(minutes: 1)),
+      creationDate: _createdFor(_demoLeft[r.id] ?? const Duration(minutes: 4)),
       fingerprint: r.fingerprint,
     );
 
@@ -159,69 +201,65 @@ String _demoFingerprint() {
 AuthRequest demoRandomPending() {
   final (device, ip) =
       _demoSampleDevices[_demoRng.nextInt(_demoSampleDevices.length)];
-  final now = DateTime.now();
+  // The id needs to be unique, not on the demo clock.
+  final stamp = DateTime.now().microsecondsSinceEpoch;
   return AuthRequest(
-    id: 'demo-add-${now.microsecondsSinceEpoch}',
+    id: 'demo-add-$stamp',
     publicKey: 'demo-public-key',
     requestDeviceType: device,
     requestIpAddress: ip,
-    creationDate: now,
+    creationDate: demoNow().toUtc(),
     fingerprint: _demoFingerprint(),
   );
 }
 
+/// History of §7: today 09:40 Denied (Edge · Windows, 4 s, New IP at the
+/// time), today 09:02 Approved (Safari · macOS, 3 s), yesterday 18:21
+/// Approved (iPhone · Bitwarden app, 2 s), Dec 14 Expired (Chrome · Linux),
+/// plus earlier approvals of 192.0.2.50 ("Approved here 6 times").
 List<HistoryEntry> demoHistoryEntries() {
-  final now = DateTime.now();
+  final now = demoNow();
+  DateTime at(int daysAgo, int h, int m) =>
+      DateTime(now.year, now.month, now.day - daysAgo, h, m);
+  HistoryEntry e(String id, String device, String ip, DateTime t, bool approved,
+          {int secs = 3, String? phrase, String? signal, bool expired = false}) =>
+      HistoryEntry(
+        requestId: id,
+        deviceType: device,
+        ipAddress: ip,
+        fingerprint: phrase,
+        approved: approved,
+        expired: expired,
+        signal: signal,
+        respondedAt: t,
+        requestCreatedAt: t.toUtc().subtract(Duration(seconds: secs)),
+        answerTime: expired ? null : Duration(seconds: secs),
+      );
   return [
-    HistoryEntry(
-      requestId: 'demo-h-1',
-      deviceType: 'iPhone iOS',
-      ipAddress: '192.0.2.15',
-      fingerprint: 'apple-sand-wave-tree-bird',
-      approved: true,
-      respondedAt: now.subtract(const Duration(minutes: 5)),
-      requestCreatedAt: now.subtract(const Duration(minutes: 5, seconds: 2)),
-    ),
-    HistoryEntry(
-      requestId: 'demo-h-2',
-      deviceType: 'Linux Firefox',
-      ipAddress: '203.0.113.42',
-      fingerprint: 'forest-river-stone-deer-moon',
-      approved: true,
-      respondedAt: now.subtract(const Duration(hours: 2)),
-      requestCreatedAt: now.subtract(const Duration(hours: 2, seconds: 3)),
-    ),
-    HistoryEntry(
-      requestId: 'demo-h-3',
-      deviceType: 'Windows Chrome',
-      ipAddress: '198.51.100.18',
-      fingerprint: 'cloud-mountain-fire-eagle-leaf',
-      approved: false,
-      respondedAt: now.subtract(const Duration(days: 1)),
-      requestCreatedAt: now.subtract(const Duration(days: 1, seconds: 5)),
-    ),
-    HistoryEntry(
-      requestId: 'demo-h-4',
-      deviceType: 'iPad iOS',
-      ipAddress: '192.0.2.22',
-      fingerprint: 'wind-sun-cloud-river-stone',
-      approved: true,
-      respondedAt: now.subtract(const Duration(days: 2)),
-      requestCreatedAt: now.subtract(const Duration(days: 2, seconds: 1)),
-    ),
-    HistoryEntry(
-      requestId: 'demo-h-5',
-      deviceType: 'macOS Safari',
-      ipAddress: '192.0.2.50',
-      fingerprint: 'mountain-fox-cloud-tree-bird',
-      approved: true,
-      respondedAt: now.subtract(const Duration(days: 3)),
-      requestCreatedAt: now.subtract(const Duration(days: 3, seconds: 4)),
-    ),
+    e('demo-h-1', 'Edge Windows', '198.51.100.18', at(0, 9, 40), false,
+        secs: 4, phrase: 'copper-lagoon-thistle-orbit-velvet', signal: 'newIp'),
+    e('demo-h-2', 'Safari macOS', '192.0.2.50', at(0, 9, 2), true,
+        phrase: 'pebble-raven-anchor-willow-saffron', signal: 'seenBefore'),
+    e('demo-h-3', 'iOS', '192.0.2.15', at(1, 18, 21), true,
+        secs: 2, phrase: 'harbor-cedar-walnut-zephyr-ember', signal: 'seenBefore'),
+    e('demo-h-4', 'Chrome Linux', '203.0.113.9', DateTime(now.year, 12, 14, 11, 5), false,
+        expired: true, signal: 'newIp'),
+    for (var i = 0; i < 5; i++)
+      e('demo-h-b$i', 'Safari macOS', '192.0.2.50',
+          DateTime(now.year, 12, 13 - i, 8, 30), true, signal: 'seenBefore'),
   ];
 }
 
+List<Override> _demoClockOverrides() => [
+      // What the demo shows and records runs on the demo clock (it never
+      // sweeps or sends, F7); signalClockProvider follows it.
+      requestClockProvider.overrideWithValue(demoNow),
+      wordIndexProvider
+          .overrideWithValue(const WordIndexer.fixed(demoWordIndexes)),
+    ];
+
 List<Override> _mainOverrides() => [
+      ..._demoClockOverrides(),
       sessionProvider.overrideWith(() => _DemoSessionNotifier(demoSession())),
       authRequestsProvider
           .overrideWith(() => _DemoAuthRequestsNotifier(demoPendingRequests())),
@@ -231,6 +269,7 @@ List<Override> _mainOverrides() => [
     ];
 
 List<Override> _lockOverrides() => [
+      ..._demoClockOverrides(),
       sessionProvider.overrideWith(() => _DemoSessionNotifier(demoSession())),
       isLockedProvider.overrideWith((ref) => true),
     ];

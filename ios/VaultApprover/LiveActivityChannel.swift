@@ -3,7 +3,7 @@ import Flutter
 import UIKit
 
 /// Native side of `lib/services/live_activity_service.dart` (plan DUO-61):
-/// starts, updates and ends the one shared "Login requests: N" Live Activity
+/// starts, updates and ends the one shared "N sign-in requests" Live Activity
 /// (`AuthRequestActivityAttributes`, drawn by the VaultApproverWidgets
 /// extension).
 ///

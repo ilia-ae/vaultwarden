@@ -24,7 +24,7 @@ class SettingsService {
   static const _kWipePinOnFold = 'settings.wipe_pin_on_fold';
   static const _kLockOnFold = 'settings.lock_on_fold';
   static const _kLiveActivities = 'settings.live_activities';
-  static const _kWordIndexes = 'verify.word_indexes';
+  static const _kWordSalt = 'verify.word_salt';
   static const _kDeskKeepAwake = 'settings.desk_keep_awake';
 
   /// Loads the backing store. Call once during app startup.
@@ -116,12 +116,11 @@ class SettingsService {
 
   // ── Verify (DESIGN.md §5.6): which word each pending request asks for ──
 
-  /// JSON map request id → word number (1–5); not a secret (the words are
-  /// not stored), local only.
-  String? get wordIndexes => _prefs.getString(_kWordIndexes);
+  /// A random per-install salt for picking the word to type per request;
+  /// not a secret (it only spreads the choice), local only.
+  String? get wordSalt => _prefs.getString(_kWordSalt);
 
-  Future<void> setWordIndexes(String json) =>
-      _prefs.setString(_kWordIndexes, json);
+  Future<void> setWordSalt(String salt) => _prefs.setString(_kWordSalt, salt);
 
   // ── Desk keep-awake (§11 decision 11; off by default; local only) ──
 

@@ -111,17 +111,15 @@ void main() {
   });
 
   testWidgets(
-      'certificate password dialog: btn_cert_password_import is the '
-      'Import button, not the whole dialog', (tester) async {
+      'certificate password sheet: btn_cert_password_import is the '
+      'Import button, not the whole sheet', (tester) async {
     final handle = tester.ensureSemantics();
     await _open(
       tester,
-      _app((context) => showDialog<void>(
-            context: context,
-            builder: (_) => CertificatePasswordDialog(
-              fileName: 'client.p12',
-              onSubmit: (_) async => null,
-            ),
+      _app((context) => showCertificatePasswordSheet(
+            context,
+            fileName: 'client.p12',
+            onSubmit: (_) async => null,
           )),
     );
     expect(idsOnBareContainers(), isEmpty);
@@ -129,12 +127,13 @@ void main() {
     final data = node.getSemanticsData();
     expect(data.label, 'Import');
     expect(data.hasAction(SemanticsAction.tap), isTrue);
-    expect(node.rect.size,
-        tester.getSize(find.widgetWithText(FilledButton, 'Import')));
+    expect(node.rect.height, lessThan(100));
+    expect(nodeWithId('input_cert_password').getSemanticsData().label,
+        contains('Password'));
     handle.dispose();
   });
 
-  testWidgets('verification code dialog: every control id is on its control',
+  testWidgets('verification code step: every control id is on its control',
       (tester) async {
     final handle = tester.ensureSemantics();
     await _open(

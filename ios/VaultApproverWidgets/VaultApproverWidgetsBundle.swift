@@ -1,9 +1,10 @@
 import SwiftUI
 import WidgetKit
 
-/// The widget extension (plan DUO-59): the shared "Login requests" Live
+/// The widget extension (plan DUO-59): the shared "sign-in requests" Live
 /// Activity (DUO-60), the static launcher widgets (DUO-64) and, on iOS 18+,
-/// the Control Center / Lock Screen control (DUO-63).
+/// the Control Center / Lock Screen control (DUO-63). Their look follows
+/// docs/design/DESIGN.md §9.7 (boards B55 and B56).
 ///
 /// Nothing here reads vault data, tokens or keys: the extension has no App
 /// Group and no keychain access group shared with the app. The Live Activity

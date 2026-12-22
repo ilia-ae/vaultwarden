@@ -454,7 +454,13 @@ class _ArmingApprove extends StatelessWidget {
                   Glyph(glyph!, size: 20, color: ds.armingLabel),
                   const SizedBox(width: 8),
                 ],
-                Text(label, style: ds.text.headline.copyWith(color: ds.armingLabel)),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          ds.text.headline.copyWith(color: ds.armingLabel)),
+                ),
               ]),
             ),
           ]),

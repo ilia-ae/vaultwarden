@@ -1,7 +1,7 @@
 import ActivityKit
 import Foundation
 
-/// The one shared Live Activity "Login requests: N" (plan DUO-60).
+/// The one shared Live Activity "N sign-in requests" (plan DUO-60).
 ///
 /// Compiled into both the app (`LiveActivityChannel` starts, updates and
 /// ends it) and the widget extension (which draws it), so the two always

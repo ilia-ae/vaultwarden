@@ -5,7 +5,7 @@ import Foundation
   import UIKit
 #endif
 
-/// "Login requests": opens Vault Approver on its pending list (plan DUO-63).
+/// "Sign-in requests": opens Vault Approver on its requests (plan DUO-63).
 ///
 /// Used by the App Shortcut (Siri, Spotlight; `VaultApproverShortcuts` in the
 /// app) and the Control Center / Lock Screen control (`PendingRequestsControl`
@@ -16,12 +16,12 @@ import Foundation
 /// It never answers a request and carries no parameter. In the app it opens
 /// `PendingLink.url`, the same URL the Live Activity and the widgets open, so
 /// every way in from outside goes through the app's one link handler (plan
-/// DUO-58), which asks for Touch ID again before anything is shown.
+/// DUO-58), which asks for Touch ID or Face ID again before anything is shown.
 @available(iOS 16.0, *)
 struct OpenPendingIntent: AppIntent {
-  static let title: LocalizedStringResource = "Login requests"
+  static let title: LocalizedStringResource = "Sign-in requests"
   static let description = IntentDescription(
-    "Opens the pending login requests in Vault Approver.")
+    "Opens the waiting sign-in requests in Vault Approver.")
 
   /// iOS 16 to 25: run in the app, brought to the foreground first.
   static var openAppWhenRun: Bool { true }

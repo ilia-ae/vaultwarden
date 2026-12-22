@@ -1,19 +1,33 @@
+// The Setup flow, step by step (DESIGN.md §8.3; RD-61, RD-61a, RD-61b):
+// Welcome → Server (+ certificate) → Account → [Two-step: method → code].
+// Every behaviour of the former one-form screen is kept: server choice
+// (F16), two-step login (F12, A4, A6), new-device verification (F6, A3),
+// errors (F1, F9, A8), the session-ended notice (F11), plain http (security
+// review), biometrics before any server contact, demo builds (F7).
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:vault_approver/demo_fixtures.dart';
 import 'package:vault_approver/models/api_error.dart';
 import 'package:vault_approver/models/server_environment.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/providers/session_provider.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
+import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
 import '../providers/provider_fakes.dart';
+import '../widgets/control_id_test.dart' show idsOnBareContainers;
+import 'pin/pin_harness.dart' show byId, fieldById;
 import 'screen_harness.dart';
 
 final _l = en();
+
+/// Wraps [s] like the app does for emails and hosts inside a sentence.
+String _ltr(String s) => '\u2066$s\u2069';
 
 class _Setup {
   _Setup(this.h, this.certs, this.picker);
@@ -22,7 +36,8 @@ class _Setup {
   final FakePicker picker;
 }
 
-Future<_Setup> _pump(WidgetTester tester) async {
+Future<_Setup> _pump(WidgetTester tester,
+    {BiometricService? biometrics, SetupPreview? preview}) async {
   // A phone-sized portrait screen.
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -30,11 +45,11 @@ Future<_Setup> _pump(WidgetTester tester) async {
   final certs = FakeClientCertService();
   final picker = FakePicker(null);
   final h = await Harness.create(overrides: [
-    biometricServiceProvider.overrideWithValue(FakeBiometrics()),
+    biometricServiceProvider.overrideWithValue(biometrics ?? FakeBiometrics()),
     clientCertServiceProvider.overrideWithValue(certs),
     certificateFilePickerProvider.overrideWithValue(picker.call),
   ]);
-  await tester.pumpWidget(testApp(h.container, const SetupScreen()));
+  await tester.pumpWidget(testApp(h.container, SetupScreen(preview: preview)));
   await tester.pump();
   return _Setup(h, certs, picker);
 }
@@ -46,34 +61,63 @@ Future<void> _run(WidgetTester tester) async {
   }
 }
 
-Future<void> _fillCredentials(
-  WidgetTester tester, {
-  String? serverUrl = kServer,
-}) async {
-  if (serverUrl != null) {
-    await tester.enterText(
-        find.widgetWithText(TextFormField, _l.serverUrlLabel), serverUrl);
+/// Lets a step change (cross-fade) finish.
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 4; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
   }
-  await tester.enterText(
-      find.widgetWithText(TextFormField, _l.emailLabel), kEmail);
-  await tester.enterText(
-      find.widgetWithText(TextFormField, _l.masterPasswordLabel), kPassword);
 }
 
-Future<void> _tapSetUp(WidgetTester tester) async {
-  await tester.ensureVisible(find.text(_l.setUp));
+Future<void> _tapId(WidgetTester tester, String id) async {
+  await tester.ensureVisible(byId(id));
   await tester.pump();
-  await tester.tap(find.text(_l.setUp));
+  await tester.tap(byId(id));
+  await _settle(tester);
+}
+
+/// Welcome → Server (with [serverUrl] typed, or a cloud [region]) →
+/// Account.
+Future<void> _toAccount(
+  WidgetTester tester, {
+  String? serverUrl = kServer,
+  String? region,
+}) async {
+  await _tapId(tester, 'btn_continue');
+  if (region != null) await _tapId(tester, region);
+  if (serverUrl != null) {
+    await tester.enterText(fieldById('input_server_url'), serverUrl);
+    await tester.pump();
+  }
+  await _tapId(tester, 'btn_continue');
+}
+
+Future<void> _fillAccount(WidgetTester tester) async {
+  await tester.enterText(fieldById('input_email'), kEmail);
+  await tester.enterText(fieldById('input_master_password'), kPassword);
+  await tester.pump();
+}
+
+Future<void> _signIn(WidgetTester tester) async {
+  await tester.ensureVisible(byId('btn_submit_setup'));
+  await tester.pump();
+  await tester.tap(byId('btn_submit_setup'));
   await _run(tester);
 }
 
+/// The whole way to a sign-in attempt.
+Future<void> _signInWith(WidgetTester tester, {String? serverUrl = kServer}) async {
+  await _toAccount(tester, serverUrl: serverUrl);
+  await _fillAccount(tester);
+  await _signIn(tester);
+}
+
 Future<void> _enterCode(WidgetTester tester, String code) async {
-  await tester.enterText(find.byType(TextField).last, code);
+  await tester.enterText(fieldById('input_totp'), code);
   await tester.pump();
 }
 
 Future<void> _verify(WidgetTester tester) async {
-  await tester.tap(find.text(_l.verify));
+  await tester.tap(byId('btn_totp_verify'));
   await _run(tester);
 }
 
@@ -81,6 +125,16 @@ Future<void> _finish(WidgetTester tester, Harness h) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
   h.dispose();
+}
+
+class _NoBiometrics extends FakeBiometrics {
+  int checks = 0;
+
+  @override
+  Future<bool> isAvailable() async {
+    checks++;
+    return false;
+  }
 }
 
 void main() {
@@ -94,34 +148,106 @@ void main() {
         if (rememberToken != null) 'TwoFactorToken': rememberToken,
       };
 
+  group('steps', () {
+    testWidgets('Welcome → Server → Account, Back walks back', (tester) async {
+      final s = await _pump(tester);
+      // Welcome: app facts, Continue, language; no theme toggle any more.
+      expect(find.text(_l.setupUiWelcomeBody), findsOneWidget);
+      expect(byId('btn_language'), findsOneWidget);
+      expect(byId('btn_theme'), findsNothing);
+      expect(byId('btn_back'), findsNothing);
+
+      await _tapId(tester, 'btn_continue');
+      expect(find.text(_l.setupUiStepOf(1, 4).toUpperCase()), findsOneWidget);
+      expect(find.text(_l.setupUiServerTitle), findsOneWidget);
+      expect(byId('btn_language'), findsNothing, reason: 'Welcome only');
+
+      await tester.enterText(fieldById('input_server_url'), kServer);
+      await _tapId(tester, 'btn_continue');
+      expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
+      expect(find.text(_l.setupUiSignInTo(_ltr('vault.example.com'))),
+          findsOneWidget);
+
+      await _tapId(tester, 'btn_back');
+      expect(find.text(_l.setupUiServerTitle), findsOneWidget);
+      await _tapId(tester, 'btn_back');
+      expect(find.text(_l.setupUiWelcomeBody), findsOneWidget);
+      expect(s.h.api.serverCalls, isEmpty);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('the server URL is checked before the account step',
+        (tester) async {
+      final s = await _pump(tester);
+      await _tapId(tester, 'btn_continue');
+      await tester.enterText(fieldById('input_server_url'), 'https://');
+      await _tapId(tester, 'btn_continue');
+      expect(find.text(_l.serverUrlRequired), findsOneWidget);
+      expect(find.text(_l.setupUiServerTitle), findsOneWidget);
+
+      await tester.enterText(fieldById('input_server_url'), 'ftp://vault.example.com');
+      await _tapId(tester, 'btn_continue');
+      expect(find.text(_l.serverUrlInvalid), findsOneWidget);
+
+      await tester.enterText(fieldById('input_server_url'), kServer);
+      await tester.pump();
+      expect(find.text(_l.serverUrlInvalid), findsNothing,
+          reason: 'editing clears the error');
+      expect(find.text(_l.setupUiHttps), findsOneWidget);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('empty account fields are reported under each field',
+        (tester) async {
+      final s = await _pump(tester);
+      await _toAccount(tester);
+      await tester.tap(byId('btn_submit_setup'));
+      await _settle(tester);
+      expect(find.text(_l.emailRequired), findsOneWidget);
+      expect(find.text(_l.masterPasswordRequired), findsOneWidget);
+      await tester.enterText(fieldById('input_email'), 'nope');
+      await tester.tap(byId('btn_submit_setup'));
+      await _settle(tester);
+      expect(find.text(_l.emailInvalid), findsOneWidget);
+      expect(s.h.api.serverCalls, isEmpty);
+      await _finish(tester, s.h);
+    });
+  });
+
   group('server selector (F16)', () {
-    for (final (label, env) in [
-      ('bitwarden.eu', ServerEnvironment.eu),
-      ('bitwarden.com', ServerEnvironment.us),
+    for (final (id, env) in [
+      ('server_eu', ServerEnvironment.eu),
+      ('server_us', ServerEnvironment.us),
     ]) {
-      testWidgets('$label → ${env.region.name} environment', (tester) async {
+      testWidgets('$id → ${env.region.name} environment', (tester) async {
         final s = await _pump(tester);
         protectedKey = await s.h.protectedUserKey();
         s.h.api.onLogin = (_) => ok();
+        await _tapId(tester, 'btn_continue');
 
         // Self-hosted is the default: URL field and certificate row.
-        expect(find.widgetWithText(TextFormField, _l.serverUrlLabel),
-            findsOneWidget);
-        expect(find.text(_l.clientCertTitle), findsOneWidget);
+        expect(fieldById('input_server_url'), findsOneWidget);
+        expect(find.text(_l.setupUiCertHeader.toUpperCase()), findsOneWidget);
 
-        await tester.tap(find.text(label));
-        await tester.pump();
-        expect(find.widgetWithText(TextFormField, _l.serverUrlLabel),
-            findsNothing);
-        expect(find.text(_l.clientCertTitle), findsNothing,
+        await _tapId(tester, id);
+        expect(fieldById('input_server_url'), findsNothing);
+        expect(find.text(_l.setupUiCertHeader.toUpperCase()), findsNothing,
             reason: 'no mTLS for the cloud');
+        // The chosen region is selected, the cloud is encrypted.
         expect(
-          find.text(_l.serverCloudCaption(Uri.parse(env.baseUrl).host)),
-          findsOneWidget,
-        );
+            tester
+                .widget<Semantics>(byId(id))
+                .properties
+                .selected,
+            isTrue);
+        expect(find.text(_l.setupUiHttps), findsOneWidget);
 
-        await _fillCredentials(tester, serverUrl: null);
-        await _tapSetUp(tester);
+        await _tapId(tester, 'btn_continue');
+        expect(
+            find.text(_l.setupUiSignInTo(_ltr(Uri.parse(env.baseUrl).host))),
+            findsOneWidget);
+        await _fillAccount(tester);
+        await _signIn(tester);
 
         expect(s.h.api.preloginUrls, [env.baseUrl]);
         expect(s.h.api.loginCalls.single['serverUrl'], env.baseUrl);
@@ -137,8 +263,7 @@ void main() {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
       s.h.api.onLogin = (_) => ok();
-      await _fillCredentials(tester, serverUrl: 'vault-test.example.org:2053/');
-      await _tapSetUp(tester);
+      await _signInWith(tester, serverUrl: 'vault-test.example.org:2053/');
       final session = s.h.container.read(sessionProvider).value!;
       expect(session.serverUrl, 'https://vault-test.example.org:2053');
       expect(session.environment.region, ServerRegion.selfHosted);
@@ -146,10 +271,33 @@ void main() {
     });
   });
 
+  group('biometrics (setup refuses to store keys without)', () {
+    testWidgets('checked before any server contact; Cancel stays',
+        (tester) async {
+      final none = _NoBiometrics();
+      final s = await _pump(tester, biometrics: none);
+      await _toAccount(tester);
+      await _fillAccount(tester);
+      await tester.tap(byId('btn_submit_setup'));
+      await _settle(tester);
+      expect(find.text(_l.biometricRequiredTitle), findsOneWidget);
+      expect(none.checks, 1);
+      expect(s.h.api.serverCalls, isEmpty);
+
+      await _tapId(tester, 'btn_biometric_retry');
+      expect(none.checks, 2, reason: 'Retry checks again');
+      await _tapId(tester, 'btn_biometric_cancel');
+      expect(find.text(_l.biometricRequiredTitle), findsNothing);
+      expect(s.h.api.serverCalls, isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      await _finish(tester, s.h);
+    });
+  });
+
   group('two-step login (F12, A4)', () {
     testWidgets(
-        'picker → e-mail sends the code first; a wrong code keeps the dialog',
-        (tester) async {
+        'method list → e-mail sends the code first; a wrong code keeps the '
+        'step', (tester) async {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
       s.h.api.onLogin = (call) {
@@ -169,38 +317,38 @@ void main() {
         return ok(rememberToken: 'remember-me');
       };
 
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
 
-      // Picker: both methods plus the recovery code.
-      expect(find.text(_l.twoFactorChooseTitle), findsOneWidget);
+      // Method step: both methods plus the recovery code.
+      expect(find.text(_l.twoFactorTitle), findsOneWidget);
+      expect(find.text(_l.setupUiStepOf(3, 4).toUpperCase()), findsOneWidget);
       expect(find.text(_l.twoFactorProviderAuthenticator), findsOneWidget);
       expect(find.text(_l.twoFactorProviderRecoveryCode), findsOneWidget);
+      expect(find.text(_l.setupUi2faEmailHintTo(_ltr('u***@example.com'))),
+          findsOneWidget);
       expect(s.h.api.emailCodeRequests, isEmpty);
 
-      await tester.tap(find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text(_l.twoFactorProviderEmail),
-      ));
+      await tester.tap(byId('twofactor_provider_1'));
       await _run(tester);
       // send-email-login ran before the code input appeared.
       expect(s.h.api.emailCodeRequests, [kServer]);
-      expect(find.text(_l.codeSentTo('u***@example.com')), findsOneWidget);
-      expect(find.text(_l.twoFactorPromptEmailTo('u***@example.com')),
+      expect(find.text(_l.codeSentTo(_ltr('u***@example.com'))),
+          findsOneWidget);
+      expect(find.text(_l.twoFactorPromptEmailTo(_ltr('u***@example.com'))),
           findsOneWidget);
 
-      await tester.tap(find.text(_l.resendCode));
+      await tester.tap(byId('btn_resend_code'));
       await _run(tester);
       expect(s.h.api.emailCodeRequests, hasLength(2));
 
       await _enterCode(tester, '000000');
       await _verify(tester);
       expect(find.text(_l.errorInvalidTwoFactorCode), findsOneWidget);
-      expect(find.text(_l.verify), findsOneWidget, reason: 'dialog reopened');
+      expect(byId('btn_totp_verify'), findsOneWidget, reason: 'still here');
 
       await _enterCode(tester, '123456');
       await _verify(tester);
-      expect(find.text(_l.verify), findsNothing);
+      expect(byId('btn_totp_verify'), findsNothing);
 
       final logins = s.h.api.loginCalls;
       expect(
@@ -222,7 +370,7 @@ void main() {
     });
 
     testWidgets(
-        'a single authenticator: code dialog directly, wrong code reopens, '
+        'a single authenticator: code step directly, wrong code stays, '
         '"remember" can be turned off', (tester) async {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
@@ -239,10 +387,17 @@ void main() {
         return ok();
       };
 
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
-      expect(find.text(_l.twoFactorChooseTitle), findsNothing);
-      expect(find.text(_l.twoFactorPrompt), findsOneWidget);
+      await _signInWith(tester);
+      expect(find.text(_l.twoFactorTitle), findsNothing);
+      expect(find.text(_l.setupUiCodeTitle), findsOneWidget);
+      expect(find.text(_l.setupUiCodeFromApp), findsOneWidget);
+      // Remember is on by default.
+      expect(
+          tester
+              .widget<Semantics>(byId('chk_remember_device'))
+              .properties
+              .toggled,
+          isTrue);
 
       await tester.tap(find.text(_l.twoFactorRemember));
       await tester.pump();
@@ -251,11 +406,11 @@ void main() {
       await _enterCode(tester, '111111');
       await _run(tester);
       expect(find.text(_l.errorInvalidTwoFactorCode), findsOneWidget);
-      expect(find.text(_l.twoFactorPrompt), findsOneWidget);
+      expect(find.text(_l.setupUiCodeFromApp), findsOneWidget);
 
       await _enterCode(tester, '654321');
       await _run(tester);
-      expect(find.text(_l.twoFactorPrompt), findsNothing);
+      expect(find.text(_l.setupUiCodeFromApp), findsNothing);
       expect(s.h.api.loginCalls.last['twoFactorProvider'], 0);
       expect(s.h.api.loginCalls.last['twoFactorRemember'], isFalse);
       expect(s.h.container.read(sessionProvider).value, isNotNull);
@@ -269,19 +424,46 @@ void main() {
       s.h.api.onLogin = (_) =>
           throw const TwoFactorRequiredException(availableProviders: [7, 2]);
 
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.twoFactorNoSupportedMethod), findsOneWidget);
       expect(find.text(_l.twoFactorProviderWebAuthn), findsOneWidget);
       expect(find.text(_l.twoFactorNotSupported), findsNWidgets(2));
 
       await tester.tap(find.text(_l.twoFactorProviderWebAuthn));
       await _run(tester);
-      expect(find.text(_l.twoFactorChooseTitle), findsOneWidget,
-          reason: 'disabled tile');
+      expect(find.text(_l.twoFactorTitle), findsOneWidget,
+          reason: 'inactive row');
 
-      await tester.tap(find.text(_l.cancel));
+      // Back ends the attempt: the account step again, nothing more sent.
+      await _tapId(tester, 'btn_back');
       await _run(tester);
+      expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
+      expect(s.h.api.loginCalls, hasLength(1));
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('another method goes back to the list; Back from the list '
+        'ends the attempt', (tester) async {
+      final s = await _pump(tester);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) =>
+          throw const TwoFactorRequiredException(availableProviders: [0, 3]);
+      await _signInWith(tester);
+      await tester.tap(byId('twofactor_provider_0'));
+      await _run(tester);
+      expect(find.text(_l.setupUiCodeTitle), findsOneWidget);
+
+      await _tapId(tester, 'btn_another_method');
+      expect(find.text(_l.twoFactorTitle), findsOneWidget);
+      await tester.tap(byId('twofactor_provider_3'));
+      await _run(tester);
+      expect(find.text(_l.twoFactorPromptYubiKey), findsOneWidget);
+      // Back from a code goes to the list when there is one.
+      await _tapId(tester, 'btn_back');
+      expect(find.text(_l.twoFactorTitle), findsOneWidget);
+      await _tapId(tester, 'btn_back');
+      await _run(tester);
+      expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
       expect(s.h.api.loginCalls, hasLength(1));
       await _finish(tester, s.h);
     });
@@ -295,8 +477,7 @@ void main() {
         }
         return ok();
       };
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.twoFactorProviderRecoveryCodeHint), findsOneWidget);
       await tester.tap(find.text(_l.twoFactorProviderRecoveryCode));
       await _run(tester);
@@ -311,7 +492,7 @@ void main() {
   });
 
   group('new-device verification (F6, A3)', () {
-    testWidgets('wrong OTP keeps the dialog open; resend; right OTP signs in',
+    testWidgets('wrong OTP keeps the step; resend; right OTP signs in',
         (tester) async {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
@@ -329,16 +510,16 @@ void main() {
         return ok();
       };
 
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.newDeviceTitle), findsOneWidget);
+      expect(find.text(_l.twoFactorRemember), findsNothing);
 
       await _enterCode(tester, '111111');
       await _verify(tester);
       expect(find.text(_l.errorInvalidNewDeviceOtp), findsOneWidget);
       expect(find.text(_l.newDeviceTitle), findsOneWidget);
 
-      await tester.tap(find.text(_l.resendCode));
+      await tester.tap(byId('btn_resend_code'));
       await _run(tester);
       expect(s.h.api.newDeviceOtpResends, hasLength(1));
       expect(find.text(_l.codeSent), findsOneWidget);
@@ -356,14 +537,35 @@ void main() {
     });
   });
 
-  group('errors (F1, F9)', () {
+  group('errors (F1, F9): a line under the form, no SnackBar', () {
     testWidgets('a server demanding a client certificate says so',
         (tester) async {
       final s = await _pump(tester);
       s.h.api.onLogin = (_) => throw const ClientCertificateRequiredException();
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.errorClientCertRequired), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      // The way to the certificate page is right there; the server step's
+      // row and the page say the server asks for one.
+      await _tapId(tester, 'btn_setup_open_cert');
+      expect(find.text(_l.setupUiCertRequired), findsOneWidget);
+      await _tapId(tester, 'btn_back');
+      expect(find.text(_l.setupUiCertRequired), findsOneWidget);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('wrong credentials go under the password field',
+        (tester) async {
+      final s = await _pump(tester);
+      s.h.api.onLogin = (_) => throw const InvalidCredentialsException(
+          statusCode: 400, serverMessage: 'Username or password is incorrect');
+      await _signInWith(tester);
+      expect(find.text(_l.setupUiWrongPassword), findsOneWidget);
+      expect(byId('text_setup_error'), findsNothing);
+      // Typing again clears it.
+      await tester.enterText(fieldById('input_master_password'), 'x');
+      await tester.pump();
+      expect(find.text(_l.setupUiWrongPassword), findsNothing);
       await _finish(tester, s.h);
     });
 
@@ -371,8 +573,7 @@ void main() {
       final s = await _pump(tester);
       s.h.api.onLogin = (_) => throw const RateLimitedException(
           statusCode: 429, retryAfter: Duration(seconds: 30));
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.errorTooManyAttemptsWait(30)), findsOneWidget);
       await _finish(tester, s.h);
     });
@@ -384,8 +585,7 @@ void main() {
             'error': '',
             'error_description': '',
           });
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text('This user has been disabled'), findsOneWidget);
       await _finish(tester, s.h);
     });
@@ -398,8 +598,7 @@ void main() {
             'refresh_token': 'rt',
             'expires_in': 3600,
           };
-      await _fillCredentials(tester);
-      await _tapSetUp(tester);
+      await _signInWith(tester);
       expect(find.text(_l.errorMissingUserKey), findsOneWidget);
       expect(s.h.container.read(sessionProvider).value, isNull);
       await _finish(tester, s.h);
@@ -407,48 +606,54 @@ void main() {
   });
 
   group('client certificate on the setup screen (F1)', () {
-    testWidgets('import validation errors, then a valid import',
+    testWidgets('the row opens the page; import errors, then a valid import',
         (tester) async {
       final s = await _pump(tester);
+      await _tapId(tester, 'btn_continue');
       await tester.enterText(
-        find.widgetWithText(TextFormField, _l.serverUrlLabel),
+        fieldById('input_server_url'),
         'https://vault-test.example.org:2053',
       );
       await tester.pump(const Duration(milliseconds: 500)); // debounce
       await tester.pump();
+      expect(find.text(_l.setupUiCertNone), findsOneWidget);
+
+      await _tapId(tester, 'btn_cert_open');
+      expect(find.text(_l.setupUiCertStatus.toUpperCase()), findsOneWidget);
 
       s.picker.file = PickedCertificateFile(
         name: 'broken.p12',
         bytes: FakeClientCertService.badFile,
       );
-      await tester.tap(find.text(_l.clientCertImport));
+      await tester.tap(find.text(_l.setupUiCertImport));
       await tester.pumpAndSettle();
-      await tester.enterText(
-          find.widgetWithText(TextField, _l.clientCertPasswordLabel), 'x');
-      await tester.tap(find.text(_l.clientCertImportAction));
+      await tester.enterText(fieldById('input_cert_password'), 'x');
+      await tester.tap(byId('btn_cert_password_import'));
       await tester.pumpAndSettle();
       expect(find.text(_l.errorClientCertUnsupported), findsOneWidget);
-      await tester.tap(find.text(_l.cancel));
+      await tester.tap(byId('btn_cert_password_cancel'));
       await tester.pumpAndSettle();
 
       s.picker.file = PickedCertificateFile(
         name: 'ilia-android.p12',
         bytes: Uint8List.fromList(List.filled(32, 7)),
       );
-      await tester.tap(find.text(_l.clientCertImport));
+      await tester.tap(find.text(_l.setupUiCertImport));
       await tester.pumpAndSettle();
-      await tester.enterText(
-          find.widgetWithText(TextField, _l.clientCertPasswordLabel), 'nope');
-      await tester.tap(find.text(_l.clientCertImportAction));
+      await tester.enterText(fieldById('input_cert_password'), 'nope');
+      await tester.tap(byId('btn_cert_password_import'));
       await tester.pumpAndSettle();
       expect(find.text(_l.errorClientCertBadPassword), findsOneWidget);
 
       await tester.enterText(
-          find.widgetWithText(TextField, _l.clientCertPasswordLabel),
-          FakeClientCertService.goodPassword);
-      await tester.tap(find.text(_l.clientCertImportAction));
+          fieldById('input_cert_password'), FakeClientCertService.goodPassword);
+      await tester.tap(byId('btn_cert_password_import'));
       await tester.pumpAndSettle();
       expect(s.certs.stored.keys, ['https://vault-test.example.org:2053']);
+      expect(find.text('ilia-android'), findsOneWidget);
+
+      // Back on the server step the row shows it.
+      await _tapId(tester, 'btn_back');
       expect(find.text('ilia-android'), findsOneWidget);
       await _finish(tester, s.h);
     });
@@ -461,8 +666,7 @@ void main() {
       Locale('ar'),
       Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
     ]) {
-      testWidgets('setup, picker and code dialog fit 320 pt ($locale)',
-          (tester) async {
+      testWidgets('every step fits 320 pt ($locale)', (tester) async {
         tester.view.physicalSize = const Size(640, 1136);
         tester.view.devicePixelRatio = 2;
         addTearDown(tester.view.reset);
@@ -479,64 +683,60 @@ void main() {
         await tester.pumpWidget(
             testApp(h.container, const SetupScreen(), locale: locale));
         await tester.pump();
-        final fields = find.byType(TextFormField);
-        await tester.enterText(fields.at(0), kServer);
-        await tester.enterText(fields.at(1), kEmail);
-        await tester.enterText(fields.at(2), kPassword);
-        final submit = find.byType(FilledButton).last;
-        await tester.ensureVisible(submit);
-        await tester.pump();
-        await tester.tap(submit);
-        await _run(tester);
-        expect(find.byType(AlertDialog), findsOneWidget);
+        await _toAccount(tester);
+        await _fillAccount(tester);
+        await _signIn(tester);
+        expect(byId('twofactor_provider_3'), findsOneWidget);
         // The method list scrolls on a small screen.
-        await tester.scrollUntilVisible(
-          find.byIcon(Icons.usb),
-          40,
-          scrollable: find
-              .descendant(
-                of: find.byType(AlertDialog),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        await tester.tap(find.byIcon(Icons.usb));
+        await tester.ensureVisible(byId('twofactor_provider_3'));
+        await tester.pump();
+        await tester.tap(byId('twofactor_provider_3'));
         await _run(tester);
-        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(fieldById('input_totp'), findsOneWidget);
+        expect(byId('btn_totp_verify'), findsOneWidget);
         await _finish(tester, h);
       });
     }
   });
 
-  testWidgets('a server-ended session is explained inline (F11)',
+  testWidgets('a server-ended session is explained on Welcome (F11)',
       (tester) async {
     final s = await _pump(tester);
     s.h.container.read(sessionEndNoticeProvider.notifier).state =
         SessionEndNotice.sessionEnded;
     await tester.pump();
     expect(find.text(_l.sessionEndedOnServer), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
     await _finish(tester, s.h);
   });
 
   group('plain http (security review)', () {
-    testWidgets('http:// to another host asks first; Cancel does not sign in',
-        (tester) async {
+    testWidgets(
+        'http:// to another host asks first (no default); Cancel stays on '
+        'the server step', (tester) async {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
       s.h.api.onLogin = (_) => ok();
-      await _fillCredentials(tester, serverUrl: 'http://vault.example.com');
-      await _tapSetUp(tester);
-      expect(find.text(_l.plainHttpTitle), findsOneWidget);
+      await _tapId(tester, 'btn_continue');
+      await tester.enterText(
+          fieldById('input_server_url'), 'http://vault.example.com');
+      await tester.pump();
+      expect(find.text(_l.setupUiHttp), findsOneWidget);
+      await _tapId(tester, 'btn_continue');
+      expect(find.text(_l.setupUiHttpTitle), findsOneWidget);
       expect(s.h.api.serverCalls, isEmpty);
 
-      await tester.tap(find.text(_l.cancel));
-      await _run(tester);
+      await _tapId(tester, 'btn_plain_http_cancel');
+      expect(find.text(_l.setupUiHttpTitle), findsNothing);
+      expect(find.text(_l.setupUiServerTitle), findsOneWidget);
       expect(s.h.api.serverCalls, isEmpty);
       expect(s.h.container.read(sessionProvider).value, isNull);
 
-      await _tapSetUp(tester);
-      await tester.tap(find.text(_l.plainHttpContinue));
-      await _run(tester);
+      await _tapId(tester, 'btn_continue');
+      await _tapId(tester, 'btn_plain_http_continue');
+      expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
+      await _fillAccount(tester);
+      await _signIn(tester);
       expect(s.h.api.loginCalls, hasLength(1));
       expect(s.h.container.read(sessionProvider).value?.serverUrl,
           'http://vault.example.com');
@@ -547,9 +747,8 @@ void main() {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
       s.h.api.onLogin = (_) => ok();
-      await _fillCredentials(tester, serverUrl: 'http://127.0.0.1:18080');
-      await _tapSetUp(tester);
-      expect(find.text(_l.plainHttpTitle), findsNothing);
+      await _signInWith(tester, serverUrl: 'http://127.0.0.1:18080');
+      expect(find.text(_l.setupUiHttpTitle), findsNothing);
       expect(s.h.api.loginCalls, hasLength(1));
       await _finish(tester, s.h);
     });
@@ -560,9 +759,12 @@ void main() {
     demoRuntime.value = true;
     addTearDown(() => demoRuntime.value = false);
     final s = await _pump(tester);
-    expect(find.text(_l.clientCertTitle), findsNothing);
-    await _fillCredentials(tester);
-    await _tapSetUp(tester);
+    await _tapId(tester, 'btn_continue');
+    expect(find.text(_l.setupUiCertHeader.toUpperCase()), findsNothing);
+    await tester.enterText(fieldById('input_server_url'), kServer);
+    await _tapId(tester, 'btn_continue');
+    await _fillAccount(tester);
+    await _signIn(tester);
     expect(s.h.api.serverCalls, isEmpty);
     await expectLater(
       s.h.container.read(sessionProvider.notifier).setup(
@@ -576,5 +778,129 @@ void main() {
     expect(s.h.api.serverCalls, isEmpty);
     expect(await s.h.keychain(), isEmpty);
     await _finish(tester, s.h);
+  });
+
+  testWidgets('five taps on the version within 2 s open the runtime demo',
+      (tester) async {
+    PackageInfo.setMockInitialValues(
+      appName: 'Vault Approver',
+      packageName: 'com.vaultapprover.app',
+      version: '1.2.0',
+      buildNumber: '42',
+      buildSignature: '',
+    );
+    addTearDown(() => demoRuntime.value = false);
+    final s = await _pump(tester);
+    await tester.pump();
+    expect(find.text('1.2.0 (42)'), findsOneWidget);
+    // Four taps, a pause longer than 2 s: the count starts over.
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(byId('text_app_version'));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // The window is wall-clock time.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 2100)));
+    await tester.tap(byId('text_app_version'));
+    await tester.pump();
+    expect(demoRuntime.value, isFalse);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(byId('text_app_version'));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(demoRuntime.value, isTrue);
+    await _finish(tester, s.h);
+  });
+
+  group('accessibility', () {
+    testWidgets(
+        'every step: targets ≥ 44, labelled, ids on their controls',
+        (tester) async {
+      final handle = tester.ensureSemantics();
+      final s = await _pump(tester);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) =>
+          throw const TwoFactorRequiredException(availableProviders: [0, 1]);
+      Future<void> check(String step) async {
+        // Every tap target is at least 44×44 (§13 A3). Text fields are
+        // the kit's 48 boxes; their editable line is checked there.
+        for (final node in find.semantics.byPredicate((n) {
+          final d = n.getSemanticsData();
+          return !n.isMergedIntoParent &&
+              d.hasAction(SemanticsAction.tap) &&
+              !d.flagsCollection.isTextField;
+        }).evaluate()) {
+          expect(node.rect.width, greaterThanOrEqualTo(44 - 0.5),
+              reason: '$step: $node');
+          expect(node.rect.height, greaterThanOrEqualTo(44 - 0.5),
+              reason: '$step: $node');
+        }
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline),
+            reason: step);
+        expect(idsOnBareContainers(), isEmpty, reason: step);
+      }
+
+      await check('welcome');
+      await _tapId(tester, 'btn_continue');
+      await tester.enterText(fieldById('input_server_url'), kServer);
+      await tester.pump(const Duration(milliseconds: 500));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _settle(tester);
+      await check('server');
+      await _tapId(tester, 'btn_cert_open');
+      await check('certificate');
+      await _tapId(tester, 'btn_back');
+      await _tapId(tester, 'btn_continue');
+      await check('account');
+      await _fillAccount(tester);
+      await _signIn(tester);
+      await check('two-step method');
+      await tester.tap(byId('twofactor_provider_1'));
+      await _run(tester);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _settle(tester);
+      await check('code');
+      handle.dispose();
+      await _finish(tester, s.h);
+    });
+  });
+
+  group('store screenshots (DEMO_MODE previews)', () {
+    testWidgets('setup → the server step (B18) with the demo certificate',
+        (tester) async {
+      final s =
+          await _pump(tester, preview: SetupPreview.forDemoMode('setup'));
+      expect(find.text(_l.setupUiServerTitle), findsOneWidget);
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.text(_l.setupUiCertExpiresIn(9)), findsOneWidget);
+      // Nothing reaches a server or the keychain from a preview.
+      await tester.tap(byId('btn_continue'));
+      await _settle(tester);
+      await _fillAccount(tester);
+      await _signIn(tester);
+      expect(s.h.api.serverCalls, isEmpty);
+      expect(s.certs.imports, isEmpty);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('totp → the code step (B22)', (tester) async {
+      final s = await _pump(tester, preview: SetupPreview.forDemoMode('totp'));
+      expect(find.text(_l.setupUiCodeTitle), findsOneWidget);
+      expect(
+          tester.widget<EditableText>(fieldById('input_totp')).controller.text,
+          '481');
+      expect(
+          tester
+              .widget<Semantics>(byId('chk_remember_device'))
+              .properties
+              .toggled,
+          isTrue);
+      await _finish(tester, s.h);
+    });
+
+    test('other modes start at Welcome', () {
+      expect(SetupPreview.forDemoMode('off'), isNull);
+      expect(SetupPreview.forDemoMode('main'), isNull);
+    });
   });
 }

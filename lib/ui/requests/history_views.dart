@@ -57,7 +57,7 @@ class HistoryList extends ConsumerWidget {
     final filter = ref.watch(historyFilterProvider);
     final history = ref.watch(historyProvider).where((e) => _matches(e, filter)).toList();
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final now = DateTime.now();
+    final now = ref.watch(signalClockProvider)();
 
     String groupOf(DateTime t) {
       final d = DateTime(t.year, t.month, t.day);
@@ -98,7 +98,7 @@ class HistoryList extends ConsumerWidget {
           SectionHeader(g.key),
           InsetBox(dividerIndent: 46, children: [
             for (final e in g.value)
-              historyRow(context, l, e, locale,
+              historyRow(context, l, e, locale, now,
                   showDate: true,
                   selected: e.requestId == selectedId,
                   onTap: () => onOpen(e.requestId)),

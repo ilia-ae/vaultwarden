@@ -1,3 +1,7 @@
+// First sign-in, step by step (DESIGN.md §8.3, boards B17–B22, B38, B46;
+// plan RD-61, RD-61a, RD-61b): Welcome → Server (+ client certificate) →
+// Account → [Two-step: method → code] → Requests. Shown outside the
+// signed-in shell, so the steps draw their own frame (lib/ui/setup/).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,25 +11,92 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app.dart';
 import '../demo_fixtures.dart';
-import '../glass.dart';
 import '../l10n/app_localizations.dart';
-import '../layout/adaptive.dart';
-import '../layout/panes.dart';
+import '../models/api_error.dart';
 import '../models/server_environment.dart';
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
-import '../services/vault_api.dart';
-import '../theme/app_tokens.dart';
+import '../services/client_cert_service.dart';
+import '../theme/ds.dart';
+import '../theme/ds_setup.dart';
+import '../ui/frame.dart';
+import '../ui/haptics.dart';
+import '../ui/kit/controls.dart';
+import '../ui/kit/faces.dart';
+import '../ui/kit/overlays.dart';
+import '../ui/kit/rows.dart' show ltrIsolate;
+import '../ui/kit/signal.dart';
+import '../ui/requests/request_view.dart'
+    show biometricKindProvider, BiometricKindX;
+import '../ui/setup/setup_frame.dart';
 import '../utils/error_formatter.dart';
-import '../widgets/brand_mark.dart';
 import '../widgets/client_cert_section.dart';
-import '../widgets/control_id.dart';
-import '../widgets/glass_top_bar.dart';
 import '../widgets/login_dialogs.dart';
-import '../widgets/option_pills.dart' show SectionHeader;
 import '../widgets/server_selector.dart';
 
-/// Inputs of one login attempt. Snapshotted when the user taps "Set Up", so
+/// The pages of the Setup flow.
+enum SetupPage { welcome, server, certificate, account, twoStepMethod, code }
+
+/// A Setup state to open with, for store screenshots (DEMO_MODE=setup →
+/// B18, DEMO_MODE=totp → B22) and the design check: the page and what is
+/// typed. With a preview nothing reaches a server or the keychain.
+@immutable
+class SetupPreview {
+  const SetupPreview({
+    required this.page,
+    this.region = ServerRegion.selfHosted,
+    this.serverUrl = 'https://vault.example.com',
+    this.email = '',
+    this.password = '',
+    this.wrongPassword = false,
+    this.methods = const [0, 1, 3, 8],
+    this.obscuredEmail = 'a•••@example.com',
+    this.code = '',
+    this.certificate,
+    this.version,
+  });
+
+  final SetupPage page;
+  final ServerRegion region;
+  final String serverUrl;
+  final String email;
+  final String password;
+
+  /// Shows "Wrong email or master password." under the password (B46).
+  final bool wrongPassword;
+
+  /// The two-step methods offered (B21).
+  final List<int> methods;
+  final String? obscuredEmail;
+
+  /// Digits already typed in the authenticator code (B22: "481").
+  final String code;
+
+  /// The certificate on the server step and page (B18, B19).
+  final ClientCertificateInfo? certificate;
+
+  /// Replaces the build's version line ("1.2.0 (42)").
+  final String? version;
+
+  /// The demo certificate of §7: `client.p12`-style, Example CA, 9 days
+  /// left.
+  static ClientCertificateInfo demoCertificate() => ClientCertificateInfo(
+        commonName: 'alex@example.com',
+        issuer: 'CN=Example CA',
+        notAfter:
+            DateTime.now().toUtc().add(const Duration(days: 9, hours: 12)),
+      );
+
+  /// The screenshot state for a DEMO_MODE (null: start at Welcome).
+  static SetupPreview? forDemoMode(String mode) => switch (mode) {
+        'setup' =>
+          SetupPreview(page: SetupPage.server, certificate: demoCertificate()),
+        'totp' => const SetupPreview(page: SetupPage.code, code: '481'),
+        _ => null,
+      };
+}
+
+/// Inputs of one login attempt. Snapshotted when the user taps Sign in, so
 /// the 2FA / new-device retries always repeat the same request.
 class _LoginAttempt {
   const _LoginAttempt({
@@ -68,27 +139,74 @@ class _LoginAttempt {
       );
 }
 
+/// What the code step asks for (one 2FA method or the new-device code).
+class _CodeRequest {
+  const _CodeRequest({
+    required this.kind,
+    required this.title,
+    required this.message,
+    required this.onSubmit,
+    this.onResend,
+    this.showRemember = false,
+    this.offerAnotherMethod = false,
+    this.initialError,
+    this.initialInfo,
+    this.initialCode,
+  });
+
+  final VerificationCodeKind kind;
+  final String title;
+  final String message;
+  final Future<CodeSubmitResult> Function(String code, bool remember) onSubmit;
+  final Future<String?> Function()? onResend;
+  final bool showRemember;
+  final bool offerAnotherMethod;
+  final String? initialError;
+  final String? initialInfo;
+  final String? initialCode;
+}
+
 class SetupScreen extends ConsumerStatefulWidget {
-  const SetupScreen({super.key});
+  const SetupScreen({super.key, this.preview});
+
+  /// Opens on a given step with sample values (screenshots, design check).
+  final SetupPreview? preview;
 
   @override
   ConsumerState<SetupScreen> createState() => _SetupScreenState();
 }
 
 class _SetupScreenState extends ConsumerState<SetupScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _serverUrlController = TextEditingController(text: 'https://');
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _urlFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
 
   /// Bitwarden cloud (US/EU) or a self-hosted URL (F16).
   ServerRegion _region = ServerRegion.selfHosted;
+  SetupPage _page = SetupPage.welcome;
+
+  /// Counts page changes: each shown page gets its own key, so a page left
+  /// and reopened within the cross-fade never meets its fading copy.
+  int _pageSerial = 0;
+
+  void _show(SetupPage page) {
+    if (page != _page) _pageSerial++;
+    _page = page;
+  }
 
   bool _isLoading = false;
   SetupStep? _step;
   String? _statusMessage;
-  bool _obscurePassword = true;
-  bool _demoTotpShown = false;
+
+  // Errors: under their field, or under the form (no SnackBars).
+  String? _urlError;
+  String? _emailError;
+  String? _passwordError;
+  String? _formError;
+  bool _formErrorIsCert = false;
 
   /// The server demanded (or rejected) a client certificate (F1).
   bool _certHighlight = false;
@@ -97,47 +215,99 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   String _certUrl = '';
   Timer? _certUrlDebounce;
 
-  // Build-version footer + hidden 5-tap demo gesture (for testers).
+  // Build-version line + hidden 5-tap demo gesture (for testers).
   String _appVersion = '';
   int _demoTapCount = 0;
   DateTime? _lastDemoTap;
 
+  // Two-step and new-device steps: the flow awaits what the page answers.
+  List<int> _methodChoices = const [];
+  String? _obscuredEmail;
+  Completer<int?>? _methodPick;
+  bool _methodShown = false;
+  _CodeRequest? _code;
+  Completer<VerificationDialogResult>? _codeDone;
+  int _codeSession = 0;
+  bool _codeBusy = false;
+
+  late final SetupPreview? _preview =
+      widget.preview ?? SetupPreview.forDemoMode(demoMode);
+  bool _previewApplied = false;
+
   AppLocalizations get _l => AppLocalizations.of(context)!;
+
+  /// Screenshot builds and previews never reach a server or the keychain.
+  bool get _offline => demoActive || _preview != null;
 
   @override
   void initState() {
     super.initState();
+    final p = _preview;
+    if (p != null) {
+      _page = p.page;
+      _region = p.region;
+      _serverUrlController.text = p.serverUrl;
+      _emailController.text = p.email;
+      _passwordController.text = p.password;
+      _methodChoices = p.methods;
+      _obscuredEmail = p.obscuredEmail;
+      _methodShown = p.page == SetupPage.code;
+    }
     _certUrl = _serverUrlController.text;
     _serverUrlController.addListener(_onServerUrlChanged);
     _loadVersion();
-    if (demoMode == 'totp') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_demoTotpShown) {
-          _demoTotpShown = true;
-          _showDemoTotpDialog();
-        }
-      });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final p = _preview;
+    if (p == null || _previewApplied) return;
+    _previewApplied = true;
+    final l = _l;
+    if (p.wrongPassword) _passwordError = l.setupUiWrongPassword;
+    if (p.page == SetupPage.code) {
+      _code = _CodeRequest(
+        kind: VerificationCodeKind.totp,
+        title: l.setupUiCodeTitle,
+        message: l.setupUiCodeFromApp,
+        showRemember: true,
+        initialCode: p.code,
+        onSubmit: (_, __) async => CodeRejected(l.errorInvalidTwoFactorCode),
+      );
     }
   }
 
   Future<void> _loadVersion() async {
-    // Store screenshots stay valid across releases: no version footer.
+    final preset = _preview?.version;
+    if (preset != null) {
+      _appVersion = preset;
+      return;
+    }
+    // Store screenshots stay valid across releases: no version line.
     if (storeScreenshotBuild) return;
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
-        setState(() => _appVersion = 'v${info.version} (${info.buildNumber})');
+        setState(() => _appVersion = '${info.version} (${info.buildNumber})');
       }
     } catch (_) {
       // Version is a nicety — never block the setup screen on it.
     }
   }
 
-  /// Tap the version 5× (within 2s between taps) to drop into demo mode.
+  /// Tap the version 5× (within 2 s between taps) to drop into demo mode.
   void _onVersionTap() {
+    // Not while a sign-in is under way (its keys are in memory): the
+    // spread's steps page shows the version on every step.
+    if (_isLoading ||
+        _page == SetupPage.twoStepMethod ||
+        _page == SetupPage.code) {
+      return;
+    }
     final now = DateTime.now();
     if (_lastDemoTap == null ||
-        now.difference(_lastDemoTap!) > const Duration(seconds: 2)) {
+        now.difference(_lastDemoTap!) > DsSetupSize.demoTapWindow) {
       _demoTapCount = 0;
     }
     _lastDemoTap = now;
@@ -171,11 +341,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   @override
   void dispose() {
+    // A flow waiting for a step's answer ends (it checks `mounted`).
+    _answerMethod(null);
+    _answerCode(
+        const VerificationDialogResult(VerificationDialogOutcome.cancelled));
     _certUrlDebounce?.cancel();
     _serverUrlController.removeListener(_onServerUrlChanged);
     _serverUrlController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _urlFocus.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -186,51 +363,164 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ServerRegion.selfHosted => _serverUrlController.text.trim(),
       };
 
-  // ── Login flow ──
-
-  Future<void> _submit() async {
-    FocusScope.of(context).unfocus();
-    // Screenshot builds (DEMO_MODE=setup/totp) show this screen with the
-    // real providers: never reach a server or the keychain from there.
-    if (demoActive) return;
-    final invalid = _formKey.currentState!.validateGranularly();
-    if (invalid.isNotEmpty) {
-      _revealFirstError(invalid);
-      return;
+  /// "vault.example.com" (with a port when there is one), or null while
+  /// the URL is not valid.
+  String? get _host {
+    try {
+      final uri = Uri.parse(ServerEnvironment.normalizeBaseUrl(_serverUrl));
+      return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
+    } on FormatException {
+      return null;
     }
-    if (!await _confirmPlainHttp()) return;
-    if (!await _ensureBiometrics()) return;
-    if (!mounted) return;
-    await _attemptLogin(_LoginAttempt(
-      serverUrl: _serverUrl,
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-    ));
   }
 
-  /// The Set Up button is pinned under the scrolling form, so a field with
-  /// an error may be scrolled out of view: bring the topmost one back.
-  void _revealFirstError(Set<FormFieldState<Object?>> invalid) {
-    double top(FormFieldState<Object?> field) {
-      final box = field.context.findRenderObject();
-      return box is RenderBox && box.attached
-          ? box.localToGlobal(Offset.zero).dy
-          : double.infinity;
-    }
+  // ── Navigation between steps ──
 
-    final first = invalid.reduce((a, b) => top(a) <= top(b) ? a : b);
+  void _go(SetupPage page, {bool keepError = false}) {
+    if (!mounted) return;
+    setState(() {
+      _show(page);
+      if (!keepError) {
+        _formError = null;
+        _formErrorIsCert = false;
+      }
+    });
+  }
+
+  bool get _canGoBack =>
+      _page != SetupPage.welcome && !_isLoading && !_codeBusy;
+
+  void _back() {
+    if (!_canGoBack) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    switch (_page) {
+      case SetupPage.welcome:
+        return;
+      case SetupPage.server:
+        _go(SetupPage.welcome);
+      case SetupPage.certificate:
+        _go(SetupPage.server);
+      case SetupPage.account:
+        _go(SetupPage.server);
+      case SetupPage.twoStepMethod:
+        final pick = _methodPick;
+        if (pick == null || pick.isCompleted) {
+          _go(SetupPage.account); // a preview: no sign-in is waiting
+        } else {
+          _answerMethod(null);
+        }
+      case SetupPage.code:
+        final done = _codeDone;
+        if (done == null || done.isCompleted) {
+          _go(_methodShown ? SetupPage.twoStepMethod : SetupPage.account);
+          return;
+        }
+        // Back to the method list when there was one, else to the account.
+        _answerCode(VerificationDialogResult(
+            _methodShown && (_code?.offerAnotherMethod ?? false)
+                ? VerificationDialogOutcome.anotherMethod
+                : VerificationDialogOutcome.cancelled));
+    }
+  }
+
+  void _answerMethod(int? id) {
+    final pick = _methodPick;
+    if (pick != null && !pick.isCompleted) pick.complete(id);
+  }
+
+  void _answerCode(VerificationDialogResult result) {
+    final done = _codeDone;
+    if (done != null && !done.isCompleted) done.complete(result);
+  }
+
+  Future<int?> _pickMethod(List<int> choices, String? obscuredEmail) {
+    final pick = Completer<int?>();
+    setState(() {
+      _methodChoices = choices;
+      _obscuredEmail = obscuredEmail;
+      _methodPick = pick;
+      _methodShown = true;
+      _show(SetupPage.twoStepMethod);
+      _formError = null;
+    });
+    return pick.future;
+  }
+
+  Future<VerificationDialogResult> _askCode(_CodeRequest request) {
+    final done = Completer<VerificationDialogResult>();
+    setState(() {
+      _code = request;
+      _codeDone = done;
+      _codeSession++;
+      _codeBusy = false;
+      _pageSerial++; // a new code session is a new page
+      _show(SetupPage.code);
+      _formError = null;
+    });
+    return done.future;
+  }
+
+  /// Brings a field with an error into view (it may sit above the keyboard
+  /// or under the pinned primary).
+  void _reveal(FocusNode node) {
+    final target = node.context;
+    if (target == null) return;
     unawaited(Scrollable.ensureVisible(
-      first.context,
+      target,
       alignment: 0.2,
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
-          : const Duration(milliseconds: 350),
-      curve: appSpring,
+          : DsMotion.push,
+      curve: Curves.easeOutCubic,
     ));
   }
 
+  /// The half of the unfolded Duo that holds the form (R8: dialogs open in
+  /// one half).
+  Offset? get _anchor {
+    final g = FrameGeometry.fromContext(context);
+    return switch (g.frame) {
+      UiFrame.spread => g.right?.center,
+      UiFrame.stand || UiFrame.desk => g.left?.center,
+      UiFrame.phone || UiFrame.cover => null,
+    };
+  }
+
+  // ── Server step ──
+
+  String? _validateUrl(String raw) {
+    final l = _l;
+    final value = raw.trim();
+    if (value.isEmpty || value == 'https://' || value == 'http://') {
+      return l.serverUrlRequired;
+    }
+    try {
+      ServerEnvironment.normalizeBaseUrl(value);
+    } on FormatException {
+      return l.serverUrlInvalid;
+    }
+    return null;
+  }
+
+  Future<void> _continueFromServer() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_region == ServerRegion.selfHosted) {
+      final error = _validateUrl(_serverUrlController.text);
+      if (error != null) {
+        setState(() => _urlError = error);
+        _reveal(_urlFocus);
+        return;
+      }
+      if (!await _confirmPlainHttp()) return;
+    }
+    if (!mounted) return;
+    setState(() => _certUrl = _serverUrlController.text);
+    _go(SetupPage.account);
+  }
+
   /// `http://` to anything but this device sends the master-password hash,
-  /// tokens and approvals in the clear: sign in only after a warning.
+  /// tokens and approvals in the clear: go on only after a warning with no
+  /// default (§5.19).
   Future<bool> _confirmPlainHttp() async {
     if (_region != ServerRegion.selfHosted) return true;
     try {
@@ -239,32 +529,59 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       return true; // the validator already reported it
     }
     final l = _l;
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: Icon(Icons.no_encryption_outlined,
-            color: Theme.of(ctx).colorScheme.error),
-        title: Text(l.plainHttpTitle),
-        content: Text(l.plainHttpMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.cancel),
-          ),
-          ControlId(
-            'btn_plain_http_continue',
-            child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l.plainHttpContinue),
-            ),
-          ),
-        ],
-      ),
+    final proceed = await showDsAlert(
+      context,
+      title: l.setupUiHttpTitle,
+      message: l.plainHttpMessage,
+      cancelLabel: l.cancel,
+      actionLabel: l.setupUiUseAnyway,
+      destructive: true,
+      cancelIdentifier: 'btn_plain_http_cancel',
+      actionIdentifier: 'btn_plain_http_continue',
+      anchorPoint: _anchor,
     );
-    return proceed == true && mounted;
+    return proceed && mounted;
+  }
+
+  // ── Account step and the login flow ──
+
+  bool _validateAccount() {
+    final l = _l;
+    final email = _emailController.text.trim();
+    final emailError = email.isEmpty
+        ? l.emailRequired
+        : (!email.contains('@') ? l.emailInvalid : null);
+    final passwordError =
+        _passwordController.text.isEmpty ? l.masterPasswordRequired : null;
+    setState(() {
+      _emailError = emailError;
+      _passwordError = passwordError;
+      _formError = null;
+    });
+    if (emailError != null) {
+      _reveal(_emailFocus);
+    } else if (passwordError != null) {
+      _reveal(_passwordFocus);
+    }
+    return emailError == null && passwordError == null;
+  }
+
+  Future<void> _signIn() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_isLoading) return;
+    if (!_validateAccount()) return;
+    // Screenshot builds (DEMO_MODE=setup/totp) and previews show this
+    // screen with the real providers: never reach a server or the keychain
+    // from there.
+    if (_offline) return;
+    // Biometrics guard the stored keys: checked before any server contact.
+    if (!await _ensureBiometrics()) return;
+    if (!mounted) return;
+    await _attemptLogin(_LoginAttempt(
+      serverUrl: _serverUrl,
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    ));
   }
 
   /// The app stores the keys behind biometrics: refuse to set up without.
@@ -275,25 +592,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       if (available) return true;
       if (!mounted) return false;
       final l = _l;
-      final retry = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          title: Text(l.biometricRequiredTitle),
-          content: Text(l.biometricRequiredMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l.biometricRetry),
-            ),
-          ],
-        ),
+      final retry = await showDsAlert(
+        context,
+        title: l.biometricRequiredTitle,
+        message: l.biometricRequiredMessage,
+        cancelLabel: l.cancel,
+        actionLabel: l.biometricRetry,
+        cancelIdentifier: 'btn_biometric_cancel',
+        actionIdentifier: 'btn_biometric_retry',
+        anchorPoint: _anchor,
       );
-      if (retry != true) return false;
+      if (!retry) return false;
     }
     return false;
   }
@@ -325,10 +634,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         );
   }
 
+  bool get _signedIn => ref.read(sessionProvider).valueOrNull != null;
+
   Future<void> _attemptLogin(_LoginAttempt attempt) async {
     _setLoading(true);
+    _methodShown = false;
     try {
       await _runSetup(attempt);
+      return; // the App replaces this screen
     } on TwoFactorRequiredException catch (e) {
       _setLoading(false);
       await _twoFactorFlow(e, attempt);
@@ -339,6 +652,16 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _setLoading(false);
       _cancelPendingLogin();
       _showLoginError(e);
+      return;
+    }
+    if (!mounted) return;
+    if (_signedIn) {
+      // Signed in from a code step: the App replaces this screen; until
+      // then nothing here may start another sign-in.
+      _setLoading(true);
+      _go(SetupPage.account, keepError: true);
+    } else if (_page == SetupPage.twoStepMethod || _page == SetupPage.code) {
+      _go(SetupPage.account, keepError: true);
     }
   }
 
@@ -355,14 +678,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
+  /// Wrong credentials go under the password field; everything else
+  /// (network, server, KDF) is a line under the form.
   void _showLoginError(Object e) {
     if (!mounted) return;
     _noteCertificateError(e);
-    _showError(formatError(e, _l));
+    final l = _l;
+    setState(() {
+      if (e is InvalidCredentialsException) {
+        _passwordError = l.setupUiWrongPassword;
+        _formError = null;
+        _formErrorIsCert = false;
+      } else {
+        _formError = formatError(e, l);
+        _formErrorIsCert =
+            isClientCertificateError(e) && _region == ServerRegion.selfHosted;
+      }
+    });
+    _go(SetupPage.account, keepError: true);
   }
 
-  /// Submits a code from the 2FA / new-device dialog. Wrong codes stay in
-  /// the dialog (A3/A4); a different server demand closes it.
+  /// Submits a code from the 2FA / new-device step. Wrong codes stay on the
+  /// step (A3/A4); a different server demand ends it.
   Future<CodeSubmitResult> _submitCode(
     _LoginAttempt attempt, {
     required bool newDevice,
@@ -425,20 +762,17 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
-  /// Provider picker → (e-mail: send code) → code dialog (F12, A4, A6).
+  /// Method step → (e-mail: send code) → code step (F12, A4, A6).
   Future<void> _twoFactorFlow(
     TwoFactorRequiredException e,
     _LoginAttempt base,
   ) async {
     final choices = TwoFactorProvider.choices(e.availableProviders);
     int? provider = TwoFactorProvider.automaticChoice(choices);
+    final email = e.obscuredEmail == null ? null : ltrIsolate(e.obscuredEmail!);
     while (true) {
       if (!mounted) return;
-      provider ??= await showTwoFactorProviderPicker(
-        context,
-        choices: choices,
-        obscuredEmail: e.obscuredEmail,
-      );
+      provider ??= await _pickMethod(choices, e.obscuredEmail);
       if (!mounted) return;
       if (provider == null) {
         _cancelPendingLogin();
@@ -455,28 +789,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         _setLoading(false);
         if (!mounted) return;
         if (initialError == null) {
-          final to = e.obscuredEmail;
-          initialInfo = to == null ? l.codeSent : l.codeSentTo(to);
+          initialInfo = email == null ? l.codeSent : l.codeSentTo(email);
         }
       }
 
       var last = base;
-      final result = await showVerificationCodeDialog(
-        context,
+      final result = await _askCode(_CodeRequest(
         kind: switch (chosen) {
           TwoFactorProvider.email => VerificationCodeKind.email,
           TwoFactorProvider.yubiKey => VerificationCodeKind.yubiKey,
           TwoFactorProvider.recoveryCode => VerificationCodeKind.recoveryCode,
           _ => VerificationCodeKind.totp,
         },
-        title: twoFactorProviderName(chosen, l),
+        title: switch (chosen) {
+          TwoFactorProvider.yubiKey ||
+          TwoFactorProvider.recoveryCode =>
+            twoFactorProviderName(chosen, l),
+          _ => l.setupUiCodeTitle,
+        },
         message: switch (chosen) {
-          TwoFactorProvider.email => e.obscuredEmail == null
+          TwoFactorProvider.email => email == null
               ? l.twoFactorPromptEmail
-              : l.twoFactorPromptEmailTo(e.obscuredEmail!),
+              : l.twoFactorPromptEmailTo(email),
           TwoFactorProvider.yubiKey => l.twoFactorPromptYubiKey,
           TwoFactorProvider.recoveryCode => l.twoFactorPromptRecoveryCode,
-          _ => l.twoFactorPrompt,
+          _ => l.setupUiCodeFromApp,
         },
         showRemember: chosen != TwoFactorProvider.recoveryCode,
         offerAnotherMethod: choices.length > 1,
@@ -489,7 +826,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           last = base.withTwoFactor(code, chosen, remember);
           return _submitCode(last, newDevice: false);
         },
-      );
+      ));
       if (!mounted) return;
       switch (result.outcome) {
         case VerificationDialogOutcome.accepted:
@@ -504,6 +841,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           if (error is NewDeviceVerificationRequiredException) {
             await _newDeviceFlow(last);
           } else if (error != null) {
+            _cancelPendingLogin();
             _showLoginError(error);
           }
           return;
@@ -512,13 +850,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   }
 
   /// bitwarden.com new-device verification (F6): the e-mailed code is sent
-  /// back with the same device id; a wrong code keeps the dialog open (A3).
+  /// back with the same device id; a wrong code keeps the step (A3).
   Future<void> _newDeviceFlow(_LoginAttempt base) async {
     if (!mounted) return;
     final l = _l;
     var last = base;
-    final result = await showVerificationCodeDialog(
-      context,
+    final result = await _askCode(_CodeRequest(
       kind: VerificationCodeKind.newDeviceOtp,
       title: l.newDeviceTitle,
       message: l.newDevicePrompt,
@@ -527,7 +864,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         last = base.withNewDeviceOtp(code);
         return _submitCode(last, newDevice: true);
       },
-    );
+    ));
     if (!mounted) return;
     switch (result.outcome) {
       case VerificationDialogOutcome.accepted:
@@ -541,32 +878,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         if (error is TwoFactorRequiredException) {
           await _twoFactorFlow(error, last);
         } else if (error != null) {
+          _cancelPendingLogin();
           _showLoginError(error);
         }
     }
-  }
-
-  /// Store screenshots (DEMO_MODE=totp): the code dialog over the form.
-  void _showDemoTotpDialog() {
-    final l = _l;
-    showVerificationCodeDialog(
-      context,
-      kind: VerificationCodeKind.totp,
-      title: l.twoFactorTitle,
-      message: l.twoFactorPrompt,
-      showRemember: true,
-      onSubmit: (_, __) async => CodeRejected(l.errorInvalidTwoFactorCode),
-    );
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Theme.of(context).colorScheme.error,
-        duration: const Duration(seconds: 6),
-      ),
-    );
   }
 
   String _progressLabel(AppLocalizations l) {
@@ -582,541 +897,409 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     };
   }
 
+  // ── Language (Welcome, `globe`) ──
+
+  /// The settings' language choices, stored the same way ([localeProvider],
+  /// persisted by the App), so the form switches at once and the choice
+  /// carries into the signed-in app.
+  Future<void> _openLanguageMenu(BuildContext button) async {
+    final l = _l;
+    final options = appLanguageOptions(l);
+    final current = ref.read(localeProvider);
+    final chosen = await showDsMenu<int>(
+      context,
+      anchor: dsAnchorRect(button),
+      items: [
+        for (var i = 0; i < options.length; i++)
+          DsMenuItem(
+            options[i].label,
+            i,
+            checked: options[i].value == current,
+            semanticsIdentifier:
+                'lang_${options[i].value?.toLanguageTag() ?? 'system'}',
+          ),
+      ],
+    );
+    if (chosen == null || !mounted) return;
+    Haptics.selection();
+    ref.read(localeProvider.notifier).state = options[chosen].value;
+  }
+
   // ── UI ──
 
-  Widget _buildThemeToggle() {
-    final mode = ref.watch(themeModeProvider);
-    final IconData icon;
-    switch (mode) {
-      case ThemeMode.system:
-        icon = Icons.brightness_auto;
-      case ThemeMode.light:
-        icon = Icons.light_mode;
-      case ThemeMode.dark:
-        icon = Icons.dark_mode;
-    }
-    return ControlId(
-      'btn_theme',
-      child: IconButton(
-        icon: Icon(icon),
-        // The mode's localised name (the settings sheet's labels), not the
-        // enum's English identifier.
-        tooltip: _l.themeTooltip(switch (mode) {
-          ThemeMode.system => _l.themeAuto,
-          ThemeMode.light => _l.themeLight,
-          ThemeMode.dark => _l.themeDark,
-        }),
-        onPressed: () {
-          final isCurrentlyDark =
-              MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-          final next = switch (mode) {
-            ThemeMode.system =>
-              isCurrentlyDark ? ThemeMode.light : ThemeMode.dark,
-            ThemeMode.light => ThemeMode.system,
-            ThemeMode.dark => ThemeMode.system,
-          };
-          ref.read(themeModeProvider.notifier).state = next;
-        },
-      ),
-    );
-  }
-
-  /// Language menu next to the theme toggle: the settings sheet's choices,
-  /// stored the same way ([localeProvider], persisted by the App), so the
-  /// form switches at once and the choice carries into the signed-in app.
-  Widget _buildLanguageMenu() {
-    final l = _l;
-    final current = ref.watch(localeProvider);
-    final options = appLanguageOptions(l);
-    final tokens = AppTokens.of(context);
-    return ControlId(
-      'btn_language',
-      child: PopupMenuButton<int>(
-        icon: const Icon(Icons.translate),
-        tooltip: l.languageSection,
-        position: PopupMenuPosition.under,
-        // The content cards' opaque surface and superellipse geometry.
-        color: tokens.palette.cardOpaque,
-        shape: tokens.shapes.rounded(tokens.shapes.menu),
-        onSelected: (i) {
-          HapticFeedback.selectionClick();
-          ref.read(localeProvider.notifier).state = options[i].value;
-        },
-        itemBuilder: (context) => [
-          for (var i = 0; i < options.length; i++)
-            CheckedPopupMenuItem<int>(
-              value: i,
-              checked: options[i].value == current,
-              child: ControlId(
-                'lang_${options[i].value?.toLanguageTag() ?? 'system'}',
-                child: Text(options[i].label),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// F11/A9: why the user is back here (also shown once as a SnackBar).
-  Widget _buildSessionNotice(ThemeData theme, SessionEndNotice notice) {
-    final l = _l;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: ContentCard(
-        padding: const EdgeInsets.all(14),
-        borderColor: theme.colorScheme.error
-            .withValues(alpha: AppTokens.of(context).palette.dangerFrameAlpha),
-        borderWidth: 1,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.info_outline, color: theme.colorScheme.error),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                switch (notice) {
-                  SessionEndNotice.sessionEnded => l.sessionEndedOnServer,
-                  SessionEndNotice.signedOutByServer => l.signedOutByServer,
-                },
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildServerSection(ThemeData theme) {
-    final l = _l;
-    final cloud = switch (_region) {
-      ServerRegion.us => ServerEnvironment.us,
-      ServerRegion.eu => ServerEnvironment.eu,
-      ServerRegion.selfHosted => null,
+  SetupChrome _chrome(AppLocalizations l) {
+    final kind = ref.watch(biometricKindProvider);
+    final stage = switch (_page) {
+      SetupPage.welcome => null,
+      SetupPage.server || SetupPage.certificate => SetupStage.server,
+      SetupPage.account => SetupStage.account,
+      SetupPage.twoStepMethod || SetupPage.code => SetupStage.twoStep,
     };
-    // The server choice in one opaque card; the certificate card (self-
-    // hosted only) follows it as a card of its own.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ContentCard(
-          padding: _cardPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _sectionLabel(theme, l.serverSection),
-              const SizedBox(height: 12),
-              ServerSelector(
-                region: _region,
-                enabled: !_isLoading,
-                onChanged: (r) => setState(() {
-                  _region = r;
-                  _certHighlight = false;
-                }),
-              ),
-              const SizedBox(height: 16),
-              if (cloud != null)
-                Row(
-                  children: [
-                    Icon(
-                      Icons.cloud_outlined,
-                      size: 18,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l.serverCloudCaption(Uri.parse(cloud.baseUrl).host),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              else ...[
-                Semantics(
-                  identifier: 'input_server_url',
-                  child: TextFormField(
-                    controller: _serverUrlController,
-                    decoration: InputDecoration(
-                      labelText: l.serverUrlLabel,
-                      hintText: l.serverUrlHint,
-                      prefixIcon: const Icon(Icons.dns_outlined),
-                      border: const OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.url,
-                    // An address reads left to right in every language (in Arabic
-                    // "https://" came out as "//:https").
-                    textDirection: TextDirection.ltr,
-                    autocorrect: false,
-                    enabled: !_isLoading,
-                    onEditingComplete: () {
-                      setState(() => _certUrl = _serverUrlController.text);
-                      FocusScope.of(context).nextFocus();
-                    },
-                    validator: (v) {
-                      final value = v?.trim() ?? '';
-                      if (value.isEmpty || value == 'https://') {
-                        return l.serverUrlRequired;
-                      }
-                      try {
-                        ServerEnvironment.normalizeBaseUrl(value);
-                      } on FormatException {
-                        return l.serverUrlInvalid;
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        // Not in demo builds: importing would write the real keychain.
-        if (cloud == null && !demoActive) ...[
-          const SizedBox(height: 12),
-          ClientCertificateSection(
-            serverUrl: _certUrl,
-            enabled: !_isLoading,
-            highlight: _certHighlight,
-            onChanged: () => setState(() => _certHighlight = false),
-          ),
-        ],
-      ],
+    return SetupChrome(
+      onBack: _page == SetupPage.welcome
+          ? null
+          : (_isLoading || _codeBusy ? null : _back),
+      onLanguage: _page == SetupPage.welcome ? _openLanguageMenu : null,
+      progress: SetupProgress(
+        current: _step == SetupStep.securingKeys ? SetupStage.biometric : stage,
+        biometricLabel: kind.labelStart(l),
+        serverHost: _host,
+      ),
+      version: _appVersion,
+      onVersionTap: _onVersionTap,
     );
   }
 
-  /// The inner padding of the form's cards.
-  static const EdgeInsets _cardPadding = EdgeInsets.fromLTRB(16, 14, 16, 16);
+  /// [build] with the surface the field lands on (`control` on page).
+  Widget _onSurface(Widget Function(bool onPage) build) =>
+      Builder(builder: (context) => build(SetupSurface.onPageOf(context)));
 
-  /// A card's heading ("Server", "Account"): the style's section caption
-  /// ([SectionHeader]; Console's monospaced capitals).
-  Widget _sectionLabel(ThemeData theme, String text) =>
-      SectionHeader(text, padding: EdgeInsets.zero);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l = _l;
+  Widget _welcome(AppLocalizations l, SetupChrome chrome) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
     final notice = ref.watch(sessionEndNoticeProvider);
-    // Read above the Scaffold: its body's MediaQuery has the keyboard
-    // inset removed.
-    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
-
-    // The form's three parts: who the app is, which server, which account.
-    final formLayout = _formLayout(context);
-    Widget title(TextAlign align) => Text(
-          l.appTitle,
-          style: theme.textTheme.headlineSmall,
-          textAlign: align,
-        );
-    Widget subtitle(TextAlign align) => Text(
-          l.setupSubtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          textAlign: align,
-        );
-    // Where the first part has little height (short wide windows, the
-    // upper pane of the stacked tier) the mark sits beside the title, so
-    // the server card is on screen whole.
-    final introBeside = formLayout == _FormLayout.columns ||
-        AdaptiveScope.of(context).tier == LayoutTier.splitHorizontal;
-    final intro = <Widget>[
-      if (introBeside) ...[
-        Row(
-          children: [
-            const BrandMark(size: 56),
-            const SizedBox(width: 16),
+    final kind = ref.watch(biometricKindProvider);
+    Widget fact(SignalKind tile, AppGlyph glyph, String text) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: DsSetupSize.factRow),
+          child: Row(children: [
+            ExcludeSemantics(
+              child: SignalTile(tile, size: DsSetupSize.factTile, glyph: glyph),
+            ),
+            const SizedBox(width: DsSize.s12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title(TextAlign.start),
-                  const SizedBox(height: 4),
-                  subtitle(TextAlign.start),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(text, style: ds.text.body.copyWith(color: c.label)),
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 24),
-      ] else ...[
-        const Center(child: BrandMark(size: 72)),
-        const SizedBox(height: 16),
-        title(TextAlign.center),
-        const SizedBox(height: 8),
-        subtitle(TextAlign.center),
-        const SizedBox(height: 32),
-      ],
-      if (notice != null) _buildSessionNotice(theme, notice),
-    ];
-    final server = _buildServerSection(theme);
-    // Email and master password: one opaque card.
-    final account = ContentCard(
-      padding: _cardPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionLabel(theme, l.accountSection),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _emailController,
-            decoration: InputDecoration(
-              labelText: l.emailLabel,
-              prefixIcon: const Icon(Icons.email_outlined),
-              border: const OutlineInputBorder(),
+          ]),
+        );
+    return SetupFrame(
+      chrome: chrome,
+      showVersion: true,
+      lead: [
+        if (notice != null) ...[
+          Semantics(
+            identifier: 'text_session_notice',
+            container: true,
+            child: DsBanner(
+              kind: BannerKind.info,
+              text: switch (notice) {
+                SessionEndNotice.sessionEnded => l.sessionEndedOnServer,
+                SessionEndNotice.signedOutByServer => l.signedOutByServer,
+              },
             ),
-            keyboardType: TextInputType.emailAddress,
-            textDirection: TextDirection.ltr,
-            autocorrect: false,
-            enabled: !_isLoading,
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) {
-                return l.emailRequired;
-              }
-              if (!v.contains('@')) return l.emailInvalid;
-              return null;
-            },
           ),
-          const SizedBox(height: 16),
-
-          // Master Password
-          TextFormField(
-            controller: _passwordController,
-            decoration: InputDecoration(
-              labelText: l.masterPasswordLabel,
-              prefixIcon: const Icon(Icons.lock_outlined),
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                ),
-                onPressed: () {
-                  setState(() => _obscurePassword = !_obscurePassword);
-                },
-              ),
-            ),
-            obscureText: _obscurePassword,
-            enabled: !_isLoading,
-            onFieldSubmitted: (_) {
-              if (!_isLoading) _submit();
-            },
-            validator: (v) {
-              if (v == null || v.isEmpty) {
-                return l.masterPasswordRequired;
-              }
-              return null;
-            },
-          ),
+          const SizedBox(height: DsSize.s8),
         ],
+        const SizedBox(height: DsSize.s16),
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppMark(size: DsSetupSize.markWelcome),
+        ),
+        const SizedBox(height: DsSize.s16),
+        Semantics(
+          header: true,
+          child:
+              Text(l.appTitle, style: ds.text.title1.copyWith(color: c.label)),
+        ),
+        const SizedBox(height: DsSize.s8),
+        Text(l.setupUiWelcomeBody,
+            style: ds.text.body.copyWith(color: c.label2)),
+        const SizedBox(height: DsSize.s24),
+        fact(SignalKind.neutral, AppGlyph.shieldCheck, l.setupUiFactPrivate),
+        fact(SignalKind.neutral, kind.glyph,
+            l.setupUiFactBiometric(kind.label(l))),
+        fact(SignalKind.caution, AppGlyph.triangleExclamation,
+            l.setupUiFactRisky),
+      ],
+      body: const [],
+      primary: DsButton.primary(
+        label: l.setupUiContinue,
+        onPressed: () => _go(SetupPage.server),
+        semanticsIdentifier: 'btn_continue',
       ),
     );
+  }
 
-    return Scaffold(
-      // The app's own glass bar (plan DUO-38), as on every other screen:
-      // no title (the form says what this is), the language and theme
-      // controls at the trailing edge. The form scrolls under it.
-      extendBodyBehindAppBar: true,
-      appBar: GlassTopBar(
-        title: '',
-        actions: [_buildLanguageMenu(), _buildThemeToggle()],
-      ),
-      body: switch (formLayout) {
-        _FormLayout.column => SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ...intro,
-                              server,
-                              const SizedBox(height: 16),
-                              account,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+  /// "Encrypted connection (HTTPS)" or the caution "Not encrypted (HTTP)"
+  /// under the server choice (B18).
+  Widget _encryptionLine(AppLocalizations l) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _serverUrlController,
+      builder: (context, _, __) {
+        String? normalized;
+        try {
+          normalized = ServerEnvironment.normalizeBaseUrl(_serverUrl);
+        } on FormatException {
+          normalized = null;
+        }
+        if (normalized == null) return const SizedBox.shrink();
+        final https = normalized.startsWith('https://');
+        final inset = setupInset(context);
+        return Padding(
+          padding: EdgeInsetsDirectional.only(
+              start: inset, end: inset, top: DsSize.s8),
+          child: https
+              ? SetupLine(
+                  text: l.setupUiHttps,
+                  glyph: AppGlyph.shieldCheck,
+                  color: c.label2,
+                  identifier: 'text_server_encryption',
+                )
+              : SetupLine(
+                  text: l.setupUiHttp,
+                  glyph: AppGlyph.triangleExclamation,
+                  color: c.caution,
+                  textColor: c.label,
+                  identifier: 'text_server_encryption',
                 ),
-                // Primary action pinned under the scrolling form, so it is
-                // on screen on every phone — also with the self-hosted URL
-                // and a certificate card, and above the keyboard.
-                _submitRow(l),
-                // While typing, the space goes to the form; the footer (and
-                // its 5-tap demo gesture) is back as soon as the keyboard
-                // closes.
-                if (keyboardUp)
-                  const SizedBox(height: 12)
-                else
-                  _buildVersionFooter(theme),
-              ],
-            ),
-          ),
-        final split => _twoParts(
-            context,
-            split,
-            first: _scrollPart([...intro, server]),
-            // Set Up right under the account card it acts on (there is room
-            // for both above the keyboard), not at the foot of the part.
-            second: Column(
-              children: [
-                Expanded(
-                  child: _scrollPart([
-                    account,
-                    const SizedBox(height: 24),
-                    _buildSubmitButton(l),
-                  ]),
-                ),
-                if (keyboardUp)
-                  const SizedBox(height: 12)
-                else
-                  _buildVersionFooter(theme),
-              ],
-            ),
-          ),
+        );
       },
     );
   }
 
-  /// How the form is arranged: one column (every phone in portrait), or in
-  /// two parts — the app and the server first, the account and Set Up
-  /// second — where one column would hide the account under the pinned
-  /// button: side by side on a short, wide window (phones in landscape, the
-  /// iPhone Duo's outer display in landscape), and in the two panes of the
-  /// split tiers (the Duo's inner display, iPad), clear of the fold.
-  static _FormLayout _formLayout(BuildContext context) {
-    final layout = AdaptiveScope.of(context);
-    if (layout.isSplit) return _FormLayout.panes;
-    final size = MediaQuery.sizeOf(context);
-    return size.width >= kSplitMinWidth && size.height < kSplitMinHeight
-        ? _FormLayout.columns
-        : _FormLayout.column;
-  }
+  bool get _showCertificate =>
+      _region == ServerRegion.selfHosted &&
+      // Not in demo builds: importing would write the real keychain.
+      (!demoActive || _preview?.certificate != null);
 
-  /// [first] and [second] side by side ([_FormLayout.columns], in reading
-  /// order) or in the split tiers' panes ([_FormLayout.panes]: the first on
-  /// the leading / upper side), inside one [Form].
-  Widget _twoParts(
-    BuildContext context,
-    _FormLayout layout, {
-    required Widget first,
-    required Widget second,
-  }) {
-    final Widget parts;
-    if (layout == _FormLayout.columns) {
-      parts = SafeArea(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: first),
-            Expanded(child: second),
-          ],
+  Widget _server(AppLocalizations l, SetupChrome chrome) {
+    final selfHosted = _region == ServerRegion.selfHosted;
+    return SetupFrame(
+      chrome: chrome,
+      stepLabel: l.setupUiStepOf(1, 4),
+      title: l.setupUiServerTitle,
+      subtitle: l.setupUiServerBody,
+      body: [
+        ServerSelector(
+          region: _region,
+          enabled: !_isLoading,
+          onChanged: (r) => setState(() {
+            _region = r;
+            _certHighlight = false;
+            _urlError = null;
+          }),
         ),
-      );
-    } else {
-      final adaptive = AdaptiveScope.of(context);
-      // Side by side the panes are physical: the leading one is the right
-      // one in RTL. Stacked panes are not mirrored.
-      final mirrored = adaptive.tier == LayoutTier.splitVertical &&
-          Directionality.of(context) == TextDirection.rtl;
-      parts = SplitPanes(
-        layout: adaptive,
-        first: SafeArea(child: mirrored ? second : first),
-        second: SafeArea(child: mirrored ? first : second),
-      );
-    }
-    return Form(key: _formKey, child: parts);
-  }
-
-  /// One part of a two-part form: centred, scrolling, at most 480 pt wide.
-  Widget _scrollPart(List<Widget> children) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
+        if (selfHosted) ...[
+          const SizedBox(height: DsSize.s24),
+          SetupHeader(l.serverUrlLabel),
+          _onSurface((onPage) => DsField(
+                controller: _serverUrlController,
+                focusNode: _urlFocus,
+                onPage: onPage,
+                text: DsFieldText.data,
+                // An address reads left to right in every language (in
+                // Arabic "https://" came out as "//:https").
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: const [AutofillHints.url],
+                textInputAction: TextInputAction.done,
+                placeholder: l.serverUrlHint,
+                error: _urlError,
+                enabled: !_isLoading,
+                onChanged: (_) {
+                  if (_urlError != null) setState(() => _urlError = null);
+                },
+                onSubmitted: (_) {
+                  setState(() => _certUrl = _serverUrlController.text);
+                  _continueFromServer();
+                },
+                semanticLabel: l.serverUrlLabel,
+                semanticsIdentifier: 'input_server_url',
+              )),
+        ],
+        _encryptionLine(l),
+        if (_showCertificate) ...[
+          const SizedBox(height: DsSize.s24),
+          SetupHeader(l.setupUiCertHeader),
+          ClientCertificateSection(
+            serverUrl: _certUrl,
+            enabled: !_isLoading,
+            highlight: _certHighlight,
+            fixedInfo: _preview?.certificate,
+            onOpen: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() => _certUrl = _serverUrlController.text);
+              _go(SetupPage.certificate);
+            },
+            onChanged: () => setState(() => _certHighlight = false),
           ),
-        ),
-      );
-
-  Widget _submitRow(AppLocalizations l) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: _buildSubmitButton(l),
-        ),
-      );
-
-  Widget _buildSubmitButton(AppLocalizations l) {
-    return Semantics(
-      identifier: 'btn_submit_setup',
-      child: SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: FilledButton(
-          onPressed: _isLoading ? null : _submit,
-          child: _isLoading
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: Text(
-                        _progressLabel(l),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                )
-              : Text(l.setUp),
-        ),
+          SetupFooter(l.setupUiCertFooter),
+        ],
+      ],
+      primary: DsButton.primary(
+        label: l.setupUiContinue,
+        onPressed: _isLoading ? null : _continueFromServer,
+        semanticsIdentifier: 'btn_continue',
       ),
     );
   }
 
-  Widget _buildVersionFooter(ThemeData theme) {
-    if (_appVersion.isEmpty) return const SizedBox(height: 48);
-    // Full-width, tall tap strip — the 5-tap demo gesture was hard to hit on
-    // the bare text alone.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _onVersionTap,
-      child: Container(
-        width: double.infinity,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 24),
-        child: Text(
-          _appVersion,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant.withValues(
-                alpha: AppTokens.of(context).palette.faintTextAlpha),
+  Widget _certificate(AppLocalizations l, SetupChrome chrome) => SetupFrame(
+        chrome: chrome,
+        pageTitle: l.setClientCert,
+        body: [
+          SetupHeader(l.setupUiCertStatus),
+          ClientCertificateSection(
+            serverUrl: _certUrl,
+            enabled: !_isLoading,
+            highlight: _certHighlight,
+            fixedInfo: _preview?.certificate,
+            onChanged: () => setState(() => _certHighlight = false),
           ),
+        ],
+      );
+
+  Widget _account(AppLocalizations l, SetupChrome chrome) {
+    final host = _host;
+    final formError = _formError;
+    return SetupFrame(
+      chrome: chrome,
+      stepLabel: l.setupUiStepOf(2, 4),
+      title: l.setupUiSignInTitle,
+      subtitle: host == null ? null : l.setupUiSignInTo(ltrIsolate(host)),
+      body: [
+        SetupHeader(l.emailLabel),
+        _onSurface((onPage) => DsField(
+              controller: _emailController,
+              focusNode: _emailFocus,
+              onPage: onPage,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              autocorrect: false,
+              enableSuggestions: false,
+              autofillHints: const [
+                AutofillHints.email,
+                AutofillHints.username
+              ],
+              textInputAction: TextInputAction.next,
+              error: _emailError,
+              enabled: !_isLoading,
+              onChanged: (_) {
+                if (_emailError != null || _formError != null) {
+                  setState(() {
+                    _emailError = null;
+                    _formError = null;
+                  });
+                }
+              },
+              onSubmitted: (_) => _passwordFocus.requestFocus(),
+              semanticLabel: l.emailLabel,
+              semanticsIdentifier: 'input_email',
+            )),
+        const SizedBox(height: DsSize.s16),
+        SetupHeader(l.masterPasswordLabel),
+        _onSurface((onPage) => DsSecureField(
+              controller: _passwordController,
+              focusNode: _passwordFocus,
+              onPage: onPage,
+              error: _passwordError,
+              enabled: !_isLoading,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) {
+                if (_passwordError != null || _formError != null) {
+                  setState(() {
+                    _passwordError = null;
+                    _formError = null;
+                  });
+                }
+              },
+              onSubmitted: (_) => _signIn(),
+              showLabel: l.setupUiShowPassword,
+              hideLabel: l.setupUiHidePassword,
+              semanticLabel: l.masterPasswordLabel,
+              semanticsIdentifier: 'input_master_password',
+            )),
+        if (formError != null) ...[
+          const SizedBox(height: DsSize.s16),
+          Padding(
+            padding:
+                const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s4),
+            child: SetupLine.error(context, formError,
+                identifier: 'text_setup_error'),
+          ),
+          if (_formErrorIsCert && _showCertificate)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DsButton.text(
+                label: l.setupUiCertImport,
+                onPressed: () => _go(SetupPage.certificate),
+                semanticsIdentifier: 'btn_setup_open_cert',
+              ),
+            ),
+        ],
+      ],
+      status: _isLoading ? SetupProgressLine(text: _progressLabel(l)) : null,
+      primary: DsButton.primary(
+        label: l.setupUiSignIn,
+        busy: _isLoading,
+        busyLabel: l.setupUiSigningIn,
+        onPressed: _signIn,
+        semanticsIdentifier: 'btn_submit_setup',
+      ),
+    );
+  }
+
+  Widget _codeStep(AppLocalizations l, SetupChrome chrome) {
+    final request = _code;
+    if (request == null) return _account(l, chrome);
+    return VerificationCodeStep(
+      key: ValueKey('code_$_codeSession'),
+      chrome: chrome,
+      stepLabel: twoFactorStepLabel(l),
+      kind: request.kind,
+      title: request.title,
+      message: request.message,
+      onSubmit: request.onSubmit,
+      onResend: request.onResend,
+      showRemember: request.showRemember,
+      offerAnotherMethod: request.offerAnotherMethod,
+      initialError: request.initialError,
+      initialInfo: request.initialInfo,
+      initialCode: request.initialCode,
+      progress: _step == null ? null : _progressLabel(l),
+      onBusy: (busy) => _codeBusy = busy,
+      onDone: _answerCode,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _l;
+    final chrome = _chrome(l);
+    final view = switch (_page) {
+      SetupPage.welcome => _welcome(l, chrome),
+      SetupPage.server => _server(l, chrome),
+      SetupPage.certificate => _certificate(l, chrome),
+      SetupPage.account => _account(l, chrome),
+      SetupPage.twoStepMethod => TwoFactorMethodStep(
+          chrome: chrome,
+          stepLabel: twoFactorStepLabel(l),
+          choices: _methodChoices,
+          obscuredEmail: _obscuredEmail,
+          busy: _isLoading ? _progressLabel(l) : null,
+          onPick: (id) => _answerMethod(id),
+        ),
+      SetupPage.code => _codeStep(l, chrome),
+    };
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return PopScope(
+      canPop: _page == SetupPage.welcome,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: AnimatedSwitcher(
+        duration: reduce ? DsMotion.reducedFade : DsMotion.paneSwap,
+        child: KeyedSubtree(
+          key: ValueKey(_pageSerial),
+          child: view,
         ),
       ),
     );
   }
 }
-
-/// See [_SetupScreenState._formLayout].
-enum _FormLayout { column, columns, panes }

@@ -12,86 +12,56 @@ import '../models/risk.dart';
 import '../services/settings_service.dart';
 import 'auth_requests_provider.dart';
 
-/// The request open in Verify (compact) or selected on the spread / Stand.
-/// Lives above the layout switch so fold, unfold and rotation keep it.
-/// Nothing is auto-selected when 2+ are pending (R9, §8.1).
-final selectedRequestIdProvider = StateProvider<String?>((_) => null);
-
 /// The last pending list seen, so a selected request that vanished can be
 /// shown as "No longer pending" in place (no auto-advance, R9).
 final lastSeenRequestsProvider = StateProvider<Map<String, AuthRequest>>(
   (_) => const {},
 );
 
-/// Which word (1–5) each request asks to type: chosen once at random per
-/// request and kept across fold, rotate and relaunch (§5.6).
-final wordIndexProvider =
-    StateNotifierProvider<WordIndexNotifier, Map<String, int>>((ref) {
+/// Which word (1–5) each request asks to type (§5.6): random per request,
+/// the same across fold, rotate and relaunch. Derived from the request id
+/// and a random per-install salt, so it needs no state change while a
+/// screen builds and nothing to clean up.
+final wordIndexProvider = Provider<WordIndexer>((ref) {
   final settings = ref.watch(settingsServiceProvider);
-  return WordIndexNotifier(settings);
-});
+  return WordIndexer(settings.wordSalt ?? _newSalt(settings));
+}, dependencies: [settingsServiceProvider]);
 
-class WordIndexNotifier extends StateNotifier<Map<String, int>> {
-  WordIndexNotifier(SettingsService settings, {Random? random})
-      : _settings = settings,
-        _random = random ?? Random.secure(),
-        super(_decode(settings.wordIndexes));
-
-  /// A fixed, in-memory map (the demo's §7 words); never persisted.
-  WordIndexNotifier.fixed(super.indexes)
-      : _settings = null,
-        _random = Random(1);
-
-  final SettingsService? _settings;
-  final Random _random;
-
-  static Map<String, int> _decode(String? raw) {
-    if (raw == null || raw.isEmpty) return const {};
-    try {
-      final m = jsonDecode(raw);
-      if (m is! Map) return const {};
-      return {
-        for (final e in m.entries)
-          if (e.value is int && (e.value as int) >= 1 && (e.value as int) <= 5)
-            e.key.toString(): e.value as int,
-      };
-    } catch (_) {
-      return const {};
-    }
-  }
-
-  /// The 1-based word index for [requestId], choosing it on first use.
-  int indexFor(String requestId, {int wordCount = 5}) {
-    final known = state[requestId];
-    if (known != null && known <= wordCount) return known;
-    final n = 1 + _random.nextInt(wordCount < 1 ? 1 : wordCount);
-    state = {...state, requestId: n};
-    _save();
-    return n;
-  }
-
-  /// Forgets requests that are no longer pending.
-  void keepOnly(Iterable<String> pendingIds) {
-    final keep = pendingIds.toSet();
-    if (state.keys.every(keep.contains)) return;
-    state = {
-      for (final e in state.entries)
-        if (keep.contains(e.key)) e.key: e.value,
-    };
-    _save();
-  }
-
-  void _save() => _settings?.setWordIndexes(jsonEncode(state));
+String _newSalt(SettingsService settings) {
+  final r = Random.secure();
+  final salt = base64Url.encode(List<int>.generate(16, (_) => r.nextInt(256)));
+  settings.setWordSalt(salt);
+  return salt;
 }
 
-/// Ticks once a second while a countdown is on screen (rows, Verify).
-final secondTickProvider = StreamProvider.autoDispose<int>(
-  (ref) => Stream<int>.periodic(const Duration(seconds: 1), (i) => i),
-);
+class WordIndexer {
+  const WordIndexer(this.salt, {this.fixed = const {}});
+
+  /// The demo's §7 words; never persisted.
+  const WordIndexer.fixed(this.fixed) : salt = '';
+
+  final String salt;
+  final Map<String, int> fixed;
+
+  /// The 1-based word index for [requestId].
+  int indexFor(String requestId, {int wordCount = 5}) {
+    final count = wordCount < 1 ? 1 : wordCount;
+    final f = fixed[requestId];
+    if (f != null && f <= count) return f;
+    // FNV-1a 64 over salt + id.
+    var h = 0xcbf29ce484222325;
+    for (final b in utf8.encode('$salt|$requestId')) {
+      h ^= b;
+      h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return 1 + (h.toUnsigned(63) % count);
+  }
+}
 
 /// The local clock for history-derived signals (tests pin it).
 final signalClockProvider = Provider<DateTime Function()>(
   (ref) => ref.watch(requestClockProvider),
+  dependencies: [requestClockProvider],
 );
 
 /// The signal of a request from local history.
@@ -104,13 +74,13 @@ final accountAlertProvider = Provider<bool>((ref) {
   final history = ref.watch(historyProvider);
   final now = ref.watch(signalClockProvider)();
   return accountAlertAt(history, now);
-});
+}, dependencies: [historyProvider, signalClockProvider]);
 
 /// "Last 7 days · …" on the empty Requests screen (A1 #8).
 final weeklyStatsProvider = Provider<WeeklyStats>((ref) {
   final history = ref.watch(historyProvider);
   return weeklyStats(history, ref.watch(signalClockProvider)());
-});
+}, dependencies: [historyProvider, signalClockProvider]);
 
 /// Whether Verify of [r] must ask for word N first.
 bool typeWordRequired(Ref ref, AuthRequest r, int pendingCount) =>

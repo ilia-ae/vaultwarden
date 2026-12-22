@@ -1,3 +1,9 @@
+// The client certificate (mTLS) of one server (F1, A14; DESIGN.md B18, B19;
+// RD-61b): the server step's row and the certificate page — states none /
+// needs the URL first / the server asks for one / valid / expiring soon
+// (caution) / expired (danger), import through the file picker and the
+// password sheet (`input_cert_password`), replace, remove after an alert,
+// pick failures shown with the certificate.
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -7,8 +13,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/services/client_cert_service.dart';
+import 'package:vault_approver/theme/ds.dart' show SignalKind;
+import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
+import '../screens/pin/pin_harness.dart' show byId, fieldById;
 import '../screens/screen_harness.dart';
 
 const _server = 'https://vault-test.example.org:2053';
@@ -28,6 +37,8 @@ Future<(FakeClientCertService, FakePicker, ProviderContainer)> _pump(
   String? serverUrl = _server,
   FakeClientCertService? certs,
   PickedCertificateFile? file,
+  VoidCallback? onOpen,
+  bool highlight = false,
 }) async {
   final service = certs ?? FakeClientCertService();
   final picker = FakePicker(file);
@@ -39,7 +50,11 @@ Future<(FakeClientCertService, FakePicker, ProviderContainer)> _pump(
     container,
     Scaffold(
       body: SingleChildScrollView(
-        child: ClientCertificateSection(serverUrl: serverUrl),
+        child: ClientCertificateSection(
+          serverUrl: serverUrl,
+          onOpen: onOpen,
+          highlight: highlight,
+        ),
       ),
     ),
   ));
@@ -48,22 +63,18 @@ Future<(FakeClientCertService, FakePicker, ProviderContainer)> _pump(
 }
 
 Future<void> _enterPassword(WidgetTester tester, String password) async {
-  final l = en();
-  await tester.enterText(
-    find.widgetWithText(TextField, l.clientCertPasswordLabel),
-    password,
-  );
-  await tester.tap(find.text(l.clientCertImportAction));
+  await tester.enterText(fieldById('input_cert_password'), password);
+  await tester.tap(byId('btn_cert_password_import'));
   await tester.pumpAndSettle();
 }
 
 void main() {
   final l = en();
 
-  testWidgets('without a server URL the import is disabled', (tester) async {
+  testWidgets('without a server URL the import is off', (tester) async {
     final (_, picker, c) = await _pump(tester, serverUrl: 'https://');
     expect(find.text(l.clientCertNeedsUrl), findsOneWidget);
-    await tester.tap(find.text(l.clientCertImport), warnIfMissed: false);
+    await tester.tap(find.text(l.setupUiCertImport), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(picker.calls, 0);
     c.dispose();
@@ -72,9 +83,9 @@ void main() {
   testWidgets('not a PKCS#12 file: inline error, nothing stored (F1)',
       (tester) async {
     final (certs, picker, c) = await _pump(tester, file: _badFile);
-    expect(find.text(l.clientCertNone), findsOneWidget);
+    expect(find.text(l.setupUiCertNone), findsOneWidget);
 
-    await tester.tap(find.text(l.clientCertImport));
+    await tester.tap(find.text(l.setupUiCertImport));
     await tester.pumpAndSettle();
     expect(picker.calls, 1);
     expect(find.text(l.clientCertPasswordTitle), findsOneWidget);
@@ -83,19 +94,19 @@ void main() {
     await _enterPassword(tester, 'whatever');
     expect(find.text(l.errorClientCertUnsupported), findsOneWidget);
     expect(find.text(l.clientCertPasswordTitle), findsOneWidget,
-        reason: 'the dialog stays open');
+        reason: 'the sheet stays open');
     expect(certs.stored, isEmpty);
 
-    await tester.tap(find.text(l.cancel));
+    await tester.tap(byId('btn_cert_password_cancel'));
     await tester.pumpAndSettle();
-    expect(find.text(l.clientCertNone), findsOneWidget);
+    expect(find.text(l.setupUiCertNone), findsOneWidget);
     c.dispose();
   });
 
   testWidgets('wrong password: inline error, retry with the right one',
       (tester) async {
     final (certs, _, c) = await _pump(tester, file: _goodFile);
-    await tester.tap(find.text(l.clientCertImport));
+    await tester.tap(find.text(l.setupUiCertImport));
     await tester.pumpAndSettle();
 
     await _enterPassword(tester, 'wrong');
@@ -107,9 +118,11 @@ void main() {
     expect(certs.stored.keys, [_origin]);
     // Subject, issuer and expiry of the leaf are shown (A14).
     expect(find.text('ilia-android'), findsOneWidget);
-    expect(find.text(l.clientCertIssuedBy('ilia.ae mTLS CA')), findsOneWidget);
+    expect(find.text(l.setupUiCertIssuedBy), findsOneWidget);
+    expect(find.text('ilia.ae mTLS CA'), findsOneWidget);
+    expect(find.text(l.setCertValid), findsOneWidget);
     expect(find.textContaining('Valid until'), findsOneWidget);
-    expect(find.text(l.clientCertReplace), findsOneWidget);
+    expect(find.text(l.setupUiCertReplace), findsOneWidget);
     expect(find.text(l.clientCertImported), findsOneWidget);
     c.dispose();
   });
@@ -125,7 +138,7 @@ void main() {
       bytes: _goodFile.bytes.asUnmodifiableView(),
     );
     final (certs, _, c) = await _pump(tester, file: file);
-    await tester.tap(find.text(l.clientCertImport));
+    await tester.tap(find.text(l.setupUiCertImport));
     await tester.pumpAndSettle();
 
     await _enterPassword(tester, FakeClientCertService.goodPassword);
@@ -174,49 +187,114 @@ void main() {
     final (_, _, c) = await _pump(tester, certs: certs);
     expect(find.text('ilia-ios'), findsOneWidget);
     expect(find.textContaining('Expires in 10 days'), findsOneWidget);
+    // Caution: triangle tile, never colour alone (R4).
+    expect(
+        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+        SignalKind.caution);
     c.dispose();
   });
 
-  testWidgets('an expired certificate is flagged', (tester) async {
+  testWidgets('an expired certificate is flagged (danger)', (tester) async {
     final certs = FakeClientCertService();
     certs.stored[_origin] = ClientCertificateInfo(
       commonName: 'old',
       notAfter: DateTime.now().toUtc().subtract(const Duration(days: 2)),
     );
     final (_, _, c) = await _pump(tester, certs: certs);
+    expect(find.text(l.setupUiCertExpired), findsOneWidget);
     expect(find.textContaining('Expired on'), findsOneWidget);
+    expect(
+        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+        SignalKind.danger);
     c.dispose();
   });
 
-  testWidgets('re-import replaces, remove asks first (A14)', (tester) async {
+  testWidgets('re-import replaces, remove asks first (no default) (A14)',
+      (tester) async {
     final certs = FakeClientCertService();
     certs.stored[_origin] = const ClientCertificateInfo(commonName: 'old');
     final (_, picker, c) = await _pump(tester, certs: certs, file: _goodFile);
     expect(find.text('old'), findsOneWidget);
 
-    await tester.tap(find.text(l.clientCertReplace));
+    await tester.tap(find.text(l.setupUiCertReplace));
     await tester.pumpAndSettle();
     await _enterPassword(tester, FakeClientCertService.goodPassword);
     expect(picker.calls, 1);
     expect(find.text('ilia-android'), findsOneWidget);
 
-    await tester.tap(find.text(l.clientCertRemove));
+    await tester.tap(find.text(l.setupUiCertRemove));
     await tester.pumpAndSettle();
     expect(find.text(l.clientCertRemoveTitle), findsOneWidget);
-    await tester.tap(find.text(l.cancel));
+    await tester.tap(byId('btn_cert_remove_cancel'));
     await tester.pumpAndSettle();
     expect(certs.removals, isEmpty);
 
-    await tester.tap(find.text(l.clientCertRemove));
+    await tester.tap(find.text(l.setupUiCertRemove));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, l.clientCertRemove));
+    await tester.tap(byId('btn_cert_remove_confirm'));
     await tester.pumpAndSettle();
     expect(certs.removals, [_origin]);
-    expect(find.text(l.clientCertNone), findsOneWidget);
+    expect(find.text(l.setupUiCertNone), findsOneWidget);
+    expect(find.text(l.clientCertRemoved), findsOneWidget);
     c.dispose();
   });
 
-  testWidgets('inside the Settings sheet, errors are visible in the card',
+  testWidgets('the server asked for one: danger state until one is imported',
+      (tester) async {
+    final (_, _, c) = await _pump(tester, highlight: true, file: _goodFile);
+    expect(find.text(l.setupUiCertRequired), findsOneWidget);
+    expect(
+        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+        SignalKind.danger);
+    await tester.tap(find.text(l.setupUiCertImport));
+    await tester.pumpAndSettle();
+    await _enterPassword(tester, FakeClientCertService.goodPassword);
+    expect(find.text(l.setupUiCertRequired), findsNothing);
+    c.dispose();
+  });
+
+  group('the server step row (B18)', () {
+    testWidgets('opens the page; shows the name and an expiry chip',
+        (tester) async {
+      final certs = FakeClientCertService();
+      certs.stored[_origin] = ClientCertificateInfo(
+        commonName: 'alex@example.com',
+        notAfter: DateTime.now().toUtc().add(const Duration(days: 9, hours: 2)),
+      );
+      var opened = 0;
+      final (_, picker, c) =
+          await _pump(tester, certs: certs, onOpen: () => opened++);
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.text(l.setupUiCertExpiresIn(9)), findsOneWidget);
+      expect(find.byType(DsChip), findsOneWidget);
+      await tester.tap(byId('btn_cert_open'));
+      await tester.pump();
+      expect(opened, 1);
+      expect(picker.calls, 0, reason: 'the row only opens the page');
+      c.dispose();
+    });
+
+    testWidgets('without a URL: says so and does not open', (tester) async {
+      var opened = 0;
+      final (_, _, c) =
+          await _pump(tester, serverUrl: null, onOpen: () => opened++);
+      expect(find.text(l.clientCertNeedsUrl), findsOneWidget);
+      await tester.tap(byId('btn_cert_open'), warnIfMissed: false);
+      await tester.pump();
+      expect(opened, 0);
+      c.dispose();
+    });
+
+    testWidgets('the server asked for one: a danger chip says so',
+        (tester) async {
+      final (_, _, c) =
+          await _pump(tester, highlight: true, onOpen: () {});
+      expect(find.text(l.setupUiCertRequired), findsOneWidget);
+      c.dispose();
+    });
+  });
+
+  testWidgets('inside a Settings sheet, errors are visible with the page',
       (tester) async {
     final container = ProviderContainer(overrides: [
       clientCertServiceProvider.overrideWithValue(FakeClientCertService()),
@@ -247,7 +325,7 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(l.clientCertImport));
+    await tester.tap(find.text(l.setupUiCertImport));
     await tester.pumpAndSettle();
 
     final message = find.text(l.clientCertPickFailed);
@@ -260,7 +338,8 @@ void main() {
     container.dispose();
   });
 
-  testWidgets('card padding follows the text direction (RTL)', (tester) async {
+  testWidgets('the status row follows the text direction (RTL)',
+      (tester) async {
     final container = ProviderContainer(overrides: [
       clientCertServiceProvider.overrideWithValue(FakeClientCertService()),
     ]);
@@ -274,13 +353,13 @@ void main() {
       locale: const Locale('ar'),
     ));
     await tester.pumpAndSettle();
-    final title = tester.getRect(
-        find.text(lookupAppLocalizations(const Locale('ar')).clientCertTitle));
-    final icon = tester.getRect(find.byIcon(Icons.badge_outlined));
-    final card = tester.getRect(find.byType(ClientCertificateSection));
-    // RTL: the icon sits at the start (right) edge, 16 px in like in LTR.
-    expect(icon.left, greaterThan(title.right));
-    expect(card.right - icon.right, greaterThanOrEqualTo(16));
+    final word = tester.getRect(
+        find.text(lookupAppLocalizations(const Locale('ar')).setupUiCertNone));
+    final tile = tester.getRect(find.byType(SignalTile));
+    final section = tester.getRect(find.byType(ClientCertificateSection));
+    // RTL: the tile sits at the start (right) edge, 16 in like in LTR.
+    expect(tile.left, greaterThan(word.right));
+    expect(section.right - tile.right, moreOrLessEquals(16, epsilon: 0.5));
     container.dispose();
   });
 

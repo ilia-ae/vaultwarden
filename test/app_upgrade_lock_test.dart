@@ -25,7 +25,7 @@ import 'package:vault_approver/models/user_session.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/providers/session_provider.dart';
-import 'package:vault_approver/screens/requests_screen.dart';
+import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/services/crypto_service.dart';
@@ -171,7 +171,7 @@ void _expectUnlocked(WidgetTester tester, ProviderContainer container,
   expect(find.text(_keyMissingText), findsNothing, reason: reason);
   expect(container.read(isLockedProvider), isFalse, reason: reason);
   expect(container.read(userKeyProvider), Harness.userKey, reason: reason);
-  expect(find.byType(RequestsScreen), findsOneWidget, reason: reason);
+  expect(find.byType(HomeShell), findsOneWidget, reason: reason);
 }
 
 void main() {

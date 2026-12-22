@@ -224,7 +224,7 @@ final homeNavProvider = StateNotifierProvider<HomeNavNotifier, HomeNav>((ref) {
   ref.watch(isLockedProvider);
   ref.watch(sessionProvider.select((s) => s.valueOrNull?.email));
   return HomeNavNotifier();
-});
+}, dependencies: [isLockedProvider, sessionProvider]);
 
 /// Where the app opens in a demo build (`DEMO_TAB`, see [demoStartTab]);
 /// taken once: the shell clears it when it got there.

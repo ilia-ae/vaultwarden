@@ -22,6 +22,7 @@ import '../home/decision_controller.dart';
 import '../kit/decision.dart';
 import '../kit/phrase.dart';
 import '../kit/signal.dart';
+import '../kit/tick.dart';
 import 'request_view.dart';
 import 'verify_inputs.dart';
 
@@ -145,7 +146,11 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // The countdown moves while the request can still be answered.
+      SecondTick(active: _request() != null, builder: _build);
+
+  Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
     final c = ds.colors;
@@ -155,7 +160,6 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final outcome = ctx.decisions.outcomeOf(id);
     if (snapshot == null) return ColoredBox(color: c.page);
     final history = ref.watch(historyProvider);
-    if (live != null) ref.watch(secondTickProvider);
     final now = ref.watch(signalClockProvider)();
     final locale = ref.watch(localeProvider) ?? Localizations.localeOf(context);
 
@@ -177,7 +181,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
         needsTypeWord(
             signal: signal, pendingCount: pending.length, accountAlert: accountAlert);
     final n = needsWord
-        ? ref.read(wordIndexProvider.notifier).indexFor(id, wordCount: words.length)
+        ? ref.watch(wordIndexProvider).indexFor(id, wordCount: words.length)
         : null;
     final matched = n != null && ctx.inputs.matched(id);
     final kind = ref.watch(biometricKindProvider);

@@ -1,10 +1,11 @@
 import SwiftUI
 import WidgetKit
 
-/// Static launcher widgets (plan DUO-64): `accessoryCircular` for the Lock
-/// Screen and `systemSmall` for the Home Screen and Today View. They hold no
-/// data at all (the app never hands vault data or tokens to the extension),
-/// never refresh, and a tap opens `PendingLink.url`.
+/// Static launcher widgets (plan DUO-64, restyled per DESIGN.md §9.7 board
+/// B56): `systemSmall` for the Home Screen and Today View, and
+/// `accessoryCircular` for the Lock Screen. They hold no data at all (the
+/// app never hands vault data or tokens to the extension), so they show no
+/// count, never refresh, and a tap opens `PendingLink.url`.
 struct LauncherWidget: Widget {
   static let kind = "com.vaultapprover.app.widgets.launcher"
 
@@ -12,8 +13,8 @@ struct LauncherWidget: Widget {
     StaticConfiguration(kind: Self.kind, provider: LauncherProvider()) { _ in
       LauncherWidgetView()
     }
-    .configurationDisplayName(Text("Login requests"))
-    .description(Text("Opens the pending login requests in Vault Approver."))
+    .configurationDisplayName(Text("Sign-in requests"))
+    .description(Text("Opens the waiting sign-in requests in Vault Approver."))
     .supportedFamilies([.accessoryCircular, .systemSmall])
   }
 }
@@ -54,43 +55,57 @@ struct LauncherWidgetView: View {
   }
 }
 
-/// Lock Screen: the glyph on the system's accessory backdrop. Monochrome by
-/// nature, so Always-On dims it without artefacts.
+/// Lock Screen: the `tray` on the system's accessory backdrop. Monochrome
+/// by nature, so Always-On dims it without artefacts.
 private struct AccessoryLauncher: View {
   var body: some View {
-    ZStack {
-      AccessoryWidgetBackground()
-        .accessibilityHidden(true)
-      AppGlyph()
-        .font(.title2)
-        .widgetAccentable()
+    GeometryReader { proxy in
+      ZStack {
+        AccessoryWidgetBackground()
+        // 28 in a 72 pt circle (B56).
+        SymbolGlyph(
+          name: WidgetStyle.traySymbol,
+          size: min(proxy.size.width, proxy.size.height) * 28 / 72)
+          .widgetAccentable()
+      }
+      .frame(width: proxy.size.width, height: proxy.size.height)
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text("Login requests"))
+    .accessibilityLabel(Text("Sign-in requests"))
     .accessoryWidgetContainerBackground()
   }
 }
 
-/// Home Screen / Today View: glyph and "Login requests" on the opaque card.
+/// Home Screen / Today View: the `tray` tile at the top, then "Sign-in
+/// requests" over "Open to check" on opaque `page`. No count: the widget
+/// knows nothing.
 private struct SmallLauncher: View {
+  @Environment(\.widgetPalette) private var palette
+  @Environment(\.widgetRenderingMode) private var renderingMode
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      AppGlyph()
-        .font(.largeTitle)
-        .foregroundStyle(.primary)
-      Spacer(minLength: 0)
-      Text("Login requests")
-        .font(.headline)
-        .foregroundStyle(.primary)
+    // On a tinted or clear Home Screen the system keeps only opacity; its
+    // own primary and secondary styles read better there than fixed greys.
+    let fullColor = renderingMode == .fullColor
+    VStack(alignment: .leading, spacing: 0) {
+      GlyphTile(kind: .tray, size: 28)
+      Spacer(minLength: 8)
+      Text("Sign-in requests")
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(fullColor ? palette.label : Color.primary)
         .lineLimit(2)
-        .minimumScaleFactor(0.8)
-      Text("Vault Approver")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+      Text("Open to check")
+        .font(.footnote)
+        .foregroundStyle(fullColor ? palette.label2 : Color.secondary)
+        .lineLimit(2)
+        .minimumScaleFactor(0.85)
+        .padding(.top, 4)
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .padding(4)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    // The text block ends 24 pt above the edge (16 of margin and these 8).
+    .padding(.bottom, 8)
+    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     .accessibilityElement(children: .combine)
     .widgetCardBackground()
   }
@@ -116,6 +131,14 @@ extension View {
         LauncherWidgetView()
           .previewContext(WidgetPreviewContext(family: .systemSmall))
           .previewDisplayName("Small")
+        LauncherWidgetView()
+          .environment(\.colorScheme, .light)
+          .previewContext(WidgetPreviewContext(family: .systemSmall))
+          .previewDisplayName("Small, light")
+        LauncherWidgetView()
+          .environment(\.locale, Locale(identifier: "ru"))
+          .previewContext(WidgetPreviewContext(family: .systemSmall))
+          .previewDisplayName("Small, ru")
         LauncherWidgetView()
           .environment(\.locale, Locale(identifier: "ar"))
           .environment(\.layoutDirection, .rightToLeft)

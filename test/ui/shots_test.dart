@@ -19,6 +19,7 @@ import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/ui/home/home_state.dart';
+import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import '../screens/pin/pin_harness.dart' show inlineRunner, mockPrivacyChannel;
 
@@ -87,7 +88,7 @@ Future<void> _loadFonts() async {
 
 Future<void> _shot(WidgetTester tester, _Frame f, String scene,
     {HomeNav? nav, Brightness brightness = Brightness.dark,
-    Future<void> Function()? act}) async {
+    Future<void> Function()? act, Widget? home}) async {
   tester.view.physicalSize = f.size * 2;
   tester.view.devicePixelRatio = 2;
   tester.view.padding = FakeViewPadding(
@@ -121,7 +122,7 @@ Future<void> _shot(WidgetTester tester, _Frame f, String scene,
           duoGeometry: ValueNotifier<DuoGeometry?>(f.geometry),
           child: child!,
         ),
-        home: const HomeShell(),
+        home: home ?? const HomeShell(),
       ),
     ),
   ));
@@ -174,6 +175,12 @@ void main() {
         expect(tester.takeException(), isNull);
       }, skip: _dir.isEmpty);
     }
+  }
+  for (final f in [_phone, _cover, _spread, _stand]) {
+    testWidgets('${f.name} lock', (tester) async {
+      await _shot(tester, f, 'lock',
+          home: const UnlockShell(locked: true, child: LockSkeleton()));
+    }, skip: _dir.isEmpty);
   }
   for (final f in [_phone, _cover, _spread]) {
     testWidgets('${f.name} light', (tester) async {

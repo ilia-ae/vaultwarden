@@ -1,5 +1,5 @@
 /* Siri / Spotlight phrases of VaultApproverShortcuts (plan DUO-63).
    Generated with the String Catalogs; keep in step with them. */
 
-"Open login requests in ${applicationName}" = "افتح طلبات تسجيل الدخول في ${applicationName}";
-"Show login requests in ${applicationName}" = "اعرض طلبات تسجيل الدخول في ${applicationName}";
+"Open sign-in requests in ${applicationName}" = "افتح طلبات تسجيل الدخول في ${applicationName}";
+"Show sign-in requests in ${applicationName}" = "اعرض طلبات تسجيل الدخول في ${applicationName}";

@@ -14,7 +14,7 @@ import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/models/user_session.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
-import 'package:vault_approver/screens/requests_screen.dart';
+import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
@@ -152,7 +152,7 @@ void main() {
       container.read(isLockedProvider.notifier).state = false;
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(RequestsScreen), findsOneWidget);
+      expect(find.byType(HomeShell), findsOneWidget);
       _expectStatusBar(brightness, 'requests');
     });
   }

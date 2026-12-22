@@ -48,9 +48,77 @@ enum PinTool {
   final String id;
 }
 
-/// Which tool the PIN tab shows: PIN Shift until the user picks another one.
-/// Survives tab switches within a run; not persisted, not secret.
+/// The tool [PinTool.name] names ("pinShift" …); null for anything else.
+PinTool? pinToolNamed(String? name) {
+  for (final t in PinTool.values) {
+    if (t.name == name) return t;
+  }
+  return null;
+}
+
+/// Where a self-contained `PinSection` (the pre-shell host and older tests)
+/// opens: PIN Shift unless overridden. The app's shell opens the tool list
+/// (DESIGN.md B11) and routes tools itself (`PinToolPage`).
 final pinToolProvider = StateProvider<PinTool>((_) => PinTool.pinShift);
+
+/// "Show legacy tools" as set on the Settings → PIN tools page in this run
+/// (null: not changed here, read [PinPrefs.showLegacyTools]). Not secret.
+final pinShowLegacyProvider = StateProvider<bool?>((_) => null);
+
+/// How a [PinMessage] looks: an info, caution or danger banner (§5.3).
+enum PinMessageKind { info, caution, danger }
+
+/// A message of the PIN area, shown as a banner at the top of the tool or
+/// the list (the design has no snack bars): "Everything on this tab was
+/// wiped", "Vector saved", "Screenshot taken. … Wipe now".
+@immutable
+class PinMessage {
+  const PinMessage(
+    this.text, {
+    this.kind = PinMessageKind.info,
+    this.sticky = false,
+    this.actionLabel,
+    this.onAction,
+    this.actionId,
+    this.identifier,
+  });
+
+  final String text;
+  final PinMessageKind kind;
+
+  /// Stays until dismissed or acted on. Others also go with the next touch
+  /// in the PIN area. A message with an action must be sticky (the touch
+  /// on its button would clear it first).
+  final bool sticky;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final String? actionId;
+
+  /// Semantics identifier of the banner.
+  final String? identifier;
+
+  @override
+  String toString() => 'PinMessage($kind)';
+}
+
+/// The PIN area's one message slot. Not autoDispose: a wipe that happens as
+/// the tab is left is still reported on the next visit.
+class PinMessages extends StateNotifier<PinMessage?> {
+  PinMessages() : super(null);
+
+  void show(PinMessage message) => state = message;
+
+  void clear() => state = null;
+
+  /// Drops a message that is not sticky (called on a touch in the area).
+  void touched() {
+    final m = state;
+    if (m != null && !m.sticky) state = null;
+  }
+}
+
+final pinMessagesProvider =
+    StateNotifierProvider<PinMessages, PinMessage?>((_) => PinMessages());
 
 /// Whether PIN Shift and PIN 24 open filled with the fixed demo inputs
 /// (`--dart-define=DEMO_PIN=fill`, compile-time demo builds only, see
@@ -205,6 +273,10 @@ class PinSession {
   /// list is loaded.
   bool get hasContent =>
       seed.hasSeed || nicknameBackup != null || _probes.any((p) => p());
+
+  /// Whether a mounted tool holds input or output of its own (not counting
+  /// the shared seed cache and nickname list, which a tool switch keeps).
+  bool get toolsHaveContent => _probes.any((p) => p());
 
   /// Registers a callback telling whether a tool holds values that exist
   /// nowhere else (YubiKey random values), so leaving it asks first.

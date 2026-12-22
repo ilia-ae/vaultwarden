@@ -17,7 +17,7 @@ import 'models/user_session.dart';
 import 'providers/service_providers.dart';
 import 'providers/session_provider.dart';
 import 'widgets/unlock_shell.dart';
-import 'screens/requests_screen.dart';
+import 'ui/home/home_shell.dart';
 import 'screens/setup_screen.dart';
 import 'services/duo_geometry.dart';
 import 'services/link_service.dart';
@@ -226,9 +226,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     duoProbeEnabled.addListener(_onDuoProbeChanged);
-    if (_inDemoScope) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _showDemoNotice());
-    } else {
+    // The demo marks itself with the DEMO pill in the Requests header
+    // (DESIGN.md §5.13); it needs no notice.
+    if (!_inDemoScope) {
       demoRuntime.addListener(_onRuntimeDemoChanged);
       if (demoRuntime.value) _openDemoContainer();
       _links = ref.read(linkServiceProvider).entries.listen(_onExternalEntry);
@@ -282,33 +282,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     // its widgets are gone.
     ref.read(sessionProvider.notifier).resetLiveState();
     WidgetsBinding.instance.addPostFrameCallback((_) => demo.dispose());
-  }
-
-  void _showDemoNotice() {
-    final messenger = _messengerKey.currentState;
-    final context = _messengerKey.currentContext;
-    if (messenger == null || context == null) return;
-    messenger.showSnackBar(SnackBar(
-      content: Text(AppLocalizations.of(context)!.demoModeNotice),
-      duration: const Duration(seconds: 3),
-    ));
-  }
-
-  /// F11/A9: tell the user why they are back on the setup screen.
-  void _showSessionEndNotice(SessionEndNotice notice) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final messenger = _messengerKey.currentState;
-      final context = _messengerKey.currentContext;
-      if (messenger == null || context == null) return;
-      final l = AppLocalizations.of(context)!;
-      messenger.showSnackBar(SnackBar(
-        content: Text(switch (notice) {
-          SessionEndNotice.sessionEnded => l.sessionEndedOnServer,
-          SessionEndNotice.signedOutByServer => l.signedOutByServer,
-        }),
-        duration: const Duration(seconds: 8),
-      ));
-    });
   }
 
   /// Locks at once, whatever the lock timeout: the key leaves memory, so
@@ -440,9 +413,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     ref.listen<bool>(isLockedProvider, (previous, locked) {
       if (locked && previous == false) _closeRoutesOnLock();
     });
-    ref.listen<SessionEndNotice?>(sessionEndNoticeProvider, (_, notice) {
-      if (notice != null) _showSessionEndNotice(notice);
-    });
     ref.listen<AsyncValue<UserSession?>>(sessionProvider, (previous, next) {
       if (previous?.valueOrNull != null &&
           next is AsyncData<UserSession?> &&
@@ -547,7 +517,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
           // evaporates (biometric de-blur reveal: Face ID or Touch ID).
           return UnlockShell(
             locked: isLocked,
-            child: isLocked ? const LockSkeleton() : const RequestsScreen(),
+            child: isLocked ? const LockSkeleton() : const HomeShell(),
           );
         },
         loading: () {

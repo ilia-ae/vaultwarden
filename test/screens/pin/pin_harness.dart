@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
+import 'package:vault_approver/layout/adaptive.dart';
 import 'package:vault_approver/screens/pin/pin_prefs.dart';
-import 'package:vault_approver/screens/pin/pin_section.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/services/privacy_service.dart';
+import 'package:vault_approver/ui/frame.dart';
+import 'package:vault_approver/ui/pin/pin_area.dart';
 
 /// Public BIP39 test vector (all-zero entropy).
 const abandon12 = 'abandon abandon abandon abandon abandon abandon '
@@ -130,11 +132,51 @@ void setPinPrefs([Map<String, Object> values = const {}]) {
   });
 }
 
-/// Pumps the PIN section (or [child]) in a localized app and waits for the
+/// The PIN area as the shell shows it on a phone, navigated in place: the
+/// tool list ([tool] null) or a tool page. Back returns to the list; the
+/// title menu and `PinPlace.openTool` switch tools.
+class PinTestArea extends StatefulWidget {
+  const PinTestArea({super.key, this.initial, this.wipeOnFold});
+
+  final PinTool? initial;
+  final bool Function()? wipeOnFold;
+
+  @override
+  State<PinTestArea> createState() => PinTestAreaState();
+}
+
+class PinTestAreaState extends State<PinTestArea> {
+  late String? tool = widget.initial?.name;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final g = FrameGeometry.of(AdaptiveLayout(
+      size: size,
+      padding: padding,
+      tier: LayoutTier.compact,
+      panes: [Offset.zero & size],
+      seam: null,
+      foldMeasured: false,
+      railEdge: RailEdge.none,
+    ));
+    return PinArea(
+      frame: UiFrame.phone,
+      geometry: g,
+      tool: tool,
+      wipeOnFold: widget.wipeOnFold,
+      onOpenTool: (t) => setState(() => tool = t),
+      onBack: () => setState(() => tool = null),
+    );
+  }
+}
+
+/// Pumps the PIN area (or [child]) in a localized app and waits for the
 /// prefs to load.
 ///
-/// The tab opens on [tool] as if the user had picked it before; with no
-/// [tool] it opens where the app opens it (PIN Shift).
+/// It opens on [tool]'s page; with no [tool], on the tool list (B11) —
+/// tap `pin_tool_<id>` (or call [openPinTool]) to open one.
 Future<ProviderContainer> pumpPin(
   WidgetTester tester, {
   Widget? child,
@@ -147,19 +189,44 @@ Future<ProviderContainer> pumpPin(
   await tester.pumpWidget(ProviderScope(
     overrides: [
       pinComputeRunnerProvider.overrideWithValue(inlineRunner),
-      if (tool != null) pinToolProvider.overrideWith((_) => tool),
       ...overrides,
     ],
     child: MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: locale,
-      home: Scaffold(body: child ?? const PinSection()),
+      home: Scaffold(body: child ?? PinTestArea(initial: tool)),
     ),
   ));
   await tester.pump();
   await tester.pump();
   return ProviderScope.containerOf(tester.element(find.byType(Scaffold)));
+}
+
+/// Opens [tool]: from the list, or through the title menu of an open tool
+/// (confirming "Wipe and switch" when [confirm] and the alert appears).
+Future<void> openPinTool(WidgetTester tester, PinTool tool,
+    {bool confirm = true}) async {
+  final row = byId('pin_tool_${tool.id}');
+  if (row.evaluate().isNotEmpty) {
+    await tester.tap(row);
+  } else {
+    await tester.tap(byId('pin_tool_menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(byId('pin_menu_${tool.id}'));
+  }
+  await tester.pumpAndSettle();
+  final switchConfirm = byId('pin_tool_switch_confirm');
+  if (confirm && switchConfirm.evaluate().isNotEmpty) {
+    await tester.tap(switchConfirm);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Back from a tool page to the list.
+Future<void> pinBack(WidgetTester tester) async {
+  await tester.tap(byId('btn_back'));
+  await tester.pumpAndSettle();
 }
 
 /// Lets the 250 ms debounce fire and the (inline) derivation land.

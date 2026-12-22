@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -131,25 +130,25 @@ void main() {
   });
 
   group('word index (§5.6)', () {
-    test('chosen once per request, 1–5, persisted, pruned', () async {
-      SharedPreferences.setMockInitialValues({});
-      final settings = SettingsService(await SharedPreferences.getInstance());
-      final n = WordIndexNotifier(settings, random: Random(7));
-      final a = n.indexFor('A');
-      expect(a, inInclusiveRange(1, 5));
-      expect(n.indexFor('A'), a);
-      final reread = WordIndexNotifier(settings);
-      expect(reread.indexFor('A'), a, reason: 'kept across relaunch');
-      n.indexFor('B');
-      n.keepOnly(['B']);
-      expect(n.state.containsKey('A'), isFalse);
-      expect(WordIndexNotifier(settings).state.keys, ['B']);
+    test('random per request, stable for a salt, 1–5, fixed map wins', () {
+      const a = WordIndexer('salt-a');
+      final n = a.indexFor('A');
+      expect(n, inInclusiveRange(1, 5));
+      expect(const WordIndexer('salt-a').indexFor('A'), n, reason: 'kept across relaunch');
+      final spread = {for (var i = 0; i < 200; i++) a.indexFor('req-$i')};
+      expect(spread, {1, 2, 3, 4, 5}, reason: 'every word gets picked');
+      final other = {for (var i = 0; i < 50; i++) const WordIndexer('salt-b').indexFor('req-$i')};
+      expect(other.length, greaterThan(1));
+      expect(const WordIndexer.fixed({'A': 3}).indexFor('A'), 3);
+      expect(a.indexFor('A', wordCount: 2), inInclusiveRange(1, 2));
     });
 
-    test('a corrupt store reads as empty', () async {
-      SharedPreferences.setMockInitialValues({'verify.word_indexes': '{oops'});
+    test('the salt is created once and kept', () async {
+      SharedPreferences.setMockInitialValues({});
       final settings = SettingsService(await SharedPreferences.getInstance());
-      expect(WordIndexNotifier(settings).state, isEmpty);
+      expect(settings.wordSalt, isNull);
+      await settings.setWordSalt('x');
+      expect(SettingsService(await SharedPreferences.getInstance()).wordSalt, 'x');
     });
   });
 }

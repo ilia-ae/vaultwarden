@@ -1,9 +1,19 @@
+// Two-step login and new-device verification as Setup steps (DESIGN.md
+// B21, B22; RD-61a): the method list and the code entry are pages of the
+// flow, not dialogs. The Setup screen shows them inside its own frame;
+// [showTwoFactorProviderPicker] / [showVerificationCodeDialog] push the same
+// steps as pages for callers outside it.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
-import '../theme/app_tokens.dart';
-import 'control_id.dart';
+import '../theme/ds.dart';
+import '../theme/ds_setup.dart';
+import '../ui/kit/controls.dart';
+import '../ui/kit/rows.dart' show SwitchRow, ltrIsolate;
+import '../ui/kit/signal.dart';
+import '../ui/setup/setup_frame.dart';
+import '../ui/setup/setup_rows.dart';
 
 /// Bitwarden `TwoFactorProviderType` ids.
 abstract final class TwoFactorProvider {
@@ -62,99 +72,128 @@ String twoFactorProviderName(int id, AppLocalizations l) => switch (id) {
       _ => l.twoFactorProviderUnknown(id),
     };
 
-IconData _providerIcon(int id) => switch (id) {
-      TwoFactorProvider.authenticator => Icons.pin_outlined,
-      TwoFactorProvider.email => Icons.mail_outline,
-      TwoFactorProvider.yubiKey => Icons.usb,
-      TwoFactorProvider.recoveryCode => Icons.healing_outlined,
-      TwoFactorProvider.webAuthn || TwoFactorProvider.u2f => Icons.key,
-      _ => Icons.shield_outlined,
+/// The glyph of a 2FA method row (§3.9).
+AppGlyph twoFactorProviderGlyph(int id) => switch (id) {
+      TwoFactorProvider.authenticator => AppGlyph.numberSquare,
+      TwoFactorProvider.email => AppGlyph.envelope,
+      TwoFactorProvider.yubiKey => AppGlyph.usbkey,
+      TwoFactorProvider.recoveryCode => AppGlyph.lifepreserver,
+      TwoFactorProvider.webAuthn ||
+      TwoFactorProvider.u2f =>
+        AppGlyph.keyHorizontal,
+      _ => AppGlyph.shieldCheck,
     };
 
-/// Lets the user choose a two-step login method (F12). [choices] come from
-/// [TwoFactorProvider.choices]; unsupported methods are listed but disabled
-/// with "not supported — use another method". Returns the chosen id, or null
-/// when cancelled.
+/// "Step 3 of 4": the two-step stage of the Setup flow.
+String twoFactorStepLabel(AppLocalizations l) => l.setupUiStepOf(3, 4);
+
+/// The two-step method list (F12, B21): `title1` "Two-step login", one
+/// 56 pt row per method (tile 36 · name · what it takes · chevron). Methods
+/// this app cannot complete stay in the list, inactive, with "Not supported
+/// in this app"; when none is usable a caution line says what to do. No
+/// primary: a row moves on. Rows keep `twofactor_provider_<id>`.
+class TwoFactorMethodStep extends StatelessWidget {
+  const TwoFactorMethodStep({
+    super.key,
+    required this.chrome,
+    required this.choices,
+    required this.onPick,
+    this.obscuredEmail,
+    this.stepLabel,
+    this.busy,
+  });
+
+  final SetupChrome chrome;
+
+  /// From [TwoFactorProvider.choices].
+  final List<int> choices;
+  final ValueChanged<int> onPick;
+  final String? obscuredEmail;
+  final String? stepLabel;
+
+  /// While the chosen method gets ready ("Sending code…"): shown as the
+  /// status line, and the rows wait.
+  final String? busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final noneUsable = !choices.any((id) =>
+        TwoFactorProvider.isSupported(id) &&
+        id != TwoFactorProvider.recoveryCode);
+
+    String hint(int id) => switch (id) {
+          TwoFactorProvider.authenticator => l.setupUi2faTotpHint,
+          TwoFactorProvider.email => obscuredEmail == null
+              ? l.setupUi2faEmailHint
+              : l.setupUi2faEmailHintTo(ltrIsolate(obscuredEmail!)),
+          TwoFactorProvider.yubiKey => l.setupUi2faYubiHint,
+          TwoFactorProvider.recoveryCode => l.twoFactorProviderRecoveryCodeHint,
+          _ => l.twoFactorNotSupported,
+        };
+
+    return SetupFrame(
+      chrome: chrome,
+      stepLabel: stepLabel,
+      title: l.twoFactorTitle,
+      subtitle: l.setupUiTwoStepBody,
+      status: busy == null ? null : SetupProgressLine(text: busy!),
+      body: [
+        if (noneUsable) ...[
+          SetupLine(
+            text: l.twoFactorNoSupportedMethod,
+            glyph: AppGlyph.triangleExclamation,
+            color: c.caution,
+            textColor: c.label,
+            live: true,
+          ),
+          const SizedBox(height: DsSize.s16),
+        ],
+        SetupGroup(leading: DsSetupSize.methodTile + DsSize.s12, children: [
+          for (final id in choices)
+            SetupRow(
+              identifier: 'twofactor_provider_$id',
+              minHeight: DsSetupSize.methodRow,
+              onTap: TwoFactorProvider.isSupported(id)
+                  ? (busy == null ? () => onPick(id) : () {})
+                  : null,
+              leading: GlyphTile(twoFactorProviderGlyph(id),
+                  size: DsSetupSize.methodTile),
+              title: Text(twoFactorProviderName(id, l),
+                  style: ds.text.headline.copyWith(color: c.label)),
+              subtitle: Text(hint(id),
+                  style: ds.text.footnote.copyWith(color: c.label2)),
+              trailing: TwoFactorProvider.isSupported(id)
+                  ? const SetupChevron()
+                  : null,
+            ),
+        ]),
+      ],
+    );
+  }
+}
+
+/// Lets the user choose a two-step login method (F12) on a page of its
+/// own. [choices] come from [TwoFactorProvider.choices]. Returns the chosen
+/// id, or null after Back.
 Future<int?> showTwoFactorProviderPicker(
   BuildContext context, {
   required List<int> choices,
   String? obscuredEmail,
 }) {
-  return showDialog<int>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) {
-      final l = AppLocalizations.of(context)!;
-      final theme = Theme.of(context);
-      final cs = theme.colorScheme;
-      final noneUsable = !choices.any((id) =>
-          TwoFactorProvider.isSupported(id) &&
-          id != TwoFactorProvider.recoveryCode);
-
-      String subtitle(int id) => switch (id) {
-            TwoFactorProvider.authenticator =>
-              l.twoFactorProviderAuthenticatorHint,
-            TwoFactorProvider.email => obscuredEmail == null
-                ? l.twoFactorProviderEmailHint
-                : l.twoFactorProviderEmailHintTo(obscuredEmail),
-            TwoFactorProvider.yubiKey => l.twoFactorProviderYubiKeyHint,
-            TwoFactorProvider.recoveryCode =>
-              l.twoFactorProviderRecoveryCodeHint,
-            _ => l.twoFactorNotSupported,
-          };
-
-      return AlertDialog(
-        title: Text(l.twoFactorChooseTitle),
-        contentPadding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
-        content: SizedBox(
-          // As wide as the dialog allows (a ListView has no intrinsic
-          // width): the window, cut down by the dialog's own constraints
-          // (≤ kDialogMaxWidth on a tall window, see AppFrame).
-          width: MediaQuery.sizeOf(context).width,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              if (noneUsable)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Text(
-                    l.twoFactorNoSupportedMethod,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.error,
-                    ),
-                  ),
-                ),
-              for (final id in choices)
-                Semantics(
-                  identifier: 'twofactor_provider_$id',
-                  child: ListTile(
-                    enabled: TwoFactorProvider.isSupported(id),
-                    leading: Icon(_providerIcon(id)),
-                    title: Text(twoFactorProviderName(id, l)),
-                    subtitle: Text(
-                      subtitle(id),
-                      style: id == TwoFactorProvider.recoveryCode
-                          ? TextStyle(color: cs.error)
-                          : null,
-                    ),
-                    onTap: () => Navigator.of(context).pop(id),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l.cancel),
-          ),
-        ],
-      );
-    },
-  );
+  return Navigator.of(context).push<int>(_stepRoute(
+    (context) => TwoFactorMethodStep(
+      chrome: SetupChrome(onBack: () => Navigator.of(context).pop()),
+      choices: choices,
+      obscuredEmail: obscuredEmail,
+      onPick: (id) => Navigator.of(context).pop(id),
+    ),
+  ));
 }
 
-/// What the code dialog asks for.
+/// What the code step asks for.
 enum VerificationCodeKind {
   /// Authenticator (TOTP): exactly 6 digits, submitted automatically.
   totp,
@@ -201,25 +240,25 @@ enum VerificationCodeKind {
       };
 }
 
-/// Outcome of one code submission (see [showVerificationCodeDialog]).
+/// Outcome of one code submission (see [VerificationCodeStep]).
 sealed class CodeSubmitResult {
   const CodeSubmitResult();
 }
 
-/// The server accepted the code — the dialog closes.
+/// The server accepted the code — the step is done.
 final class CodeAccepted extends CodeSubmitResult {
   const CodeAccepted();
 }
 
-/// Wrong/expired code or a transient error: shown inline, the dialog stays
-/// open for another try (A3/A4).
+/// Wrong/expired code or a transient error: shown inline, the step stays
+/// for another try (A3/A4).
 final class CodeRejected extends CodeSubmitResult {
   const CodeRejected(this.message);
   final String message;
 }
 
 /// The server wants something else now (e.g. new-device verification after
-/// 2FA): the dialog closes and hands [error] to the caller.
+/// 2FA): the step ends and hands [error] to the caller.
 final class CodeFlowChanged extends CodeSubmitResult {
   const CodeFlowChanged(this.error);
   final Object error;
@@ -240,10 +279,9 @@ class VerificationDialogResult {
   final Object? error;
 }
 
-/// Code entry for 2FA and new-device verification. The code is submitted
-/// from inside the dialog ([onSubmit]); a rejected code keeps the dialog open
-/// with an inline error. [onResend] (e-mail codes) returns null on success
-/// or the error text.
+/// Code entry for 2FA and new-device verification on a page of its own
+/// (B22): pushes a [VerificationCodeStep] and returns how it ended; Back
+/// counts as cancelled.
 Future<VerificationDialogResult> showVerificationCodeDialog(
   BuildContext context, {
   required VerificationCodeKind kind,
@@ -258,46 +296,81 @@ Future<VerificationDialogResult> showVerificationCodeDialog(
   String? initialError,
   String? initialInfo,
 }) async {
-  final result = await showDialog<VerificationDialogResult>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => VerificationCodeDialog(
-      kind: kind,
-      title: title,
-      message: message,
-      onSubmit: onSubmit,
-      onResend: onResend,
-      showRemember: showRemember,
-      initialRemember: initialRemember,
-      offerAnotherMethod: offerAnotherMethod,
-      initialError: initialError,
-      initialInfo: initialInfo,
+  final result = await Navigator.of(context).push<VerificationDialogResult>(
+    _stepRoute(
+      (context) => VerificationCodeStep(
+        chrome: SetupChrome(
+          onBack: () => Navigator.of(context).pop(
+              const VerificationDialogResult(
+                  VerificationDialogOutcome.cancelled)),
+        ),
+        kind: kind,
+        title: title,
+        message: message,
+        onSubmit: onSubmit,
+        onResend: onResend,
+        showRemember: showRemember,
+        initialRemember: initialRemember,
+        offerAnotherMethod: offerAnotherMethod,
+        initialError: initialError,
+        initialInfo: initialInfo,
+        onDone: (r) => Navigator.of(context).pop(r),
+      ),
     ),
   );
   return result ??
       const VerificationDialogResult(VerificationDialogOutcome.cancelled);
 }
 
-/// See [showVerificationCodeDialog].
-class VerificationCodeDialog extends StatefulWidget {
-  const VerificationCodeDialog({
+/// A full page for a step outside the Setup screen.
+PageRoute<T> _stepRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
+      transitionDuration: DsMotion.push,
+      reverseTransitionDuration: DsMotion.push,
+      pageBuilder: (context, _, __) => builder(context),
+      transitionsBuilder: (context, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    );
+
+/// The code step (B22): `title1` [title], [message], then the input —
+/// six code boxes for an authenticator code (submitted on the sixth
+/// digit), a mono field for the other kinds (a YubiKey's 44 characters
+/// submit on their own) — "Remember this device" (on by default; hidden for
+/// the recovery code), Resend (email, new device), Another method, and
+/// the primary Verify. A rejected code stays with an inline error; an
+/// accepted one, a flow change, Back and Another method end the step
+/// through [onDone]. Ids: `input_totp`, `chk_remember_device`,
+/// `btn_resend_code`, `btn_another_method`, `btn_totp_verify`.
+class VerificationCodeStep extends StatefulWidget {
+  const VerificationCodeStep({
     super.key,
+    required this.chrome,
     required this.kind,
     required this.title,
     required this.message,
     required this.onSubmit,
+    required this.onDone,
     this.onResend,
     this.showRemember = false,
     this.initialRemember = true,
     this.offerAnotherMethod = false,
     this.initialError,
     this.initialInfo,
+    this.initialCode,
+    this.stepLabel,
+    this.progress,
+    this.onBusy,
   });
 
+  final SetupChrome chrome;
   final VerificationCodeKind kind;
   final String title;
   final String message;
   final Future<CodeSubmitResult> Function(String code, bool remember) onSubmit;
+
+  /// Called once when the step ends (never for a rejected code).
+  final ValueChanged<VerificationDialogResult> onDone;
+
+  /// Null on success, else the error text.
   final Future<String?> Function()? onResend;
   final bool showRemember;
   final bool initialRemember;
@@ -305,18 +378,29 @@ class VerificationCodeDialog extends StatefulWidget {
   final String? initialError;
   final String? initialInfo;
 
+  /// Digits already typed (store screenshots).
+  final String? initialCode;
+  final String? stepLabel;
+
+  /// The sign-in progress line while a code is checked ("Securing keys…").
+  final String? progress;
+
+  /// Told when a code starts and stops being checked (Back waits).
+  final ValueChanged<bool>? onBusy;
+
   @override
-  State<VerificationCodeDialog> createState() => _VerificationCodeDialogState();
+  State<VerificationCodeStep> createState() => _VerificationCodeStepState();
 }
 
-class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
-  final _controller = TextEditingController();
+class _VerificationCodeStepState extends State<VerificationCodeStep> {
+  late final _controller = TextEditingController(text: widget.initialCode);
   final _focus = FocusNode();
   late bool _remember = widget.initialRemember;
   late String? _error = widget.initialError;
   late String? _info = widget.initialInfo;
   bool _busy = false;
   bool _resending = false;
+  bool _done = false;
 
   VerificationCodeKind get _kind => widget.kind;
 
@@ -327,12 +411,19 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
     super.dispose();
   }
 
+  void _setBusy(bool busy) {
+    _busy = busy;
+    widget.onBusy?.call(busy);
+  }
+
   void _close(VerificationDialogResult result) {
-    if (mounted) Navigator.of(context).pop(result);
+    if (_done || !mounted) return;
+    _done = true;
+    widget.onDone(result);
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _done) return;
     final l = AppLocalizations.of(context)!;
     final code = _kind.normalize(_controller.text);
     if (code.length < _kind.minLength) {
@@ -345,7 +436,7 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
       return;
     }
     setState(() {
-      _busy = true;
+      _setBusy(true);
       _error = null;
       _info = null;
     });
@@ -355,7 +446,7 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _busy = false;
+        _setBusy(false);
         _error = e.toString();
       });
       return;
@@ -363,14 +454,16 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
     if (!mounted) return;
     switch (result) {
       case CodeAccepted():
+        _setBusy(false);
         _close(
             const VerificationDialogResult(VerificationDialogOutcome.accepted));
       case CodeFlowChanged(:final error):
+        _setBusy(false);
         _close(VerificationDialogResult(
             VerificationDialogOutcome.flowChanged, error));
       case CodeRejected(:final message):
         setState(() {
-          _busy = false;
+          _setBusy(false);
           _error = message;
           _controller.clear();
         });
@@ -404,147 +497,165 @@ class _VerificationCodeDialogState extends State<VerificationCodeDialog> {
     });
   }
 
+  void _onChanged(String v) {
+    if (_error != null) setState(() => _error = null);
+    // Auto-submit fixed-length codes (typed or pasted; a YubiKey types all
+    // 44 characters at once). The code boxes submit on their sixth digit.
+    if (_kind == VerificationCodeKind.yubiKey &&
+        _kind.normalize(v).length == _kind.maxLength) {
+      _submit();
+    }
+  }
+
+  Widget _input(BuildContext context, AppLocalizations l) {
+    final onPage = SetupSurface.onPageOf(context);
+    if (_kind == VerificationCodeKind.totp) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DsCodeBoxes(
+          controller: _controller,
+          focusNode: _focus,
+          length: _kind.maxLength,
+          autofocus: true,
+          enabled: !_busy,
+          onPage: onPage,
+          error: _error,
+          // A rejected code clears the boxes; only typing clears its error.
+          onChanged: (v) {
+            if (v.isNotEmpty && _error != null) setState(() => _error = null);
+          },
+          onCompleted: (_) => _submit(),
+          semanticLabel: l.setupUi2faTotpHint,
+          semanticsIdentifier: 'input_totp',
+        ),
+      );
+    }
+    return DsField(
+      controller: _controller,
+      focusNode: _focus,
+      autofocus: true,
+      enabled: !_busy,
+      onPage: onPage,
+      error: _error,
+      text: DsFieldText.data,
+      textDirection: TextDirection.ltr,
+      keyboardType:
+          _kind.numeric ? TextInputType.number : TextInputType.visiblePassword,
+      autofillHints: _kind.numeric ? const [AutofillHints.oneTimeCode] : null,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.done,
+      inputFormatters: [
+        if (_kind.numeric) FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(_kind.maxLength),
+      ],
+      onChanged: _onChanged,
+      onSubmitted: (_) => _submit(),
+      semanticLabel: widget.title,
+      semanticsIdentifier: 'input_totp',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final numeric = _kind.numeric;
-    final isTotp = _kind == VerificationCodeKind.totp;
-
-    return AlertDialog(
-      title: Text(widget.title),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.message),
-          const SizedBox(height: 16),
-          Semantics(
-            identifier: 'input_totp',
-            child: TextField(
-              controller: _controller,
-              focusNode: _focus,
-              autofocus: true,
-              enabled: !_busy,
-              keyboardType: numeric
-                  ? TextInputType.number
-                  : TextInputType.visiblePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              textAlign: numeric ? TextAlign.center : TextAlign.start,
-              style: numeric
-                  ? TextStyle(
-                      fontSize: AppTokens.of(context).text.code,
-                      letterSpacing: AppTokens.of(context).text.codeTracking,
-                    )
-                  : AppTokens.of(context).text.weighted(
-                      TextStyle(fontFamily: AppTokens.of(context).text.mono)),
-              inputFormatters: [
-                if (numeric) FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(_kind.maxLength),
-              ],
-              decoration: InputDecoration(
-                hintText: isTotp ? l.twoFactorHint : null,
-                border: const OutlineInputBorder(),
-                errorText: _error,
-                errorMaxLines: 4,
-              ),
-              onChanged: (v) {
-                if (_error != null) setState(() => _error = null);
-                // Auto-submit fixed-length codes (typed or pasted; a
-                // YubiKey types all 44 characters at once).
-                if (_kind.autoSubmit &&
-                    _kind.normalize(v).length == _kind.maxLength) {
-                  _submit();
-                }
-              },
-              onSubmitted: (_) => _submit(),
-            ),
-          ),
-          if (_info != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _info!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (widget.showRemember) ...[
-            const SizedBox(height: 8),
-            ControlId(
-              'chk_remember_device',
-              child: CheckboxListTile(
-                value: _remember,
-                onChanged: _busy
-                    ? null
-                    : (v) => setState(() => _remember = v ?? false),
-                title: Text(l.twoFactorRemember),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-              ),
-            ),
-          ],
-          if (widget.onResend != null || widget.offerAnotherMethod) ...[
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              children: [
-                if (widget.onResend != null)
-                  ControlId(
-                    'btn_resend_code',
-                    child: TextButton.icon(
-                      onPressed: _busy || _resending ? null : _resend,
-                      icon: _resending
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh, size: 18),
-                      label: Text(l.resendCode),
-                    ),
-                  ),
-                if (widget.offerAnotherMethod)
-                  ControlId(
-                    'btn_another_method',
-                    child: TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _close(const VerificationDialogResult(
-                              VerificationDialogOutcome.anotherMethod)),
-                      child: Text(l.twoFactorAnotherMethod),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ],
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final chrome = widget.chrome;
+    final info = _info;
+    final progress = widget.progress;
+    return SetupFrame(
+      chrome: SetupChrome(
+        onBack: _busy ? null : chrome.onBack,
+        onLanguage: chrome.onLanguage,
+        progress: chrome.progress,
+        version: chrome.version,
+        onVersionTap: chrome.onVersionTap,
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy
-              ? null
-              : () => _close(const VerificationDialogResult(
-                  VerificationDialogOutcome.cancelled)),
-          child: Text(l.cancel),
-        ),
-        ControlId(
-          'btn_totp_verify',
-          child: FilledButton(
-            onPressed: _busy ? null : _submit,
-            child: _busy
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l.verify),
+      stepLabel: widget.stepLabel,
+      title: widget.title,
+      subtitle: widget.message,
+      body: [
+        Builder(builder: (context) => _input(context, l)),
+        if (info != null) ...[
+          const SizedBox(height: DsSize.s8),
+          SetupLine(
+            text: info,
+            glyph: AppGlyph.circleCheck,
+            color: c.success,
+            textColor: c.label2,
+            live: true,
           ),
-        ),
+        ],
+        if (widget.showRemember) ...[
+          const SizedBox(height: DsSize.s16),
+          SetupGroup(children: [
+            SwitchRow(
+              padding: EdgeInsetsDirectional.symmetric(
+                  horizontal: setupInset(context)),
+              label: l.twoFactorRemember,
+              value: _remember,
+              identifier: 'chk_remember_device',
+              onChanged: _busy ? null : (v) => setState(() => _remember = v),
+            ),
+          ]),
+        ],
+        if (widget.onResend != null || widget.offerAnotherMethod) ...[
+          const SizedBox(height: DsSize.s8),
+          Wrap(spacing: DsSize.s8, children: [
+            if (widget.onResend != null)
+              DsButton.text(
+                label: l.resendCode,
+                busy: _resending,
+                onPressed: _busy ? null : _resend,
+                semanticsIdentifier: 'btn_resend_code',
+              ),
+            if (widget.offerAnotherMethod)
+              DsButton.text(
+                label: l.twoFactorAnotherMethod,
+                onPressed: _busy
+                    ? null
+                    : () => _close(const VerificationDialogResult(
+                        VerificationDialogOutcome.anotherMethod)),
+                semanticsIdentifier: 'btn_another_method',
+              ),
+          ]),
+        ],
       ],
+      status:
+          _busy && progress != null ? SetupProgressLine(text: progress) : null,
+      primary: DsButton.primary(
+        label: l.verify,
+        busy: _busy,
+        onPressed: _submit,
+        semanticsIdentifier: 'btn_totp_verify',
+      ),
+    );
+  }
+}
+
+/// The sign-in progress by the primary (RD-61a): a 14 spinner and the step
+/// ("Deriving master key…"), announced as it changes.
+class SetupProgressLine extends StatelessWidget {
+  const SetupProgressLine({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    return Semantics(
+      liveRegion: true,
+      identifier: 'text_setup_progress',
+      container: true,
+      child: Row(children: [
+        DsSpinner(size: DsSetupSize.lineGlyph, color: ds.colors.label2),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(text,
+              style: ds.text.footnote.copyWith(color: ds.colors.label2)),
+        ),
+      ]),
     );
   }
 }

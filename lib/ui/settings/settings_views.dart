@@ -34,6 +34,7 @@ import '../requests/request_view.dart';
 /// Desk keep-awake (local only, off by default; A1 #11).
 final deskKeepAwakeProvider = StateProvider<bool>(
   (ref) => ref.watch(settingsServiceProvider).deskKeepAwake,
+  dependencies: [settingsServiceProvider],
 );
 
 /// The title of a settings page.
