@@ -1334,3 +1334,16 @@ same as iOS's own badge). The count is also in the tab's accessibility label ("R
 **A5. Mockup audit 2026-12-21.** All 64 boards rendered and checked (overflow, overlap, contrast, targets). One fix:
 `out-verify-ar` was shifted by the document-level `dir="rtl"`; RTL now sits on `<main>` only. Scroll cuts in
 `out-pin-shift`, `ph-pin-shift`, `ph-pin24`, `ph-yubikey`, `out-settings` are intentional (§0.2).
+
+**A6. Owner decisions after the build (2026-12-22).**
+- *Medium sheet height* ("сам выбери лучшее решение"): the iOS medium detent — at least half the height a sheet may
+  take (below the top safe area), taller when the content needs it, scrolling past the large limit. Buttons fill
+  the content width below 400 (B07 x 20–382, B39 x 20–355, B48's right page) and stop at 340 from 400 on (§5.18).
+- *Desk keep-awake* ("сделай такую настройку"): a working switch in Settings › Security (Duo only, default off,
+  local only). While on, the screen stays on in the Desk frame only, unlocked and in the foreground (iOS
+  `isIdleTimerDisabled`, Android `FLAG_KEEP_SCREEN_ON`, privacy channel `setKeepAwake`); lock, background and
+  leaving Desk release it.
+- *Cover strip top lane at 164* ("ну ок"): kept as built.
+- *Back from a PIN tool holding YubiKey random values* asks first ("Erase the random values?" · Erase / Cancel, no
+  default), like switching tool, Clear and Wipe (§8.3); Cancel stays on the tool.
+- *Launch colour* is the Dark `ground` #000000 on iOS and Android (was #0A0A0F), so nothing flashes at start.

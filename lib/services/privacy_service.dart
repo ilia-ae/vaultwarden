@@ -82,7 +82,7 @@ class PrivacyService {
   PrivacyService();
 
   /// Method channel: `copySensitive`, `clearClipboardIfOurs`,
-  /// `clearClipboard`, `setSecureScreen`, `isScreenCaptured`,
+  /// `clearClipboard`, `setSecureScreen`, `setKeepAwake`, `isScreenCaptured`,
   /// `isScreenshotsAllowedBuild`, `systemShowsCopyConfirmation`.
   static const channelName = 'com.vaultapprover.app/privacy';
 
@@ -200,6 +200,21 @@ class PrivacyService {
       'enabled': _secureScreenHolds > 0,
     });
   }
+
+  /// Keeps the screen from dimming and locking while [enabled] (iOS
+  /// `isIdleTimerDisabled`, Android `FLAG_KEEP_SCREEN_ON`). Only the shell
+  /// calls it, for the Desk keep-awake setting (§13 A1, default off): on in
+  /// the Desk frame while unlocked and in the foreground, off otherwise.
+  /// Repeated values are not re-sent. A no-op where the channel is missing.
+  Future<void> setKeepAwake(bool enabled) async {
+    if (_keepAwake == enabled) return;
+    _keepAwake = enabled;
+    await _invoke<Object?>('setKeepAwake', <String, Object>{
+      'enabled': enabled,
+    });
+  }
+
+  bool _keepAwake = false;
 
   /// Whether the screen is being recorded, mirrored or AirPlayed right now.
   /// Always `false` on Android and wherever the channel is missing.

@@ -67,20 +67,20 @@ flutter_launcher_icons:
   web:
     generate: false
 
-# Launch colour = the app's default (dark) scene, #0A0A0F, in both system
+# Launch colour = the app's default (dark) scene, #000000 (Ds ground), in both system
 # appearances (plan DUO-37): the app opens dark unless the user picked Light
 # in Settings, whatever the system appearance is, so a light launch screen
 # would flash on every cold start of a phone in light mode. Only someone who
 # chose Light in the app sees a dark-to-light change.
 flutter_native_splash:
-  color: "#0A0A0F"
-  color_dark: "#0A0A0F"
+  color: "#000000"
+  color_dark: "#000000"
   image: "assets/icon/vault_approver_splash.png"
   info_plist_files:
     - "ios/VaultApprover/Info.plist"
   android_12:
-    color: "#0A0A0F"
-    color_dark: "#0A0A0F"
+    color: "#000000"
+    color_dark: "#000000"
     # The glyph alone: Android 12+ masks the splash icon to a circle.
     image: "assets/icon/vault_approver_foreground.png"
     icon_background_color: "#007AFF"

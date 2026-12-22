@@ -89,6 +89,19 @@ class MainActivity : FlutterFragmentActivity() {
         applySecureFlag()
     }
 
+    /**
+     * `setKeepAwake` for the Desk keep-awake setting: FLAG_KEEP_SCREEN_ON
+     * while [enabled]. The shell turns it off on lock, background and
+     * leaving the Desk frame.
+     */
+    fun setKeepAwake(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     private fun applySecureFlag() {
         if (BuildConfig.ALLOW_SCREENSHOTS) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -129,6 +142,7 @@ class MainActivity : FlutterFragmentActivity() {
  * - `copySensitive {text, ttlSeconds}`: see [SensitiveClipboard.copy].
  * - `clearClipboardIfOurs` -> Boolean: clears now if the clip is still ours.
  * - `clearClipboard` -> true: clears unconditionally.
+ * - `setKeepAwake {enabled}` -> true: see [MainActivity.setKeepAwake].
  * - `setSecureScreen {enabled}` -> true: see [MainActivity.setSecureScreen]
  *   (a no-op: FLAG_SECURE follows the build).
  * - `isScreenCaptured` -> false: Android has no capture state to report;
@@ -186,6 +200,10 @@ private class PrivacyChannel(
                 }
                 "setSecureScreen" -> {
                     activity.setSecureScreen(call.argument<Boolean>("enabled") == true)
+                    result.success(true)
+                }
+                "setKeepAwake" -> {
+                    activity.setKeepAwake(call.argument<Boolean>("enabled") == true)
                     result.success(true)
                 }
                 "isScreenCaptured" -> result.success(false)

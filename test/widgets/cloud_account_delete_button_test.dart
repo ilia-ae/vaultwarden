@@ -28,7 +28,13 @@ class _FakeCoordinator extends Fake implements SettingsSyncCoordinator {
   void dispose() {}
 }
 
-Future<_FakeCoordinator> _pump(WidgetTester tester) async {
+/// Pumps the row; [results] collects what it reports through `onResult`
+/// (the Settings sync page shows that line in place, RD-17).
+Future<_FakeCoordinator> _pump(WidgetTester tester, List<String> results) async {
+  // An iPhone (402×874): the app's alert is laid out for a phone's window.
+  tester.view.physicalSize = const Size(402, 874) * 3;
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
   final coordinator = _FakeCoordinator();
   final container = ProviderContainer(overrides: [
     settingsSyncCoordinatorProvider.overrideWithValue(coordinator),
@@ -36,7 +42,8 @@ Future<_FakeCoordinator> _pump(WidgetTester tester) async {
   addTearDown(container.dispose);
   await tester.pumpWidget(testApp(
     container,
-    const Scaffold(body: Center(child: CloudAccountDeleteButton())),
+    Scaffold(
+        body: Center(child: CloudAccountDeleteButton(onResult: results.add))),
   ));
   return coordinator;
 }
@@ -49,81 +56,97 @@ Future<void> _openConfirm(WidgetTester tester) async {
 }
 
 Future<void> _confirm(WidgetTester tester) async {
-  await tester.tap(find.descendant(
-    of: find.byType(AlertDialog),
-    matching: find.text(en().cloudSyncDeleteAccount),
-  ));
+  await tester.tap(find.bySemanticsIdentifier('btn_confirm_delete_account'));
   await tester.pump();
 }
 
 void main() {
   testWidgets('cancel in the confirmation deletes nothing', (tester) async {
-    final coordinator = await _pump(tester);
+    final results = <String>[];
+    final coordinator = await _pump(tester, results);
     await _openConfirm(tester);
     await tester.tap(find.text(en().cancel));
     await tester.pumpAndSettle();
     expect(coordinator.calls, 0);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(en().cloudSyncDeleteTitle), findsNothing);
+    expect(results, isEmpty);
   });
 
   testWidgets('confirmed: busy while running, then "Account deleted"',
       (tester) async {
-    final coordinator = await _pump(tester)
+    final results = <String>[];
+    final coordinator = await _pump(tester, results)
       ..gate = Completer<void>();
     await _openConfirm(tester);
     await _confirm(tester);
     await tester.pump();
     expect(coordinator.calls, 1);
     expect(coordinator.pickerGuardSeen, isTrue,
-        reason: 'auto-lock must not close the sheet under the Apple/Google UI');
+        reason: 'auto-lock must not close the page under the Apple/Google UI');
     expect(find.text(en().cloudSyncDeleting), findsOneWidget);
-    final button = tester.widget<TextButton>(find.descendant(
-        of: find.byType(CloudAccountDeleteButton),
-        matching: find.byWidgetPredicate((w) => w is TextButton)));
-    expect(button.onPressed, isNull);
+    // Busy: the row takes no second tap.
+    await tester.tap(find.byType(CloudAccountDeleteButton));
+    await tester.pumpAndSettle();
+    expect(find.text(en().cloudSyncDeleteTitle), findsNothing);
+    expect(coordinator.calls, 1);
 
     coordinator.gate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text(en().cloudSyncDeleteDoneTitle), findsOneWidget);
+    expect(results,
+        ['${en().cloudSyncDeleteDoneTitle}. ${en().cloudSyncDeleteDoneBody}']);
+    expect(find.text(en().cloudSyncDeleteAccount), findsOneWidget);
     expect(externalPickerActive, isFalse);
   });
 
-  testWidgets('cancelled confirming sign-in: no dialog', (tester) async {
-    final coordinator = await _pump(tester)
+  testWidgets('cancelled confirming sign-in: nothing to say', (tester) async {
+    final results = <String>[];
+    final coordinator = await _pump(tester, results)
       ..error = AuthException(AuthFailure.cancelled, provider: 'Apple');
     await _openConfirm(tester);
     await _confirm(tester);
     await tester.pumpAndSettle();
     expect(coordinator.calls, 1);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(results, isEmpty);
+    expect(find.text(en().cloudSyncDeleteTitle), findsNothing);
     expect(find.text(en().cloudSyncDeleteAccount), findsOneWidget);
   });
 
   testWidgets('another account picked: explained', (tester) async {
-    (await _pump(tester)).error =
+    final results = <String>[];
+    (await _pump(tester, results)).error =
         AuthException(AuthFailure.wrongAccount, provider: 'Apple');
     await _openConfirm(tester);
     await _confirm(tester);
     await tester.pumpAndSettle();
-    expect(find.text(en().cloudSyncDeleteFailedTitle), findsOneWidget);
-    expect(find.text(en().cloudSyncErrorWrongAccount('Apple')), findsOneWidget);
+    expect(results, [
+      '${en().cloudSyncDeleteFailedTitle}. '
+          '${en().cloudSyncErrorWrongAccount('Apple')}'
+    ]);
   });
 
   testWidgets('offline: timeout message', (tester) async {
-    (await _pump(tester)).error = TimeoutException('offline');
+    final results = <String>[];
+    (await _pump(tester, results)).error = TimeoutException('offline');
     await _openConfirm(tester);
     await _confirm(tester);
     await tester.pumpAndSettle();
-    expect(find.text(en().cloudSyncDeleteErrorTimeout), findsOneWidget);
+    expect(results, [
+      '${en().cloudSyncDeleteFailedTitle}. ${en().cloudSyncDeleteErrorTimeout}'
+    ]);
   });
 
   testWidgets('deletion refused: code shown', (tester) async {
-    (await _pump(tester)).error = AuthException(AuthFailure.deleteFailed,
-        provider: 'Apple', detail: 'permission-denied');
+    final results = <String>[];
+    (await _pump(tester, results)).error = AuthException(
+        AuthFailure.deleteFailed,
+        provider: 'Apple',
+        detail: 'permission-denied');
     await _openConfirm(tester);
     await _confirm(tester);
     await tester.pumpAndSettle();
-    expect(find.text(en().cloudSyncDeleteErrorFailed('permission-denied')),
-        findsOneWidget);
+    expect(results, [
+      '${en().cloudSyncDeleteFailedTitle}. '
+          '${en().cloudSyncDeleteErrorFailed('permission-denied')}'
+    ]);
   });
 }

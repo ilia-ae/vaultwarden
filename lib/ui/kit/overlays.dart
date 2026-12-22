@@ -75,7 +75,6 @@ class _HighlightRowState extends State<_HighlightRow> {
   }
 }
 
-
 // ---------------------------------------------------------------------------
 // Where a sheet sits on the Duo
 // ---------------------------------------------------------------------------
@@ -95,7 +94,10 @@ class _HighlightRowState extends State<_HighlightRow> {
   final upper = anchor == null || anchor.dy < seam.center.dy;
   return upper
       ? (bottom: (seam.top - band.top).clamp(0.0, double.infinity), top: 0)
-      : (bottom: 0, top: (band.bottom - seam.bottom).clamp(0.0, double.infinity));
+      : (
+          bottom: 0,
+          top: (band.bottom - seam.bottom).clamp(0.0, double.infinity)
+        );
 }
 
 /// Applies [_foldRoom] around a sheet's content.
@@ -173,8 +175,10 @@ class _CoverStripCloseState extends State<_CoverStripClose> {
 /// 20 (plus the home-indicator area and the keyboard), `scrim` behind.
 /// Swipe down or a scrim tap closes it with null — the safe choice.
 ///
-/// Medium (default) sizes to its content and scrolls when it does not fit;
-/// [large] fills the area up to 8 below the top safe area ("Secure your
+/// Medium (default) is the iOS medium detent: at least half the height
+/// it may take (B07 470–874 on the iPhone, B39 290–678 on the cover),
+/// taller when the content needs it, scrolling when even the whole height
+/// is not enough; [large] fills the area up to 8 below the top safe area ("Secure your
 /// account") and gives [builder] the whole height (use Expanded / Spacer).
 /// [anchorPoint] picks the half of the unfolded Duo (R8). [dismissLabel]
 /// makes the grabber a VoiceOver button that closes the sheet.
@@ -247,6 +251,10 @@ class DsSheetFrame extends StatelessWidget {
   /// The large detent stops this far below the top safe area.
   static const double largeTopGap = DsSize.s8;
 
+  /// The medium detent takes at least this share of the height a sheet
+  /// may take (iOS `.medium`: half).
+  static const double mediumMinShare = 0.5;
+
   final Widget child;
   final bool large;
   final EdgeInsetsGeometry padding;
@@ -256,8 +264,8 @@ class DsSheetFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final ds = Ds.of(context);
     final mq = MediaQuery.of(context);
-    final pad = padding.add(
-        EdgeInsets.only(bottom: mq.padding.bottom + mq.viewInsets.bottom));
+    final pad = padding
+        .add(EdgeInsets.only(bottom: mq.padding.bottom + mq.viewInsets.bottom));
     Widget grabber = Container(
       width: grabberWidth,
       height: grabberHeight,
@@ -296,7 +304,7 @@ class DsSheetFrame extends StatelessWidget {
         );
       });
     }
-    return Column(
+    final medium = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -304,13 +312,22 @@ class DsSheetFrame extends StatelessWidget {
         Flexible(child: SingleChildScrollView(padding: pad, child: child)),
       ],
     );
+    return LayoutBuilder(builder: (context, box) {
+      if (!box.maxHeight.isFinite) return medium;
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: box.maxHeight * mediumMinShare),
+        child: medium,
+      );
+    });
   }
 }
 
 /// The usual content of a medium sheet (§5.19, boards `*-deny-followup`):
 /// `title3` title, a `footnote` (or `subhead`) `label2` message 8 below,
-/// stacked 50 buttons 24 below with 12 gaps, at most 340 wide, and an
-/// optional `footnote` `label2` footer 16 below.
+/// stacked 50 buttons 24 below with 12 gaps — the content width below 400
+/// (B07 x 20–382 on the iPhone, B39 x 20–355 on the cover), at most 340
+/// wide from 400 on (§5.18) — and an optional `footnote` `label2` footer 16
+/// below.
 class DsSheetBody extends StatelessWidget {
   const DsSheetBody({
     super.key,
@@ -322,6 +339,10 @@ class DsSheetBody extends StatelessWidget {
   });
 
   static const double maxButtonWidth = DsButton.primaryMaxWidth;
+
+  /// From this content width on the buttons stop at [maxButtonWidth]
+  /// (§5.18 "at most 340 wide on panes ≥ 400"); below it they fill it.
+  static const double wideFrom = 400;
 
   final String title;
   final String? message;
@@ -354,19 +375,24 @@ class DsSheetBody extends StatelessWidget {
         ],
         if (buttons.isNotEmpty) ...[
           const SizedBox(height: DsSize.s24),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: maxButtonWidth),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < buttons.length; i++) ...[
-                    if (i > 0) const SizedBox(height: DsSize.s12),
-                    buttons[i],
+          LayoutBuilder(
+            builder: (context, box) => Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: box.maxWidth < wideFrom
+                        ? double.infinity
+                        : maxButtonWidth),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < buttons.length; i++) ...[
+                      if (i > 0) const SizedBox(height: DsSize.s12),
+                      buttons[i],
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -516,8 +542,7 @@ class _ActionSheet<T> extends StatelessWidget {
                       if (message != null)
                         Text(message!,
                             textAlign: TextAlign.center,
-                            style:
-                                ds.text.footnote.copyWith(color: c.label2)),
+                            style: ds.text.footnote.copyWith(color: c.label2)),
                     ],
                   ),
                 ),
@@ -689,8 +714,8 @@ class _Alert extends StatelessWidget {
                       ],
                       const SizedBox(height: DsSize.s20),
                       LayoutBuilder(builder: (context, box) {
-                        final side = _fitsSideBySide(
-                            context, ds, box.maxWidth, [cancelLabel, actionLabel]);
+                        final side = _fitsSideBySide(context, ds, box.maxWidth,
+                            [cancelLabel, actionLabel]);
                         if (side) {
                           return Row(children: [
                             Expanded(child: cancel),
@@ -899,8 +924,12 @@ class _MenuLayout extends SingleChildLayoutDelegate {
     Rect best = Offset.zero & size;
     var bestD = double.infinity;
     for (final s in screens) {
-      final dx = p.dx < s.left ? s.left - p.dx : (p.dx > s.right ? p.dx - s.right : 0.0);
-      final dy = p.dy < s.top ? s.top - p.dy : (p.dy > s.bottom ? p.dy - s.bottom : 0.0);
+      final dx = p.dx < s.left
+          ? s.left - p.dx
+          : (p.dx > s.right ? p.dx - s.right : 0.0);
+      final dy = p.dy < s.top
+          ? s.top - p.dy
+          : (p.dy > s.bottom ? p.dy - s.bottom : 0.0);
       final d = dx * dx + dy * dy;
       if (d < bestD) {
         bestD = d;
@@ -930,7 +959,8 @@ class _MenuLayout extends SingleChildLayoutDelegate {
     // trailing ⋯ opens towards the leading side and the other way round.
     final trailingHalf = anchor.center.dx > area.center.dx;
     var x = trailingHalf ? anchor.right - childSize.width : anchor.left;
-    x = x.clamp(area.left, (area.right - childSize.width).clamp(area.left, double.infinity));
+    x = x.clamp(area.left,
+        (area.right - childSize.width).clamp(area.left, double.infinity));
     var y = anchor.bottom + margin;
     if (y + childSize.height > area.bottom) {
       final above = anchor.top - margin - childSize.height;
@@ -993,7 +1023,8 @@ class _Menu<T> extends StatelessWidget {
     );
   }
 
-  Widget _row(BuildContext context, Ds ds, DsMenuItem<T> item, bool anyChecked) {
+  Widget _row(
+      BuildContext context, Ds ds, DsMenuItem<T> item, bool anyChecked) {
     final c = ds.colors;
     final fg = item.destructive ? c.danger : c.label;
     return _HighlightRow(

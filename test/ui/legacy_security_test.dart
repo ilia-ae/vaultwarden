@@ -575,17 +575,29 @@ void main() {
 
     // Where a tool page hides the tabs (§4.1, §4.2, §4.4) the way out of
     // the tab is Back to the tool list first. Leaving the tool erases the
-    // values (the warning on screen says so); nothing of them is left for
-    // the tab, the lock or the next visit.
+    // values, so Back asks first like switching tool, Clear and Wipe do
+    // (§8.3; no default). Cancel keeps them; Erase leaves, and nothing of
+    // them is left for the tab, the lock or the next visit.
     for (final w in [phone, cover, stand]) {
       testWidgets(
-          '$w: Back from the tool erases them; nothing of them survives the '
-          'tab', (tester) async {
+          '$w: Back from the tool asks, then erases them; nothing of them '
+          'survives the tab', (tester) async {
         final ui = await pumpShell(tester, window: w);
         final session = await randomValues(tester, ui);
         expect(byId('tab_vault'), findsNothing,
             reason: 'a tool page has no tabs here');
         await tapId(tester, 'btn_back');
+        await tester.pump(_settle);
+        expect(byId('pin_back_confirm'), findsOneWidget);
+        expect(find.text(en.pinYkRandomLoseTitle), findsOneWidget);
+        await tapId(tester, 'pin_back_cancel');
+        await tester.pump(_settle);
+        expect(ui.nav.top, isA<PinToolPage>(), reason: 'Cancel stays');
+        expect(session.hasUnsavedValues, isTrue);
+
+        await tapId(tester, 'btn_back');
+        await tester.pump(_settle);
+        await tapId(tester, 'pin_back_confirm');
         await tester.pump(_settle);
         expect(ui.nav.top, const PinRoot());
         expect(identical(ui.c.read(pinSessionProvider), session), isTrue);

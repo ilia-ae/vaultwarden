@@ -21,7 +21,8 @@ import '../../providers/verify_state.dart';
 import '../../screens/pin/pin_section.dart' show pinTabVisible;
 import '../../services/privacy_service.dart';
 import '../../services/duo_geometry.dart' show duoGeometryServiceProvider;
-import '../../screens/pin/pin_session.dart' show PinTool, pinDemoFillProvider;
+import '../../screens/pin/pin_session.dart'
+    show PinTool, pinDemoFillProvider, pinSessionProvider;
 import '../../theme/ds.dart';
 import '../frame.dart';
 import '../haptics.dart';
@@ -42,6 +43,7 @@ import '../settings/settings_views.dart';
 import 'decision_controller.dart';
 import 'home_state.dart';
 import '../pin/pin_area.dart';
+import '../pin/pin_kit.dart' show showPinAlert;
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
@@ -57,6 +59,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
   late final AuthRequestsNotifier _requests;
   late final PrivacyService _privacy;
   bool _pinSecureHeld = false;
+
+  /// The app is in the foreground (Desk keep-awake, §13 A1).
+  bool _foreground = true;
 
   /// Read fresh each time: [homeNavProvider] is rebuilt when the lock flag
   /// flips, also without a frame in between (GAP-T7-9).
@@ -89,6 +94,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final life = WidgetsBinding.instance.lifecycleState;
+    _foreground = life == null ||
+        life == AppLifecycleState.resumed ||
+        life == AppLifecycleState.inactive;
     // Read once: `ref` must not be used in dispose().
     _requests = ref.read(authRequestsProvider.notifier);
     _privacy = ref.read(privacyServiceProvider);
@@ -117,6 +126,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _requestsScroll.dispose();
     _historyScroll.dispose();
     if (_pinSecureHeld) unawaited(_privacy.setSecureScreen(false));
+    // Locked or logged out: the screen may sleep again.
+    unawaited(_privacy.setKeepAwake(false));
     // After this frame: the PIN section reacts by wiping, which must not
     // happen while the tree is being torn down.
     scheduleMicrotask(() => pinTabVisible.value = false);
@@ -130,6 +141,23 @@ class _HomeShellState extends ConsumerState<HomeShell>
     } else if (state == AppLifecycleState.resumed) {
       _requests.resume();
     }
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+    } else if (state != AppLifecycleState.inactive) {
+      _foreground = false;
+    }
+    _syncKeepAwake();
+  }
+
+  /// §13 A1 Desk keep-awake (default off): the screen stays on only in the
+  /// Desk frame, in the foreground, with the setting on. The shell exists
+  /// only while unlocked; its dispose turns it off.
+  void _syncKeepAwake() {
+    if (!mounted) return;
+    final on = _foreground &&
+        _lastFrame == UiFrame.desk &&
+        ref.read(deskKeepAwakeProvider);
+    unawaited(_privacy.setKeepAwake(on));
   }
 
   @override
@@ -160,6 +188,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _lastScaler = scaler;
     _lastBrightness = brightness;
     _lastKeyboard = keyboard;
+    _syncKeepAwake();
   }
 
   /// §8.2 unfold: the list slides in on the left; a cover list with exactly
@@ -277,7 +306,29 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _decisions.disarm();
   }
 
-  void _back() {
+  void _back() => unawaited(_backAsked());
+
+  /// Back. From a PIN tool holding values that exist nowhere else (YubiKey
+  /// random values) it asks first, like switching tool, Clear and Wipe do
+  /// (§8.3): leaving the tool erases them.
+  Future<void> _backAsked() async {
+    if (ref.read(homeNavProvider).top is PinToolPage) {
+      final session = ref.read(pinSessionProvider);
+      if (session.hasUnsavedValues) {
+        final l = AppLocalizations.of(context)!;
+        final ok = await showPinAlert(
+          context: context,
+          session: session,
+          title: l.pinYkRandomLoseTitle,
+          body: l.pinYkRandomLoseBody,
+          confirmLabel: l.pinYkRandomLoseConfirm,
+          confirmId: 'pin_back_confirm',
+          cancelId: 'pin_back_cancel',
+        );
+        if (!ok || !mounted) return;
+        if (ref.read(homeNavProvider).top is! PinToolPage) return;
+      }
+    }
     if (_nav.pop()) _decisions.disarm();
   }
 
@@ -358,6 +409,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     ref.listen<ThemeMode>(themeModeProvider, (prev, next) {
       if (prev != next) _decisions.disarm();
     });
+    ref.listen<bool>(deskKeepAwakeProvider, (_, __) => _syncKeepAwake());
 
     final layout = AdaptiveScope.of(context);
     final g = FrameGeometry.of(layout);

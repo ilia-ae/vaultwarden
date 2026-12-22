@@ -814,6 +814,7 @@ void main() {
         seen.add(m!.group(1)!.toUpperCase());
       }
       expect(seen, hasLength(1), reason: 'one launch colour: $seen');
+      expect(ios, '#000000', reason: 'the Ds dark ground (§3.1), no flash');
       final c = Color(int.parse('FF${ios.substring(1)}', radix: 16));
       expect(c.computeLuminance(), lessThan(0.01), reason: 'the dark scene');
       expect(

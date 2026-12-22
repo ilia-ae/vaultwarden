@@ -156,6 +156,8 @@ final class LinkChannel: NSObject {
 ///   the contents would show the iOS paste prompt, so we never do.
 /// - `clearClipboard` → Bool: empties the pasteboard unconditionally.
 /// - `setSecureScreen {enabled}` → false: iOS cannot block screenshots.
+/// - `setKeepAwake {enabled}` → true: `isIdleTimerDisabled` (Desk keep-awake;
+///   the shell turns it off on lock, background and leaving Desk).
 /// - `isScreenCaptured` → Bool: recording, AirPlay or mirroring is active.
 /// - `isScreenshotsAllowedBuild` → false: an Android-only build flag
 ///   (`-Pallow-screenshots=true`); iOS has no such build.
@@ -251,6 +253,9 @@ final class PrivacyChannel: NSObject, FlutterStreamHandler {
       result(true)
     case "setSecureScreen":
       result(false)
+    case "setKeepAwake":
+      UIApplication.shared.isIdleTimerDisabled = (args?["enabled"] as? Bool) == true
+      result(true)
     case "isScreenCaptured":
       result(currentCaptured())
     case "isScreenshotsAllowedBuild":
