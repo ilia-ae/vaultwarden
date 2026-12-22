@@ -552,51 +552,62 @@ class _HomeShellState extends ConsumerState<HomeShell>
     return ColoredBox(
       color: bg,
       child: Stack(children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(height: pad.top),
-          if (hasNavRow)
-            SizedBox(
-              height: 44,
-              child: NavigationToolbar(
-                leading: nav.canPop
-                    ? Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 16),
-                        child: GlassCircle(
-                          glyph: AppGlyph.chevronBackward,
-                          semanticLabel: l.stripBack,
-                          semanticsIdentifier: 'btn_back',
-                          onPressed: _back,
-                        ),
-                      )
-                    : null,
-                middle: title == null
-                    ? null
-                    : Semantics(
-                        header: true,
-                        child: Text(title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: titleStyle ?? ds.text.headline),
-                      ),
-                trailing: trailing == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 16),
-                        child: trailing,
-                      ),
+        // RD-30a: in landscape the column keeps clear of the Island's side
+        // insets (the frame's content, x 62–894 on a 956 pt iPhone).
+        Padding(
+          padding: EdgeInsets.only(
+              left: g.content.left, right: g.size.width - g.content.right),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeLeft: true,
+            removeRight: true,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(height: pad.top),
+              if (hasNavRow)
+                SizedBox(
+                  height: 44,
+                  child: NavigationToolbar(
+                    leading: nav.canPop
+                        ? Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 16),
+                            child: GlassCircle(
+                              glyph: AppGlyph.chevronBackward,
+                              semanticLabel: l.stripBack,
+                              semanticsIdentifier: 'btn_back',
+                              onPressed: _back,
+                            ),
+                          )
+                        : null,
+                    middle: title == null
+                        ? null
+                        : Semantics(
+                            header: true,
+                            child: Text(title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: titleStyle ?? ds.text.headline),
+                          ),
+                    trailing: trailing == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 16),
+                            child: trailing,
+                          ),
+                  ),
+                ),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  child: AnimatedSwitcher(
+                    duration: _reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap,
+                    child: KeyedSubtree(key: ValueKey(top), child: content),
+                  ),
+                ),
               ),
-            ),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              child: AnimatedSwitcher(
-                duration: _reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap,
-                child: KeyedSubtree(key: ValueKey(top), child: content),
-              ),
-            ),
+            ]),
           ),
-        ]),
+        ),
         if (tabs) ...[
           Positioned(
             left: 0,

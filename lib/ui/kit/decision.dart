@@ -425,11 +425,16 @@ class _Capsule extends StatelessWidget {
       else if (glyph != null)
         Glyph(glyph!, size: 20, color: fg),
       if (busy || glyph != null) const SizedBox(width: 8),
+      // A label wider than the capsule (large text on a narrow phone) is
+      // drawn whole, a little smaller — never cut.
       Flexible(
-        child: Text(label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ds.text.headline.copyWith(color: fg)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label,
+              maxLines: 1,
+              softWrap: false,
+              style: ds.text.headline.copyWith(color: fg)),
+        ),
       ),
     ]);
     Widget button = Pressable(
@@ -571,10 +576,14 @@ class _ArmingApprove extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               Flexible(
-                child: Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ds.text.headline.copyWith(color: ds.armingLabel)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style:
+                          ds.text.headline.copyWith(color: ds.armingLabel)),
+                ),
               ),
             ]),
           ),

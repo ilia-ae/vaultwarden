@@ -293,8 +293,10 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
   }
 
   /// Screenshot builds (`DEMO_PIN=fill`): the demo PIN and vector, typed by
-  /// hand at their own length, so the result shows without any typing. Not
-  /// saved anywhere (not even the length); a wipe clears them as usual.
+  /// hand at their own length, and the result already shown, as on B12 /
+  /// B36 / B44 (§7 "revealed result 4819 0273"); the inputs stay masked.
+  /// Not saved anywhere (not even the length); a wipe clears them and hides
+  /// the result as usual (R11 holds again from then on).
   void _fillDemo() {
     _length = clampPinShiftLength(kDemoShiftPin.length);
     _decode = false;
@@ -303,6 +305,7 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     _selectedId = null;
     _pinCtrl.text = kDemoShiftPin;
     _vecCtrl.text = kDemoShiftVector;
+    _showResult = true;
   }
 
   @override

@@ -4018,7 +4018,9 @@ void main() {
 
   // ══════════ DEMO_TAB: what the new shell still lacks ══════════
   group('DEMO_TAB (gaps)', () {
-    // GAP-T6-18: (the shell opens PinToolPage(pinShift) on the PIN tab) the PIN Shift page shows no digits in pin_shift_output: the demo result stays hidden (B12 shows it revealed, §7 "revealed result 4819 0273").
+    // B12 / §7: DEMO_TAB=pin + DEMO_PIN=fill opens PinToolPage(pinShift)
+    // on the PIN tab with the demo result shown ("4819 0273"); closed
+    // GAP-T6-18 (the result stayed hidden).
     for (final w in [cover, spread, stand]) {
       // Old: duo_menus_test.dart › "<scene>: pin + DEMO_PIN=fill".
       testWidgets('$w: pin + DEMO_PIN=fill opens the filled PIN Shift tool',
@@ -4038,9 +4040,10 @@ void main() {
             .join()
             .replaceAll(RegExp(r'[^0-9]'), '');
         expect(digits, shiftPin(kDemoShiftPin, kDemoShiftVector));
+        expect(digits, '48190273');
         expect(tester.takeException(), isNull);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     test('"requests" names the Requests tab; "vault" stays a synonym', () {

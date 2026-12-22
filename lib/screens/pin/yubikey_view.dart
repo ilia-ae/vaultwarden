@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo_runtime.dart' show kDemoPin24Seed, kDemoYkSerials;
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../pin_tools/yubikey_ledger.dart';
@@ -126,6 +127,11 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     _seedSub = ref.listenManual(pinSeedProvider, (_, __) {});
     _seed = _seedSub.read();
     _s = _session.yk;
+    _runner = ref.read(pinComputeRunnerProvider);
+    // Screenshot builds: B14, unless the session still holds serials from
+    // an earlier visit (a full wipe clears them; the demo comes back then).
+    final demo = ref.read(pinDemoFillProvider) && _s.serials.isEmpty;
+    if (demo) _fillDemoSettings();
     _serialsCtrl = TextEditingController(text: _s.serials);
     _seed.addListener(_onSeedChanged);
     _session.wipes.addListener(_onWipe);
@@ -133,14 +139,58 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       ..add(_session.registerContentProbe(_hasContent))
       ..add(_session.registerUnsavedProbe(() => _randomValues.isNotEmpty));
     _privacy = ref.read(privacyServiceProvider);
-    _runner = ref.read(pinComputeRunnerProvider);
     _session.touch();
+    if (demo && !_seed.hasSeed) unawaited(_cacheDemoSeed());
     // Settings kept from an earlier visit: compute right away.
     if (_serialsCtrl.text.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _inputsChanged();
       });
     }
+  }
+
+  /// Screenshot builds (`DEMO_PIN=fill`), B14 / §7: the two demo serials,
+  /// Ledger seed, OpenPGP and FIDO2 on, OATH (and OTP) off. Session
+  /// settings only, as if chosen by hand: nothing is saved, and a full wipe
+  /// clears the serials like typed ones. Every value stays hidden (R11):
+  /// §7's revealed OpenPGP User PIN "482913" is a board example that no
+  /// Ledger derivation of the demo phrase gives, so none is shown.
+  void _fillDemoSettings() {
+    _s
+      ..source = YkSource.ledger
+      ..serials = kDemoYkSerials
+      ..separateAdmin = false;
+    _s.phases
+      ..clear()
+      ..addAll(const {YkPhase.openpgp, YkPhase.fido2});
+    _s.handSet.clear();
+  }
+
+  /// The seed the Ledger values come from, as if the demo phrase had been
+  /// typed in PIN 24 (where the YubiKey tool takes it from): derived off the
+  /// UI isolate and cached in the session, so every wipe zeroes it. Only
+  /// when no seed is cached: a phrase typed in PIN 24 is never replaced.
+  Future<void> _cacheDemoSeed() async {
+    final analysis = analyzeSeedText(kDemoPin24Seed);
+    if (!analysis.validation.isValid) return;
+    // Any wipe meanwhile (a seed-only one too) drops the seed derived now.
+    final wipe = _session.wipes.value?.serial;
+    final canonical = analysis.parsed.canonical;
+    Pin24Response response;
+    try {
+      response = await runPin24Seed(
+          _runner, Pin24SeedRequest(canonicalPhrase: canonical));
+    } catch (_) {
+      response = const Pin24Response(errorCode: pin24UnexpectedError);
+    }
+    final fresh = response.freshSeed;
+    if (fresh == null) return;
+    if (!mounted || _session.wipes.value?.serial != wipe || _seed.hasSeed) {
+      fresh.fillRange(0, fresh.length, 0);
+      return;
+    }
+    _seed.store(PinSeedCache.keyFor(canonical, ''), fresh,
+        wordCount: analysis.words.length);
   }
 
   @override

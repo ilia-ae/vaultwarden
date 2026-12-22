@@ -116,24 +116,48 @@ const String _demoPinDefine = String.fromEnvironment('DEMO_PIN');
 ///
 /// The inputs are typed into the fields as if by hand and nothing more:
 /// they are never saved (no vector, no preference, no secure storage), and
-/// every wipe clears them like typed ones.
+/// every wipe clears them like typed ones. What the boards show (DESIGN.md
+/// §7, §9 B12–B14, B36, B44):
+/// * PIN Shift (B12): base PIN and vector masked, the result **shown**
+///   ("4819 0273", Round-trip OK, Encode, 8 digits);
+/// * PIN 24 (B13): a 24-word phrase and `github`, the 8-digit PIN hidden;
+/// * YubiKey (B14): the two demo serials from the demo phrase (Ledger
+///   seed), every value hidden.
 bool demoPinFillFor(String define, {required bool demo}) =>
     demo && define.trim().toLowerCase() == 'fill';
 
 /// This build's `DEMO_PIN`, see [demoPinFillFor].
 bool get demoPinFill => demoPinFillFor(_demoPinDefine, demo: isDemoMode);
 
-/// PIN Shift's demo base PIN (`DEMO_PIN=fill`): eight digits, so the
-/// default length fits.
-const String kDemoShiftPin = '12345678';
+/// PIN Shift's demo base PIN (`DEMO_PIN=fill`). §7 draws the base as
+/// "••••" next to an 8-digit vector, but the tool shifts position by
+/// position and needs both of the same length ([kDemoShiftVector]): the
+/// base is 8 digits too and shows as "•••• ••••".
+const String kDemoShiftPin = '30571946';
 
-/// PIN Shift's demo shift vector (`DEMO_PIN=fill`).
-const String kDemoShiftVector = '90817263';
+/// PIN Shift's demo shift vector (`DEMO_PIN=fill`): with [kDemoShiftPin]
+/// it encodes to [kDemoShiftResult]. Not a weak vector (no zeros only, no
+/// fives only, not the base).
+const String kDemoShiftVector = '18629337';
 
-/// PIN 24's demo seed phrase (`DEMO_PIN=fill`): the public all-zero-entropy
-/// BIP39 test vector, which no real wallet should hold.
+/// The result the PIN Shift demo shows, revealed (§7 "4819 0273"):
+/// `shiftPin(kDemoShiftPin, kDemoShiftVector)`.
+const String kDemoShiftResult = '48190273';
+
+/// PIN 24's demo seed phrase (`DEMO_PIN=fill`, §7 "seed 24 words"): the
+/// public all-zero-entropy 24-word BIP39 test vector, which no real wallet
+/// should hold. The YubiKey demo derives its Ledger values from it too.
 const String kDemoPin24Seed = 'abandon abandon abandon abandon abandon '
-    'abandon abandon abandon abandon abandon abandon about';
+    'abandon abandon abandon abandon abandon abandon abandon abandon '
+    'abandon abandon abandon abandon abandon abandon abandon abandon '
+    'abandon abandon art';
 
-/// PIN 24's demo nickname (`DEMO_PIN=fill`).
-const String kDemoPin24Nickname = 'demo';
+/// PIN 24's demo nickname (`DEMO_PIN=fill`, §7 / B13).
+const String kDemoPin24Nickname = 'github';
+
+/// PIN 24's demo length (`DEMO_PIN=fill`, B13 "PIN · 8 DIGITS"), used for
+/// that visit only: the saved length is not changed.
+const int kDemoPin24Length = 8;
+
+/// The YubiKey demo's serial list (`DEMO_PIN=fill`, §7 / B14).
+const String kDemoYkSerials = '31415926, 27182818';

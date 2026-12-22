@@ -200,10 +200,14 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     _session.touch();
   }
 
-  /// Screenshot builds (`DEMO_PIN=fill`): the public test phrase and a demo
-  /// nickname, as if typed, so a PIN shows without any typing. Not saved
-  /// anywhere; a wipe clears them as usual.
+  /// Screenshot builds (`DEMO_PIN=fill`): the public 24-word test phrase
+  /// and the demo nickname, as if typed, in PIN mode at 8 digits, as on B13
+  /// (§7 "seed 24 words (hidden), nickname github, output hidden"): the PIN
+  /// is derived but stays hidden until Show (R11). Not saved anywhere (the
+  /// stored mode and length are not changed); a wipe clears them as usual.
   void _fillDemo() {
+    _mode = Pin24Mode.pin;
+    _length = clampPin24Length(kDemoPin24Length);
     _seedCtrl.text = kDemoPin24Seed;
     _lastSeedText = kDemoPin24Seed;
     _analysis = analyzeSeedText(kDemoPin24Seed);
