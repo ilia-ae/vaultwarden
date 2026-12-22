@@ -32,8 +32,8 @@
     "pixels": "1125x2001:a70076bb5bdceeae"
   },
   "375x667/en-1.0-dark/history": {
-    "layout": "1ea7ff1768d87ce8",
-    "pixels": "1125x2001:6b987224025541cd"
+    "layout": "6ab5794f3042a004",
+    "pixels": "1125x2001:139730554c9349b4"
   },
   "375x667/en-1.0-dark/loading": {
     "layout": "bc44696788852a06",
@@ -64,8 +64,8 @@
     "pixels": "1125x2001:b599d9769bd7cb4d"
   },
   "375x667/en-1.0-light/history": {
-    "layout": "1ea7ff1768d87ce8",
-    "pixels": "1125x2001:adf5535b4a0c6e14"
+    "layout": "6ab5794f3042a004",
+    "pixels": "1125x2001:59a01b793ead043f"
   },
   "375x667/en-1.0-light/loading": {
     "layout": "bc44696788852a06",
@@ -96,8 +96,8 @@
     "pixels": "1125x2001:b5021fdafc540184"
   },
   "375x667/en-2.0-dark/history": {
-    "layout": "a5e476ba1f13b65b",
-    "pixels": "1125x2001:9223a295514477f3"
+    "layout": "9353b957981bc610",
+    "pixels": "1125x2001:33dc53ea5d2064aa"
   },
   "375x667/en-2.0-dark/loading": {
     "layout": "bc44696788852a06",
@@ -160,8 +160,8 @@
     "pixels": "1206x2622:e27216e94b7bd798"
   },
   "402x874/en-1.0-dark/history": {
-    "layout": "75e71144f539dbaa",
-    "pixels": "1206x2622:3251facb3d45adcf"
+    "layout": "f30b0efc3dd61060",
+    "pixels": "1206x2622:470db00ccc7a34df"
   },
   "402x874/en-1.0-dark/loading": {
     "layout": "d86a0a14275ee135",
@@ -192,8 +192,8 @@
     "pixels": "1206x2622:ea23891de5612c5f"
   },
   "402x874/en-1.0-light/history": {
-    "layout": "75e71144f539dbaa",
-    "pixels": "1206x2622:a623b8831a2c66e8"
+    "layout": "f30b0efc3dd61060",
+    "pixels": "1206x2622:bfdf4b3b6ef2427d"
   },
   "402x874/en-1.0-light/loading": {
     "layout": "d86a0a14275ee135",
@@ -224,8 +224,8 @@
     "pixels": "1206x2622:93385f0f9ea55561"
   },
   "402x874/en-2.0-dark/history": {
-    "layout": "f8da5312623ee34a",
-    "pixels": "1206x2622:aa6fe3128ecb0afb"
+    "layout": "4708ecaef33e0424",
+    "pixels": "1206x2622:9ffe1cbe86f97bce"
   },
   "402x874/en-2.0-dark/loading": {
     "layout": "d86a0a14275ee135",
@@ -288,8 +288,8 @@
     "pixels": "1320x2868:d738c9c34d8f3669"
   },
   "440x956/en-1.0-dark/history": {
-    "layout": "cfad8ac2786d3089",
-    "pixels": "1320x2868:c8291d7377a2758c"
+    "layout": "523cde91619c2f9b",
+    "pixels": "1320x2868:8417736ef878eda3"
   },
   "440x956/en-1.0-dark/loading": {
     "layout": "45bbf93f6998f1bf",
@@ -320,8 +320,8 @@
     "pixels": "1320x2868:dda2c91149f90509"
   },
   "440x956/en-1.0-light/history": {
-    "layout": "cfad8ac2786d3089",
-    "pixels": "1320x2868:78e55f3a3c6e3028"
+    "layout": "523cde91619c2f9b",
+    "pixels": "1320x2868:94a06dcf004acc5a"
   },
   "440x956/en-1.0-light/loading": {
     "layout": "45bbf93f6998f1bf",
@@ -352,8 +352,8 @@
     "pixels": "1320x2868:8dfff500b5155b6b"
   },
   "440x956/en-2.0-dark/history": {
-    "layout": "b112c1f0ba7a3d17",
-    "pixels": "1320x2868:c1577b78f7d1e014"
+    "layout": "6b05e30453934288",
+    "pixels": "1320x2868:62b1a4f46029a3d2"
   },
   "440x956/en-2.0-dark/loading": {
     "layout": "45bbf93f6998f1bf",
@@ -416,8 +416,8 @@
     "pixels": "1398x2034:5ea7d2fc165e3bce"
   },
   "466x678/en-1.0-dark/history": {
-    "layout": "4d147b1e1fe44deb",
-    "pixels": "1398x2034:2ca982a9f9902af1"
+    "layout": "306f93a2572c5c6b",
+    "pixels": "1398x2034:c3097ca48de0bc08"
   },
   "466x678/en-1.0-dark/loading": {
     "layout": "ae423626a82cc7f7",
@@ -448,8 +448,8 @@
     "pixels": "1398x2034:cd224a8bada0a322"
   },
   "466x678/en-1.0-light/history": {
-    "layout": "4d147b1e1fe44deb",
-    "pixels": "1398x2034:fb1c140268b3822c"
+    "layout": "306f93a2572c5c6b",
+    "pixels": "1398x2034:9f72f4246f9be017"
   },
   "466x678/en-1.0-light/loading": {
     "layout": "ae423626a82cc7f7",
@@ -480,8 +480,8 @@
     "pixels": "1398x2034:5d363487408626c1"
   },
   "466x678/en-2.0-dark/history": {
-    "layout": "0a3269110e1a9fd1",
-    "pixels": "1398x2034:552a4971ae92215d"
+    "layout": "0de261f0e5681418",
+    "pixels": "1398x2034:8506d02febb0aaab"
   },
   "466x678/en-2.0-dark/loading": {
     "layout": "ae423626a82cc7f7",

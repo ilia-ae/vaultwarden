@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../demo_runtime.dart' show isDemoMode, storeScreenshotBuild;
 import '../../l10n/app_localizations.dart';
 import '../../layout/adaptive.dart';
 import '../../services/duo_geometry.dart';
@@ -15,6 +16,18 @@ import 'pin_prefs.dart';
 import 'pin_session.dart';
 
 export '../../ui/pin/pin_kit.dart' show PinVeil;
+
+/// Whether the PIN tools say "Test build: screenshots of this screen are
+/// allowed." The Android build made with `-Pallow-screenshots=true` (no
+/// FLAG_SECURE) says so, so nobody mistakes it for a protected one; the
+/// store-screenshot demo build (`DEMO_MODE` set, `DEMO_BANNER=off`) needs
+/// the flag to be captured at all and shows demo data only, so it does not.
+bool showsScreenshotsAllowedBanner({
+  required bool allowed,
+  required bool demo,
+  required bool storeScreenshots,
+}) =>
+    allowed && !(demo && storeScreenshots);
 
 /// Whether any part of the PIN tab is on screen, set by the screen that
 /// hosts the tab (the shell, from its navigation). When it turns `false`
@@ -190,10 +203,17 @@ class _PinHostState extends ConsumerState<PinHost> with WidgetsBindingObserver {
   }
 
   /// Test builds made with `-Pallow-screenshots=true` never set FLAG_SECURE;
-  /// say so, so nobody mistakes such a build for a protected one.
+  /// say so, so nobody mistakes such a build for a protected one — except
+  /// in the store-screenshot demo build, see [showsScreenshotsAllowedBanner].
   Future<void> _checkScreenshotsAllowedBuild() async {
     final allowed = await _privacy.isScreenshotsAllowedBuild();
-    if (mounted && allowed) setState(() => _screenshotsAllowedBuild = true);
+    if (mounted &&
+        showsScreenshotsAllowedBanner(
+            allowed: allowed,
+            demo: isDemoMode,
+            storeScreenshots: storeScreenshotBuild)) {
+      setState(() => _screenshotsAllowedBuild = true);
+    }
   }
 
   void _onPrivacyEvent(PrivacyEvent event) {

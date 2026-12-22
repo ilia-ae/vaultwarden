@@ -3410,8 +3410,21 @@ void main() {
         expect(tester.takeException(), isNull);
         final control = tester.getRect(_filter());
         expect((control.left, control.right), (16.0, 304.0));
-        expect(control.height, greaterThan(44),
+        // The control grows with text that wraps between words; a word
+        // wider than its segment is scaled down whole instead of broken
+        // (store capture fix 2026-12-22), so it may keep its 44.
+        expect(control.height, greaterThanOrEqualTo(44),
             reason: 'the control grows with the text');
+        for (final label in [
+          l.histFilterAll,
+          l.histApproved,
+          l.histDenied,
+          l.histExpired,
+        ].where((t) => !t.contains(' '))) {
+          // One line of footnoteStrong at ×2 is 36; two would be 72.
+          expect(tester.getSize(_segment(label)).height, lessThan(50),
+              reason: '"$label" is one word: never broken inside');
+        }
         for (final label in [
           l.histFilterAll,
           l.histApproved,

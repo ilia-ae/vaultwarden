@@ -592,6 +592,36 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
         ? touchIdCuePlaced(g, label: method)
         : const <Widget>[];
 
+    // iPad and other wide windows without a fold (no hinge, no measured
+    // fold): B08's column — mark, title, count, then the button 32 below —
+    // centred in the window, at most 340 wide. B47's two pages only make
+    // sense across a physical fold; on a 13" iPad they left the text in a
+    // corner and the button alone at the far bottom.
+    if (g.frame == UiFrame.spread && !g.layout.foldMeasured && !hinge) {
+      return Padding(
+          // The whole window: the strip holds nothing while locked.
+          padding: pad,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(DsSize.s24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                    maxWidth: DsButton.primaryMaxWidth),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    shake(head),
+                    const SizedBox(height: DsSize.s32),
+                    actions,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    }
+
     switch (g.frame) {
       case UiFrame.phone:
       case UiFrame.cover:

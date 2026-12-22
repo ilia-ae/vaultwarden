@@ -11,6 +11,7 @@ import '../../models/auth_request.dart';
 import '../../models/risk.dart';
 import '../../providers/service_providers.dart';
 import '../../services/duo_geometry.dart';
+import '../../services/privacy_service.dart' show privacyServiceProvider;
 import '../../theme/ds.dart';
 import '../../utils/error_formatter.dart';
 import '../../widgets/device_icon.dart';
@@ -40,15 +41,20 @@ extension BiometricKindX on BiometricKind {
       this == BiometricKind.faceId ? AppGlyph.faceid : AppGlyph.touchid;
 }
 
-/// Decides the wording from what the device enrolls: the iPhone Duo (a
-/// hinge) is Touch ID only; a face sensor means Face ID; anything else on
-/// iOS is Touch ID; Android says fingerprint.
+/// Decides the wording. On iOS the sensor the system reports ([hardware],
+/// `LAContext.biometryType`: right also before anything is enrolled) wins;
+/// without it, from what is enrolled: the iPhone Duo (a hinge) is Touch ID
+/// only; a face means Face ID; anything else is Touch ID. Android says
+/// fingerprint.
 BiometricKind biometricKindFor({
   required TargetPlatform platform,
   required bool hasHinge,
   required List<BiometricType> available,
+  String? hardware,
 }) {
   if (platform == TargetPlatform.iOS) {
+    if (hardware == 'faceID') return BiometricKind.faceId;
+    if (hardware == 'touchID') return BiometricKind.touchId;
     if (hasHinge) return BiometricKind.touchId;
     if (available.contains(BiometricType.face)) return BiometricKind.faceId;
     return BiometricKind.touchId;
@@ -66,18 +72,32 @@ final _availableBiometricsProvider = FutureProvider<List<BiometricType>>(
   },
 );
 
+/// The sensor iOS reports, also before anything is enrolled (null on
+/// Android and where the native side does not answer).
+final _biometryHardwareProvider = FutureProvider<String?>((ref) async {
+  if (defaultTargetPlatform != TargetPlatform.iOS) return null;
+  return ref.watch(privacyServiceProvider).biometryType();
+});
+
 /// The phone's biometric kind (Face ID until the platform answers on an
 /// iPhone without a hinge).
 final biometricKindProvider = Provider<BiometricKind>((ref) {
   final duo = ref.watch(duoGeometryServiceProvider);
   final hinge = duo.state.value?.hasHinge ?? false;
   final available = ref.watch(_availableBiometricsProvider).valueOrNull;
+  final hardware = ref.watch(_biometryHardwareProvider).valueOrNull;
   final platform = defaultTargetPlatform;
-  if (platform == TargetPlatform.iOS && available == null && !hinge) {
+  if (platform == TargetPlatform.iOS &&
+      hardware == null &&
+      available == null &&
+      !hinge) {
     return BiometricKind.faceId;
   }
   return biometricKindFor(
-      platform: platform, hasHinge: hinge, available: available ?? const []);
+      platform: platform,
+      hasHinge: hinge,
+      available: available ?? const [],
+      hardware: hardware);
 });
 
 /// "Chrome · macOS", "Chrome extension", "iPhone · Bitwarden app", "Desktop

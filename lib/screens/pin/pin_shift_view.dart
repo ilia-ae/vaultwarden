@@ -1372,7 +1372,8 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
   }
 
   /// Row 52: "Direction" + the 168 segmented Encode · Decode (B12); the
-  /// control goes under the label when the text is large.
+  /// control goes under the label when the text is large, or when the
+  /// labels do not fit 168 on one line (Russian "Кодировать / Декодировать").
   Widget _directionRow(AppLocalizations l) => Builder(builder: (context) {
         final ds = Ds.of(context);
         final pad = PinGroup.rowPadding(context);
@@ -1392,7 +1393,10 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
               style: ds.text.body.copyWith(color: ds.colors.label)),
         );
         final large = MediaQuery.textScalerOf(context).scale(1) >
-            DsPinShift.stackedTextScale;
+                DsPinShift.stackedTextScale ||
+            DsSegmented.widthFor(
+                    context, [l.pinShiftEncode, l.pinShiftDecode]) >
+                DsPinShift.directionSegmented;
         if (large) {
           return Padding(
             padding: pad.add(const EdgeInsets.symmetric(vertical: DsSize.s8)),

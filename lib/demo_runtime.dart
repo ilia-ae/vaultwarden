@@ -10,6 +10,23 @@ const String demoMode =
 
 bool get isDemoMode => demoMode != 'off';
 
+/// The screenshot pipeline passes --dart-define=DEMO_BANNER=off for store
+/// screenshots (no ribbon is drawn any more: the DEMO pill in the Requests
+/// header marks the demo, §5.13).
+const String _demoBannerFlag = String.fromEnvironment('DEMO_BANNER');
+
+/// Whether [define] (`DEMO_BANNER`) makes this a store-screenshot build:
+/// `off`, and only in a compile-time demo build ([demo], `DEMO_MODE` ≠ off),
+/// like every other DEMO_* define.
+bool storeScreenshotsFor(String define, {required bool demo}) =>
+    demo && define.trim().toLowerCase() == 'off';
+
+/// A store-screenshot build (DEMO_MODE set, DEMO_BANNER=off): demo-only
+/// controls such as the "add request" button, the setup version line and
+/// the PIN tools' "screenshots allowed" banner stay hidden.
+bool get storeScreenshotBuild =>
+    storeScreenshotsFor(_demoBannerFlag, demo: isDemoMode);
+
 /// Runtime demo toggle for testers: tap the build version on the setup screen
 /// five times. Independent of the compile-time screenshot flag, so a normal
 /// production build can drop into demo data on demand. A [ValueNotifier] so the

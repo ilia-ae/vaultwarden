@@ -35,6 +35,9 @@ import 'ui/kit/surface.dart' show ReduceTransparency;
 import 'widgets/app_background.dart';
 
 export 'theme/app_theme.dart' show appTheme;
+// Lives in the leaf library so the PIN tools can read it (they may not
+// import app.dart, see test/screens/pin/no_network_imports_test.dart).
+export 'demo_runtime.dart' show storeScreenshotBuild;
 
 /// True once Firebase.initializeApp succeeded (set in main). Gates all cloud
 /// sync — when false, FirebaseAuth/Firestore are never touched.
@@ -72,15 +75,6 @@ ThemeMode? themeModeForDemo(DemoTheme? theme) => switch (theme) {
       null => null,
     };
 
-/// The screenshot pipeline passes --dart-define=DEMO_BANNER=off for store
-/// screenshots (no ribbon is drawn any more: the DEMO pill in the Requests
-/// header marks the demo, §5.13).
-const String _demoBannerFlag =
-    String.fromEnvironment('DEMO_BANNER', defaultValue: 'on');
-
-/// A store-screenshot build (DEMO_BANNER=off): demo-only controls such as
-/// the "add request" button stay hidden too.
-const bool storeScreenshotBuild = _demoBannerFlag == 'off';
 
 /// Compile-time DEMO_LOCALE override for screenshot capture builds.
 ///

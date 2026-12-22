@@ -1,4 +1,5 @@
 import Flutter
+import LocalAuthentication
 import UIKit
 import UniformTypeIdentifiers
 
@@ -158,6 +159,9 @@ final class LinkChannel: NSObject {
 /// - `setSecureScreen {enabled}` → false: iOS cannot block screenshots.
 /// - `setKeepAwake {enabled}` → true: `isIdleTimerDisabled` (Desk keep-awake;
 ///   the shell turns it off on lock, background and leaving Desk).
+/// - `biometryType` → "faceID" / "touchID" / "none": the hardware
+///   (`LAContext.biometryType`), also when nothing is enrolled, so the app
+///   names the right method on a fresh device.
 /// - `isScreenCaptured` → Bool: recording, AirPlay or mirroring is active.
 /// - `isScreenshotsAllowedBuild` → false: an Android-only build flag
 ///   (`-Pallow-screenshots=true`); iOS has no such build.
@@ -256,6 +260,8 @@ final class PrivacyChannel: NSObject, FlutterStreamHandler {
     case "setKeepAwake":
       UIApplication.shared.isIdleTimerDisabled = (args?["enabled"] as? Bool) == true
       result(true)
+    case "biometryType":
+      result(PrivacyChannel.biometryType())
     case "isScreenCaptured":
       result(currentCaptured())
     case "isScreenshotsAllowedBuild":
@@ -264,6 +270,19 @@ final class PrivacyChannel: NSObject, FlutterStreamHandler {
       result(false)
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// `LAContext.biometryType` is set by `canEvaluatePolicy` whatever it
+  /// returns, so it names the sensor even with no face or finger enrolled.
+  private static func biometryType() -> String {
+    let context = LAContext()
+    var error: NSError?
+    _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    switch context.biometryType {
+    case .faceID: return "faceID"
+    case .touchID: return "touchID"
+    default: return "none"
     }
   }
 

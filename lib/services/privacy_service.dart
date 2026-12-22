@@ -82,7 +82,8 @@ class PrivacyService {
   PrivacyService();
 
   /// Method channel: `copySensitive`, `clearClipboardIfOurs`,
-  /// `clearClipboard`, `setSecureScreen`, `setKeepAwake`, `isScreenCaptured`,
+  /// `clearClipboard`, `setSecureScreen`, `setKeepAwake`, `biometryType`,
+  /// `isScreenCaptured`,
   /// `isScreenshotsAllowedBuild`, `systemShowsCopyConfirmation`.
   static const channelName = 'com.vaultapprover.app/privacy';
 
@@ -215,6 +216,14 @@ class PrivacyService {
   }
 
   bool _keepAwake = false;
+
+  /// The biometric sensor iOS reports (`LAContext.biometryType`), also when
+  /// nothing is enrolled: `'faceID'`, `'touchID'` or `'none'`. Null where the
+  /// channel is missing or answers anything but a string (Android, tests).
+  Future<String?> biometryType() async {
+    final reply = await _invoke<String>('biometryType');
+    return reply?.value;
+  }
 
   /// Whether the screen is being recorded, mirrored or AirPlayed right now.
   /// Always `false` on Android and wherever the channel is missing.

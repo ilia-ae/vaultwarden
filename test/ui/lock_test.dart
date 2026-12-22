@@ -870,6 +870,51 @@ void main() {
     }, variant: _iOS);
   });
 
+  // Store capture of 1.2.0 (43): on a 13" iPad the B47 pages left the text
+  // small in the top-left corner and the button alone at the far bottom
+  // right. Without a fold (no hinge, no measured fold) the lock is B08's
+  // column, centred, at most 340 wide; the Duo spread keeps B47.
+  group('the lock without a fold (iPad)', () {
+    const ipadPortrait = UiWindow('iPad 1032×1376', Size(1032, 1376),
+        EdgeInsets.only(top: 24, bottom: 20));
+    for (final w in [ipadPortrait, ipadLandscape]) {
+      testWidgets('${w.name}: mark, title, count and button in one centred '
+          'column', (tester) async {
+        final app =
+            await _pumpLocked(tester, window: w, requests: _three());
+        await tester.pump(const Duration(seconds: 1));
+        expect(_geometry(tester).frame, UiFrame.spread);
+        final title = tester.getRect(find.text(en.lockTitle));
+        final count = tester.getRect(find.text(en.lockWaitingCount(3)));
+        final button = tester.getRect(byId('btn_unlock'));
+        // One column: the button right under the text, same left edge.
+        expect(button.top - count.bottom, inInclusiveRange(24, 48));
+        expect(button.left, closeTo(title.left, 0.5));
+        expect(button.width, lessThanOrEqualTo(340));
+        // Centred in the window, horizontally and vertically.
+        final block = Rect.fromLTRB(button.left,
+            title.top - 72, button.right, button.bottom);
+        expect(block.center.dx, closeTo(w.size.width / 2, 48),
+            reason: 'not in a corner');
+        expect(block.center.dy, closeTo(w.size.height / 2, 80));
+        expect(tester.takeException(), isNull);
+        await _finish(tester, app);
+      });
+    }
+
+    testWidgets('the Duo spread keeps B47: text on the left page, button on '
+        'the right', (tester) async {
+      final app = await _pumpLocked(tester, window: spread, requests: _three());
+      await tester.pump(const Duration(seconds: 1));
+      final g = _geometry(tester);
+      final title = tester.getRect(find.text(en.lockTitle));
+      final button = tester.getRect(byId('btn_unlock'));
+      expect(title.right, lessThanOrEqualTo(g.fold!.left));
+      expect(button.left, greaterThanOrEqualTo(g.fold!.right));
+      await _finish(tester, app);
+    });
+  });
+
   group('what the lock shows', () {
     testWidgets(
         'no request data except the count, on screen or for screen readers',

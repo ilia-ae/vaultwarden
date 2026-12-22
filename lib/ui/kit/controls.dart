@@ -550,6 +550,47 @@ class DsSegmented<T> extends StatelessWidget {
   /// Names the group for VoiceOver ("Filter").
   final String? semanticLabel;
 
+  /// The width of the widest word of [label] in [style] at the current text
+  /// size.
+  static double widestWord(
+      BuildContext context, String label, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final word in label.split(RegExp(r'\s+'))) {
+      if (word.isEmpty) continue;
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest;
+  }
+
+  /// The narrowest control that shows every label of [labels] on one line
+  /// at the current text size, without scaling.
+  static double widthFor(BuildContext context, List<String> labels) {
+    final style = Ds.of(context).text.footnoteStrong;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return labels.length * (widest + 2 * DsSize.s4) + 2 * _inset;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ds = Ds.of(context);
@@ -630,10 +671,26 @@ class DsSegmented<T> extends StatelessWidget {
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
-                // At large text the label wraps and the control grows
-                // with it (the track and thumb follow the row's height);
-                // nothing is cut.
-                child: Text(s.label, style: style, textAlign: TextAlign.center),
+                // At large text the label wraps between words and the
+                // control grows with it (the track and thumb follow the
+                // row's height); a word wider than the segment ("Декодировать"
+                // in 82 pt) is scaled down whole, never broken; nothing is cut.
+                child: LayoutBuilder(builder: (context, box) {
+                  final text = Text(s.label,
+                      style: style, textAlign: TextAlign.center);
+                  if (!box.maxWidth.isFinite ||
+                      widestWord(context, s.label, style) <= box.maxWidth) {
+                    return text;
+                  }
+                  return FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(s.label,
+                        style: style,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false),
+                  );
+                }),
               ),
             ),
           ),

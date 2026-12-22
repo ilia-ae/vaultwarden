@@ -1347,3 +1347,13 @@ same as iOS's own badge). The count is also in the tab's accessibility label ("R
 - *Back from a PIN tool holding YubiKey random values* asks first ("Erase the random values?" · Erase / Cancel, no
   default), like switching tool, Clear and Wipe (§8.3); Cancel stays on the tool.
 - *Launch colour* is the Dark `ground` #000000 on iOS and Android (was #0A0A0F), so nothing flashes at start.
+
+**A7. Fixes from the store captures of 1.2.0 (43) (2026-12-22).**
+- *Lock without a fold* (iPad, wide windows; no hinge, no measured fold): B08's column — mark, title, count, then the
+  button 32 below — centred in the window, at most 340 wide. B47's two pages stay for the Duo spread.
+- *Biometric name* comes from the sensor iOS reports (`LAContext.biometryType`), also before anything is enrolled:
+  Face ID on Face ID iPhones and iPads, Touch ID on the Duo; the enrolled list and the hinge are only fallbacks.
+- *Segmented labels never break inside a word*: they wrap between words; a word wider than its segment is scaled
+  down whole. PIN Shift puts the 168 control under "Direction" when its labels do not fit on one line (Russian).
+- *Store-screenshot demo build* (`DEMO_MODE` set, `DEMO_BANNER=off`, Android allow-screenshots): no "screenshots of
+  this screen are allowed" banner on the PIN tools; `DEMO_BANNER` now counts only in demo builds, like every DEMO_*.
