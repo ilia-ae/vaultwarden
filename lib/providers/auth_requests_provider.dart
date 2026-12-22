@@ -161,8 +161,12 @@ class AuthRequestsNotifier extends AsyncNotifier<List<AuthRequest>> {
   bool _hubStarted = false;
   bool _paused = false;
 
+  /// Synchronous when nothing is fetched (the demo's fixtures, no account):
+  /// the list is there in the frame that first asks for it, so its rows are
+  /// laid out at once instead of a frame later (§3.8: the first load does
+  /// not animate).
   @override
-  Future<List<AuthRequest>> build() async {
+  FutureOr<List<AuthRequest>> build() {
     final account = ref.watch(sessionProvider.select(sessionAccountKey));
     _teardown();
     ref.onDispose(_teardown);
@@ -175,6 +179,10 @@ class AuthRequestsNotifier extends AsyncNotifier<List<AuthRequest>> {
 
     final session = ref.read(sessionProvider).valueOrNull;
     if (account == null || session == null) return const [];
+    return _buildLive(session);
+  }
+
+  Future<List<AuthRequest>> _buildLive(UserSession session) async {
     _session = session;
 
     // A11: a new poll interval applies right away.

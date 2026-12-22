@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/services/client_cert_service.dart';
-import 'package:vault_approver/theme/ds.dart' show SignalKind;
+import 'package:vault_approver/theme/ds.dart' show Ds, SignalKind;
 import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
@@ -32,6 +32,29 @@ final _badFile = PickedCertificateFile(
   bytes: FakeClientCertService.badFile,
 );
 
+/// [FakeClientCertService] that also keeps the picked file's name, as the
+/// real service's `importCertificateFile` does ("File", B19).
+class FileNameCertService extends FakeClientCertService {
+  FileNameCertService({super.issuedInfo});
+
+  final fileNames = <String?>[];
+
+  @override
+  Future<ClientCertificateInfo> importCertificateFile({
+    required String serverUrl,
+    required Uint8List pkcs12,
+    required String password,
+    String? fileName,
+  }) async {
+    final imported = await importCertificate(
+        serverUrl: serverUrl, pkcs12: pkcs12, password: password);
+    fileNames.add(fileName);
+    final info = imported.withFileName(fileName);
+    stored[ClientCertService.originOf(serverUrl)] = info;
+    return info;
+  }
+}
+
 Future<(FakeClientCertService, FakePicker, ProviderContainer)> _pump(
   WidgetTester tester, {
   String? serverUrl = _server,
@@ -40,7 +63,7 @@ Future<(FakeClientCertService, FakePicker, ProviderContainer)> _pump(
   VoidCallback? onOpen,
   bool highlight = false,
 }) async {
-  final service = certs ?? FakeClientCertService();
+  final service = certs ?? FileNameCertService();
   final picker = FakePicker(file);
   final container = ProviderContainer(overrides: [
     clientCertServiceProvider.overrideWithValue(service),
@@ -124,6 +147,54 @@ void main() {
     expect(find.textContaining('Valid until'), findsOneWidget);
     expect(find.text(l.setupUiCertReplace), findsOneWidget);
     expect(find.text(l.clientCertImported), findsOneWidget);
+    // The file it came from is kept and shown (B19 "File").
+    expect((certs as FileNameCertService).fileNames, ['ilia-android.p12']);
+    expect(find.text(l.setupUiCertFile), findsOneWidget);
+    expect(find.text('ilia-android.p12'), findsOneWidget);
+    c.dispose();
+  });
+
+  testWidgets('the page shows the file name in data type, left to right (B19)',
+      (tester) async {
+    final certs = FileNameCertService();
+    certs.stored[_origin] = ClientCertificateInfo(
+      commonName: 'alex@example.com',
+      issuer: 'CN=Example CA',
+      notAfter: DateTime.now().toUtc().add(const Duration(days: 9, hours: 2)),
+      fileName: 'client.p12',
+    );
+    final (_, _, c) = await _pump(tester, certs: certs);
+    // Status, Issued to, Issued by, then File.
+    final rows = [
+      l.setupUiCertIssuedTo,
+      l.setupUiCertIssuedBy,
+      l.setupUiCertFile,
+    ].map((t) => tester.getTopLeft(find.text(t)).dy).toList();
+    expect(rows, orderedEquals([...rows]..sort()));
+    final value = tester.widget<Text>(find.text('client.p12'));
+    expect(value.textDirection, TextDirection.ltr);
+    expect(
+        value.style?.fontFamily,
+        Ds.of(tester.element(find.text('client.p12')))
+            .text
+            .monoData
+            .fontFamily);
+    expect(byId('text_cert_file'), findsOneWidget);
+    c.dispose();
+  });
+
+  testWidgets('an older entry without a file name shows no File row',
+      (tester) async {
+    final certs = FileNameCertService();
+    certs.stored[_origin] = ClientCertificateInfo(
+      commonName: 'alex@example.com',
+      issuer: 'CN=Example CA',
+      notAfter: DateTime.now().toUtc().add(const Duration(days: 90)),
+    );
+    final (_, _, c) = await _pump(tester, certs: certs);
+    expect(find.text(l.setupUiCertIssuedTo), findsOneWidget);
+    expect(find.text(l.setupUiCertFile), findsNothing);
+    expect(byId('text_cert_file'), findsNothing);
     c.dispose();
   });
 
@@ -188,8 +259,7 @@ void main() {
     expect(find.text('ilia-ios'), findsOneWidget);
     expect(find.textContaining('Expires in 10 days'), findsOneWidget);
     // Caution: triangle tile, never colour alone (R4).
-    expect(
-        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+    expect(tester.widget<SignalTile>(find.byType(SignalTile)).kind,
         SignalKind.caution);
     c.dispose();
   });
@@ -203,15 +273,14 @@ void main() {
     final (_, _, c) = await _pump(tester, certs: certs);
     expect(find.text(l.setupUiCertExpired), findsOneWidget);
     expect(find.textContaining('Expired on'), findsOneWidget);
-    expect(
-        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+    expect(tester.widget<SignalTile>(find.byType(SignalTile)).kind,
         SignalKind.danger);
     c.dispose();
   });
 
   testWidgets('re-import replaces, remove asks first (no default) (A14)',
       (tester) async {
-    final certs = FakeClientCertService();
+    final certs = FileNameCertService();
     certs.stored[_origin] = const ClientCertificateInfo(commonName: 'old');
     final (_, picker, c) = await _pump(tester, certs: certs, file: _goodFile);
     expect(find.text('old'), findsOneWidget);
@@ -243,8 +312,7 @@ void main() {
       (tester) async {
     final (_, _, c) = await _pump(tester, highlight: true, file: _goodFile);
     expect(find.text(l.setupUiCertRequired), findsOneWidget);
-    expect(
-        tester.widget<SignalTile>(find.byType(SignalTile)).kind,
+    expect(tester.widget<SignalTile>(find.byType(SignalTile)).kind,
         SignalKind.danger);
     await tester.tap(find.text(l.setupUiCertImport));
     await tester.pumpAndSettle();
@@ -254,6 +322,21 @@ void main() {
   });
 
   group('the server step row (B18)', () {
+    testWidgets('names the file when it is known ("client.p12")',
+        (tester) async {
+      final certs = FileNameCertService();
+      certs.stored[_origin] = ClientCertificateInfo(
+        commonName: 'alex@example.com',
+        notAfter: DateTime.now().toUtc().add(const Duration(days: 9, hours: 2)),
+        fileName: 'client.p12',
+      );
+      final (_, _, c) = await _pump(tester, certs: certs, onOpen: () {});
+      expect(find.text('client.p12'), findsOneWidget);
+      expect(find.text('alex@example.com'), findsNothing);
+      expect(find.text(l.setupUiCertExpiresIn(9)), findsOneWidget);
+      c.dispose();
+    });
+
     testWidgets('opens the page; shows the name and an expiry chip',
         (tester) async {
       final certs = FakeClientCertService();
@@ -287,8 +370,7 @@ void main() {
 
     testWidgets('the server asked for one: a danger chip says so',
         (tester) async {
-      final (_, _, c) =
-          await _pump(tester, highlight: true, onOpen: () {});
+      final (_, _, c) = await _pump(tester, highlight: true, onOpen: () {});
       expect(find.text(l.setupUiCertRequired), findsOneWidget);
       c.dispose();
     });

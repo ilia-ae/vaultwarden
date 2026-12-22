@@ -229,6 +229,10 @@ Future<_Stage> _mount(WidgetTester tester, _Board b) async {
   _applyView(tester, w);
   addTearDown(tester.view.reset);
   mockPrivacyChannel(tester);
+  // On screen, as on a device: the lock's automatic prompt waits for it.
+  if (b.lock) {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
   // §9 B16 / B37 / B45: Auto-lock "1 min"; everything else is the default.
   SharedPreferences.setMockInitialValues({'settings.lock_timeout': 60});
   final prefs = await SharedPreferences.getInstance();
@@ -243,9 +247,14 @@ Future<_Stage> _mount(WidgetTester tester, _Board b) async {
   final spy = SpyRequests(_waiting(now, b.waiting));
   // A Face ID iPhone; the Duo (a hinge) is Touch ID only (R12).
   final hinge = _hingeOf(w);
-  final bio = UiBio(types: [
-    hinge == null ? BiometricType.face : BiometricType.fingerprint,
-  ]);
+  final bio = UiBio(
+    types: [
+      hinge == null ? BiometricType.face : BiometricType.fingerprint,
+    ],
+    // B08 / B32 / B47: the lock's own prompt is up and stays unanswered (the
+    // Duo's Touch ID cue shows only while it is pending, §5.24).
+    answer: b.lock ? Completer<bool>() : true,
+  );
   final container = ProviderContainer(overrides: [
     settingsServiceProvider.overrideWithValue(SettingsService(prefs)),
     ...runtimeDemoOverrides(),
@@ -261,6 +270,14 @@ Future<_Stage> _mount(WidgetTester tester, _Board b) async {
     liveActivitySupportedProvider.overrideWith((ref) async => true),
     authStateProvider.overrideWith((ref) => Stream<User?>.value(null)),
     homeNavProvider.overrideWith((ref) => HomeNavNotifier(b.nav)),
+    // B47: the lock counts what the unlocked shell last saw (RD-60a); it
+    // never reads the list itself.
+    if (b.lock) isLockedProvider.overrideWith((ref) => true),
+    if (b.lock)
+      lastPendingExpiriesProvider.overrideWith((ref) => [
+            for (final r in _waiting(now, b.waiting))
+              now.add(r.remaining(now)),
+          ]),
     if (hinge != null) duoBridge(tester, hinge: hinge),
   ]);
   // The session and the bridge's first report are there before the first
@@ -673,7 +690,7 @@ void _verifyBAlone(WidgetTester tester, _Stage s) {
 }
 
 void _threeWaiting(WidgetTester tester, _Stage s) {
-  _shows(en.reqPaceBanner(3));
+  _shows(en.reqPaceBannerN(3));
   _shows(_caps(en.reqWaiting(3)));
   _shows(_caps(en.reqAnsweredToday));
   _showsId('request_row_2');
@@ -719,9 +736,14 @@ void _historyList(WidgetTester tester, _Stage s) {
   expect(find.byKey(const ValueKey('hist_demo-h-4')), findsOneWidget);
 }
 
+/// The lock's prompt is up and unanswered (the automatic one waits for the
+/// keychain, which a widget test does not answer in time).
+Future<void> _unlockPrompt(WidgetTester tester, _Stage s) =>
+    _tap(tester, 'btn_unlock');
+
 _Check _locked(String method) => (tester, s) {
       _shows(en.lockTitle);
-      _shows(en.lockWaiting(3));
+      _shows(en.lockWaitingCount(3));
       _shows(en.lockUnlockWith(method));
       expect(find.byType(HomeShell), findsNothing);
       if (method == 'Touch ID') {
@@ -779,7 +801,8 @@ final List<_Board> _boards = [
       check: _denyFollowUp),
   _Board('ph-lock', phone,
       lock: true,
-      state: 'Locked; no prompt is shown (the overlay only draws).',
+      state: 'Locked; its unlock prompt is up, unanswered.',
+      act: _unlockPrompt,
       check: _locked('Face ID')),
 
   // §9.2 phone-more
@@ -837,7 +860,7 @@ final List<_Board> _boards = [
           'open, nothing is denied yet.',
       act: _denyAllSheet,
       check: (tester, s) {
-        _shows(en.denyAllTitle(3));
+        _shows(en.denyAllTitleN(3));
         _showsId('btn_deny_all_confirm');
         expect(s.spy.denied, isEmpty);
       }),
@@ -911,7 +934,8 @@ final List<_Board> _boards = [
       check: _vanished),
   _Board('out-lock', cover,
       lock: true,
-      state: 'Locked; no prompt is shown (the overlay only draws).',
+      state: 'Locked; its unlock prompt is up, unanswered.',
+      act: _unlockPrompt,
       check: _locked('Touch ID')),
 
   // §9.5 outer-more
@@ -981,7 +1005,7 @@ final List<_Board> _boards = [
       state: 'Nothing more: A is selected on the left page.',
       check: (tester, s) {
         _verifyA(tester, s);
-        _shows(en.reqPaceBanner(3));
+        _shows(en.reqPaceBannerN(3));
         _showsId('request_row_2');
       }),
   _Board('inL-choose', spread,
@@ -1017,7 +1041,8 @@ final List<_Board> _boards = [
       }),
   _Board('inL-lock', spread,
       lock: true,
-      state: 'Locked; no prompt is shown (the overlay only draws).',
+      state: 'Locked; its unlock prompt is up, unanswered.',
+      act: _unlockPrompt,
       check: _locked('Touch ID')),
   _Board('inL-deny-followup', spread,
       nav: _verify(_a),

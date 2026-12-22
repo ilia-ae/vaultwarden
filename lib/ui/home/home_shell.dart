@@ -3,20 +3,25 @@
 // words live here, above the frame switch, so fold / unfold / rotation only
 // redraw the same state ("the right page wins", §8.2).
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app.dart' show wipePinOnFoldProvider;
+import '../../app.dart' show themeModeProvider, wipePinOnFoldProvider;
 import '../../demo_runtime.dart';
 import '../../l10n/app_localizations.dart';
 import '../../layout/adaptive.dart';
 import '../../models/auth_request.dart';
 import '../../providers/auth_requests_provider.dart';
+import '../../providers/session_provider.dart' show sessionProvider;
 import '../../services/link_service.dart' show openPendingRequestedProvider;
 import '../../providers/verify_state.dart';
 import '../../screens/pin/pin_section.dart' show pinTabVisible;
 import '../../services/privacy_service.dart';
+import '../../services/duo_geometry.dart' show duoGeometryServiceProvider;
+import '../../screens/pin/pin_session.dart' show PinTool, pinDemoFillProvider;
 import '../../theme/ds.dart';
 import '../frame.dart';
 import '../haptics.dart';
@@ -26,6 +31,7 @@ import '../kit/nav.dart';
 import '../kit/overlays.dart';
 import '../kit/signal.dart';
 import '../kit/surface.dart';
+import '../kit/tick.dart';
 import '../requests/history_views.dart';
 import '../requests/request_sheets.dart';
 import '../requests/request_view.dart';
@@ -49,9 +55,28 @@ class _HomeShellState extends ConsumerState<HomeShell>
   late final DecisionController _decisions;
   final VerifyInputs _inputs = VerifyInputs();
   late final AuthRequestsNotifier _requests;
-  late final HomeNavNotifier _nav;
   late final PrivacyService _privacy;
   bool _pinSecureHeld = false;
+
+  /// Read fresh each time: [homeNavProvider] is rebuilt when the lock flag
+  /// flips, also without a frame in between (GAP-T7-9).
+  HomeNavNotifier get _nav => ref.read(homeNavProvider.notifier);
+
+  /// Scroll offsets of the lists, kept across fold, unfold and rotation
+  /// (§8.2: state lives above the layout switch).
+  final _requestsScroll = KeptScrollController();
+  final _historyScroll = KeptScrollController();
+
+  /// §3.8 unfold: the left page slides 24 pt out of the seam and fades in.
+  late final AnimationController _unfold =
+      AnimationController(vsync: this, duration: DsMotion.unfold, value: 1);
+
+  /// This mount is an open event of §8.1 (the lock put the shell up).
+  bool _openEvent = false;
+
+  /// Unfolded from the cover's list with one request waiting: its Verify,
+  /// until the navigation says so after this frame.
+  String? _unfoldVerify;
 
   // What re-arms the decision guard (DUO-23).
   Size? _lastSize;
@@ -66,15 +91,17 @@ class _HomeShellState extends ConsumerState<HomeShell>
     WidgetsBinding.instance.addObserver(this);
     // Read once: `ref` must not be used in dispose().
     _requests = ref.read(authRequestsProvider.notifier);
-    _nav = ref.read(homeNavProvider.notifier);
     _privacy = ref.read(privacyServiceProvider);
     _decisions = DecisionController(ref: ref, vsync: this);
     // Polling + refresh burst on unlock (R3).
     _requests.resume();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _openPendingIfAsked();
+      if (!mounted) return;
+      _openEvent = HomeOpenEvent.of(context);
+      _openIfAsked();
       _openDemoStartTab();
       _syncPinVisibility();
+      _rememberCount(ref.read(authRequestsProvider).valueOrNull);
     });
   }
 
@@ -86,6 +113,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _requests.pause();
     _decisions.dispose();
     _inputs.dispose();
+    _unfold.dispose();
+    _requestsScroll.dispose();
+    _historyScroll.dispose();
     if (_pinSecureHeld) unawaited(_privacy.setSecureScreen(false));
     // After this frame: the PIN section reacts by wiping, which must not
     // happen while the tree is being torn down.
@@ -121,6 +151,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
             keyboard != _lastKeyboard)) {
       _decisions.disarm();
     }
+    final previous = _lastFrame;
+    if (previous != null && previous.isCompact && frame == UiFrame.spread) {
+      _unfolded();
+    }
     _lastSize = size;
     _lastFrame = frame;
     _lastScaler = scaler;
@@ -128,19 +162,63 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _lastKeyboard = keyboard;
   }
 
-  /// DUO-58 / RD-49: an outside entry opens Requests, and Verify when exactly
-  /// one request waits. Only on open events; never answers anything.
-  void _openPendingIfAsked() {
-    if (!mounted || !ref.read(openPendingRequestedProvider)) return;
-    ref.read(openPendingRequestedProvider.notifier).state = false;
-    final requests = ref.read(authRequestsProvider).valueOrNull ?? const [];
-    if (requests.length == 1) {
-      _nav.openVerify(requests.single.id);
+  /// §8.2 unfold: the list slides in on the left; a cover list with exactly
+  /// one request waiting opens its Verify on the right page (0: Listening,
+  /// 2+: "Choose a request" — nothing is picked).
+  void _unfolded() {
+    _unfold.forward(from: 0);
+    final nav = ref.read(homeNavProvider);
+    if (nav.tab != HomeTab.requests || nav.canPop) return;
+    final pending = ref.read(authRequestsProvider).valueOrNull ?? const [];
+    if (pending.length != 1) return;
+    final id = pending.single.id;
+    // Drawn in this very frame (the right page appears with the spread, no
+    // cross-fade from "Listening"), committed to the navigation after it.
+    _unfoldVerify = id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _unfoldVerify != id) return;
+      _unfoldVerify = null;
+      final now = ref.read(homeNavProvider);
+      if (now.tab != HomeTab.requests || now.canPop) return;
+      _nav.showDetail(VerifyPage(id));
       _decisions.disarm();
-    } else {
+    });
+  }
+
+  /// §8.1 open events (cold start, unlock, resume, and DUO-58's
+  /// vaultapprover://pending): with exactly one request waiting its Verify
+  /// opens; 2+ stay on Requests with nothing selected. Waits for the first
+  /// load; never answers anything, and arrival never navigates (RD-49).
+  void _openIfAsked() {
+    if (!mounted) return;
+    final asked = ref.read(openPendingRequestedProvider);
+    if (!_openEvent && !asked) return;
+    final async = ref.read(authRequestsProvider);
+    final list = async.valueOrNull;
+    if (list == null && !async.hasError) return; // the first load comes
+    _openEvent = false;
+    if (asked) ref.read(openPendingRequestedProvider.notifier).state = false;
+    final nav = ref.read(homeNavProvider);
+    final untouched = nav.tab == HomeTab.requests && !nav.canPop;
+    if (list != null && list.length == 1 && (asked || untouched)) {
+      _nav.openVerify(list.single.id);
+      _decisions.disarm();
+    } else if (asked) {
       _nav.selectTab(HomeTab.requests);
       _nav.popToRoot(HomeTab.requests);
     }
+  }
+
+  /// The lock shows the last known count without waking the list (T7-1).
+  void _rememberCount(List<AuthRequest>? list) {
+    if (list == null || !mounted) return;
+    final now = ref.read(requestClockProvider)();
+    final expiries = [
+      for (final r in list)
+        if (r.isActionableAt(now)) now.add(r.remaining(now)),
+    ];
+    final last = ref.read(lastPendingExpiriesProvider.notifier);
+    if (!listEquals(last.state, expiries)) last.state = expiries;
   }
 
   /// Screenshot builds (`DEMO_TAB`): open the tab or view asked for, once.
@@ -157,6 +235,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
         _nav.push(const HistoryPage());
       case DemoStartTab.pin:
         _nav.selectTab(HomeTab.pin);
+        // B12: DEMO_PIN=fill opens the filled PIN Shift page.
+        if (ref.read(pinDemoFillProvider)) {
+          _nav.push(PinToolPage(PinTool.pinShift.name));
+        }
       case DemoStartTab.settings:
         _nav.selectTab(HomeTab.settings);
     }
@@ -178,10 +260,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
   bool _wipePinOnFold() => ref.read(wipePinOnFoldProvider);
 
   void _selectTab(HomeTab t) {
+    // The tab controls give the selection haptic themselves (§3.8: one).
     if (ref.read(homeNavProvider).tab == t) {
       _nav.popToRoot(t);
     } else {
-      Haptics.selection();
       _nav.selectTab(t);
     }
     _syncPinVisibility();
@@ -258,8 +340,24 @@ class _HomeShellState extends ConsumerState<HomeShell>
       if (ids.length != before.length || !ids.containsAll(before)) {
         if (list.isNotEmpty) _decisions.disarm();
       }
+      _rememberCount(list);
     });
+    // The first load after an open event (§8.1).
+    ref.listen<AsyncValue<List<AuthRequest>>>(
+        authRequestsProvider, (_, __) => _openIfAsked());
     ref.listen(homeNavProvider.select((n) => n.tab), (_, __) => _syncPinVisibility());
+    // Security rule 1: every navigation (tab, push, pop, another request,
+    // Verify opened from History, a lock that rebuilt the state) moves what
+    // is under the finger — the dock waits 500 ms again, also the Verify
+    // that is fading out.
+    ref.listen<HomeNav>(homeNavProvider, (prev, next) {
+      if (prev != null && !identical(prev, next)) _decisions.disarm();
+    });
+    // The guard starts with the setting, not when the animated theme's
+    // brightness flips ~100 ms later.
+    ref.listen<ThemeMode>(themeModeProvider, (prev, next) {
+      if (prev != next) _decisions.disarm();
+    });
 
     final layout = AdaptiveScope.of(context);
     final g = FrameGeometry.of(layout);
@@ -285,7 +383,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
   // ── Shared pieces ──
 
   List<DsTab> _tabs(AppLocalizations l) {
-    final waiting = (ref.watch(authRequestsProvider).valueOrNull ?? const []).length;
+    // Requests that can still be answered (the clock closes windows).
+    final waiting = ref.watch(answerableRequestsProvider).length;
     return [
       DsTab(
         glyph: AppGlyph.tray,
@@ -334,6 +433,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         header: header,
         selectedId: selected,
         emptyFace: emptyFace,
+        controller: _requestsScroll,
         padding: padding ?? const EdgeInsets.fromLTRB(16, 8, 16, 24),
         onOpen: _openRequest,
         onAllHistory: () => _nav.push(const HistoryPage()),
@@ -357,10 +457,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
           contentPadding: EdgeInsets.symmetric(horizontal: pad.left),
           dockBottom: dockBottom,
         ),
-      HistoryPage() => HistoryList(
+      HistoryPage() => _keptHistory(HistoryList(
           padding: pad,
           onOpen: (id) => _nav.push(HistoryDetailPage(id)),
-        ),
+        )),
       HistoryDetailPage(:final requestId) => HistoryDetail(
           requestId: requestId,
           frame: g.frame,
@@ -401,6 +501,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   bool _onPage(HomePage p) => p is VerifyPage || p is HistoryDetailPage;
 
+  /// History scrolls on [_historyScroll] in every frame (its list takes the
+  /// primary controller).
+  Widget _keptHistory(Widget list) =>
+      PrimaryScrollController(controller: _historyScroll, child: list);
+
   // ── iPhone (PH) ──
 
   Widget _phone(BuildContext context, FrameGeometry g, HomeNav nav) {
@@ -415,7 +520,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final hasNavRow = top is! RequestsRoot && nav.tab != HomeTab.pin;
     final bottomPad = tabs ? 96.0 + 8 : pad.bottom + 16;
 
-    final pending = ref.watch(authRequestsProvider).valueOrNull ?? const [];
+    final pending = ref.watch(answerableRequestsProvider);
     String? title = _title(l, top);
     TextStyle? titleStyle;
     if (top is VerifyPage && pending.length >= 2) {
@@ -437,8 +542,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
       );
     }
 
+    // B09: History's filter track sits 8 under the nav row (106); the
+    // control keeps its 44 layout, so its margin comes off the padding.
     final content = _compactPage(context, g, top,
-        pad: EdgeInsets.fromLTRB(16, 8, 16, bottomPad),
+        pad: EdgeInsets.fromLTRB(
+            16, top is HistoryPage ? 8 - DsSegmented.margin : 8, 16, bottomPad),
         dockBottom: pad.bottom > 0 ? 8 : 16);
 
     return ColoredBox(
@@ -534,10 +642,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
         ? null
         : _title(l, top);
     final showTabs = top.showsTabs && top is! PinToolPage;
-    final touchPending = top is VerifyPage && _decisions.isTouchIdPending(top.requestId);
 
+    // B37: under the cover's title (12–37) Settings starts at 49; B35:
+    // History's filter track too (the control keeps its 44 layout).
+    final settingsPage = top is SettingsRoot || top is SettingsSubPage;
     final page = _compactPage(context, g, top,
-        pad: EdgeInsets.fromLTRB(16, title == null ? 12 : 4, 16, 16),
+        pad: EdgeInsets.fromLTRB(
+            16,
+            title == null || settingsPage
+                ? 12
+                : 12 - DsSegmented.margin,
+            16,
+            16),
         dockBottom: 8);
 
     final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -599,25 +715,51 @@ class _HomeShellState extends ConsumerState<HomeShell>
         // The strip: same surface as the page it serves (§4.2).
         Positioned.fromRect(
           rect: strip,
-          child: ListenableBuilder(
-            listenable: _decisions,
-            builder: (context, _) => _Strip(
-              top: g.stripTop,
-              topLane: topLane,
-              cue: touchPending,
-              cueLabel: 'Touch ID',
-              tabs: showTabs
-                  ? StripTabs(
-                      tabs: _tabs(l),
-                      selected: nav.tab.index,
-                      onSelect: (i) => _selectTab(HomeTab.values[i]),
-                    )
-                  : null,
-              bottom: pad.bottom,
-            ),
+          child: _Strip(
+            top: g.stripTop,
+            topLane: topLane,
+            tabs: showTabs
+                ? StripTabs(
+                    tabs: _tabs(l),
+                    selected: nav.tab.index,
+                    onSelect: (i) => _selectTab(HomeTab.values[i]),
+                  )
+                : null,
+            // §4.2: the capsule ends at y 653, 4 above the inset.
+            bottom: pad.bottom > 0 ? pad.bottom + 4 : 25,
           ),
         ),
+        _cueLayer(g, nav),
       ]),
+    );
+  }
+
+  /// §5.24: the Touch ID cue, on the Duo only (a hinge reported, Touch ID),
+  /// only while Touch ID is pending — Approve of the open request, or the
+  /// device owner's check for turning a protection off (Settings).
+  Widget _cueLayer(FrameGeometry g, HomeNav nav) {
+    final hinge =
+        ref.watch(duoGeometryServiceProvider).state.value?.hasHinge ?? false;
+    final touchId = ref.watch(biometricKindProvider) == BiometricKind.touchId;
+    if (!hinge || !touchId || g.frame == UiFrame.phone) {
+      return const SizedBox.shrink();
+    }
+    final owner = ref.watch(ownerCheckPendingProvider);
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ListenableBuilder(
+          listenable: _decisions,
+          builder: (context, _) {
+            final top = nav.top;
+            final pending = owner ||
+                (top is VerifyPage && _decisions.isTouchIdPending(top.requestId));
+            if (!pending) return const SizedBox.shrink();
+            return Stack(
+                children: touchIdCuePlaced(g, label: BiometricKind.touchId.label(
+                    AppLocalizations.of(context)!)));
+          },
+        ),
+      ),
     );
   }
 
@@ -635,7 +777,12 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final stack = nav.stack;
     final top = nav.top;
     final listPage = stack.lastWhere((p) => p.isList, orElse: () => stack.first);
-    final detail = top.isList ? null : top;
+    final unfoldId = _unfoldVerify;
+    final detail = top.isList
+        ? (unfoldId != null && nav.tab == HomeTab.requests && top is RequestsRoot
+            ? VerifyPage(unfoldId)
+            : null)
+        : top;
 
     Widget leftPage;
     Widget rightPage;
@@ -667,19 +814,21 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 ),
               ),
             ),
-            Positioned.fromRect(rect: strip, child: _spreadStrip(l, nav, pad.bottom, c.ground)),
+            // §4.3 / B44: the strip is `page` on every tab.
+            Positioned.fromRect(rect: strip, child: _spreadStrip(l, nav, pad.bottom, c.page)),
           ]),
         );
       case HomeTab.requests:
         final selected = detail is VerifyPage ? detail.requestId : null;
         if (listPage is HistoryPage) {
           final sel = detail is HistoryDetailPage ? detail.requestId : null;
-          leftPage = HistoryList(
-            padding: lp,
+          leftPage = _keptHistory(HistoryList(
+            // B43: Back circle 8–52, title 16–41.
+            padding: lp.copyWith(top: 8),
             selectedId: sel,
             header: _paneHeader(l, ds, l.histTitle, back: true, more: true),
             onOpen: (id) => _nav.showDetail(HistoryDetailPage(id)),
-          );
+          ));
           rightPage = detail is HistoryDetailPage
               ? HistoryDetail(
                   requestId: detail.requestId,
@@ -692,7 +841,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
         } else {
           leftPage = _requestsList(g,
               header: RequestsHeaderStyle.titled, selected: selected, padding: lp);
-          final pending = ref.watch(authRequestsProvider).valueOrNull ?? const [];
+          final pending = ref.watch(answerableRequestsProvider);
           rightPage = detail is VerifyPage
               ? VerifyView(
                   key: ValueKey('verify_${detail.requestId}'),
@@ -708,38 +857,68 @@ class _HomeShellState extends ConsumerState<HomeShell>
                       l.reqListeningTitle, l.reqEmptyBody);
         }
       case HomeTab.settings:
-        final sub = detail is SettingsSubPage ? detail.id : 'security';
+        final subs = stack.whereType<SettingsSubPage>().toList();
+        final shown = subs.isEmpty ? 'security' : subs.last.id;
+        // A pushed picker keeps its category marked and has a Back of its
+        // own on the right page (R13, §4.3, B43).
+        final pushed = subs.length >= 2 || !isSettingsCategory(shown);
         leftPage = SettingsRootView(
           padding: lp,
           frame: UiFrame.spread,
-          selectedCategory: sub,
-          onOpen: (id) => _nav.showDetail(SettingsSubPage(id)),
+          selectedCategory: settingsCategoryOf(shown),
+          onOpen: (id) {
+            _nav.popToRoot(HomeTab.settings);
+            _nav.push(SettingsSubPage(id));
+          },
         );
         rightPage = SettingsDetailView(
-          id: sub,
+          id: shown,
           padding: rp.copyWith(top: 16),
           frame: UiFrame.spread,
           onOpen: (s) => _nav.push(SettingsSubPage(s)),
           onDone: _back,
+          onBack: pushed ? _back : null,
         );
     }
 
+    // The left page's content keeps 20 from the fold band (§4: x 20–435).
+    final fold = g.fold!;
+    final reduce = _reduce(context);
     return ColoredBox(
       color: c.page,
       child: Stack(children: [
         Positioned.fromRect(
-          rect: Rect.fromLTRB(0, 0, left.right, g.size.height),
+          rect: Rect.fromLTRB(
+              left.left < strip.left ? 0 : strip.right, 0, left.right, g.size.height),
           child: ColoredBox(color: c.ground),
         ),
         Positioned.fromRect(
-          rect: Rect.fromLTRB(left.left, 0, left.right, bottom),
+          rect: Rect.fromLTRB(left.left, 0, fold.left, bottom),
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
             removeBottom: true,
             removeLeft: true,
             removeRight: true,
-            child: KeyedSubtree(key: ValueKey(listPage), child: leftPage),
+            // §3.8 unfold: the list slides 24 pt out of the seam and fades
+            // in over 400 ms (Reduce Motion: the fade only).
+            child: AnimatedBuilder(
+              animation: _unfold,
+              builder: (context, child) {
+                final t = Curves.easeOut.transform(_unfold.value);
+                return Opacity(
+                  opacity: reduce
+                      ? math.min(1.0, _unfold.value * DsMotion.unfold.inMilliseconds /
+                          DsMotion.reducedFade.inMilliseconds)
+                      : t,
+                  child: Transform.translate(
+                    offset: Offset(reduce ? 0 : (1 - t) * DsMotion.unfoldSlide, 0),
+                    child: child,
+                  ),
+                );
+              },
+              child: KeyedSubtree(key: ValueKey(listPage), child: leftPage),
+            ),
           ),
         ),
         Positioned.fromRect(
@@ -757,6 +936,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
           ),
         ),
         Positioned.fromRect(rect: strip, child: _spreadStrip(l, nav, pad.bottom, c.page)),
+        _cueLayer(g, nav),
       ]),
     );
   }
@@ -764,23 +944,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
   Widget _spreadStrip(AppLocalizations l, HomeNav nav, double bottom, Color bg) =>
       ColoredBox(
         color: bg,
-        child: ListenableBuilder(
-          listenable: _decisions,
-          builder: (context, _) {
-            final top = nav.top;
-            return _Strip(
-              top: 64,
-              topLane: const [],
-              cue: top is VerifyPage && _decisions.isTouchIdPending(top.requestId),
-              cueLabel: 'Touch ID',
-              tabs: StripTabs(
-                tabs: _tabs(l),
-                selected: nav.tab.index,
-                onSelect: (i) => _selectTab(HomeTab.values[i]),
-              ),
-              bottom: bottom,
-            );
-          },
+        child: _Strip(
+          top: 64,
+          topLane: const [],
+          tabs: StripTabs(
+            tabs: _tabs(l),
+            selected: nav.tab.index,
+            onSelect: (i) => _selectTab(HomeTab.values[i]),
+          ),
+          // §4.3: the capsule ends at y 649, on the inset (items 469 …).
+          bottom: bottom > 0 ? bottom : 20,
         ),
       );
 
@@ -812,11 +985,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
     );
   }
 
-  Widget _face(EdgeInsets pad, Widget tile, String title, String? body) => Padding(
-        padding: pad.copyWith(top: 96),
-        child: Align(
-          alignment: AlignmentDirectional.topStart,
-          child: StatusFace(tile: tile, title: title, subtitle: body),
+  /// A status face on a page (§5.23): leading, in the upper third; it
+  /// scrolls when large text outgrows the page.
+  Widget _face(EdgeInsets pad, Widget tile, String title, String? body) =>
+      SizedBox.expand(
+        child: SingleChildScrollView(
+          padding: pad.copyWith(top: 96, bottom: 24),
+          child: Align(
+            alignment: AlignmentDirectional.topStart,
+            child: StatusFace(tile: tile, title: title, subtitle: body),
+          ),
         ),
       );
 
@@ -835,16 +1013,23 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final barTop = pad.top;
     const barH = 52.0;
     final showTabs = top.showsTabs || top is VerifyPage || top is HistoryDetailPage;
+    // §4.4: the top bar names the page; pushed pages add Back (B52).
     final title = switch (top) {
       VerifyPage() || RequestsRoot() => l.tabRequests,
       HistoryDetailPage() => l.histTitle,
+      SettingsSubPage() => _title(l, top) ?? l.tabSettings,
       _ => _title(l, listPage) ?? l.tabRequests,
     };
+    final tabs = StandTopTabs(
+      tabs: _tabs(l),
+      selected: nav.tab.index,
+      onSelect: (i) => _selectTab(HomeTab.values[i]),
+    );
 
     final bar = SizedBox(
       height: barH,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: DsSize.marginStand),
         child: Row(children: [
           if (nav.canPop && top is! VerifyPage) ...[
             GlassCircle(
@@ -854,17 +1039,29 @@ class _HomeShellState extends ConsumerState<HomeShell>
               size: DsSize.glassCircleStand,
               onPressed: _back,
             ),
-            const SizedBox(width: 12),
+            // §4.4: the title at x 76 (the circle keeps a 44 hit area, A3).
+            const SizedBox(width: 8),
           ],
           Expanded(
-            child: Semantics(header: true, child: Text(title, style: ds.text.title3)),
-          ),
-          if (showTabs)
-            StandTopTabs(
-              tabs: _tabs(l),
-              selected: nav.tab.index,
-              onSelect: (i) => _selectTab(HomeTab.values[i]),
+            child: Semantics(
+              header: true,
+              child: Text(title,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: ds.text.title3),
             ),
+          ),
+          // B52: ⋯ (Clear history…) before the tab capsule.
+          if (nav.tab == HomeTab.requests && listPage is HistoryPage) ...[
+            Builder(
+              builder: (ctx) => GlassCircle(
+                glyph: AppGlyph.ellipsis,
+                semanticLabel: l.stripMore,
+                size: DsSize.glassCircleStand,
+                onPressed: () => _historyMenu(ctx),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (showTabs) tabs,
         ]),
       ),
     );
@@ -872,44 +1069,67 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final foldTop = fold.top - barTop - barH;
     final foldBottom = fold.bottom - barTop - barH;
     final bodyHeight = g.size.height - barTop - barH - pad.bottom;
-    const zonePad = EdgeInsets.symmetric(horizontal: 24);
+    const zonePad = EdgeInsets.symmetric(horizontal: DsSize.marginStand);
 
     Widget body;
     switch (nav.tab) {
       case HomeTab.pin:
-        // The PIN area draws its own top bar (Back, title ⌄, Wipe; the tab
-        // capsule on its root).
-        return ColoredBox(
-          color: c.ground,
-          child: Padding(
-            padding: EdgeInsets.only(top: barTop, bottom: pad.bottom),
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: PinArea(
-                frame: g.frame,
-                geometry: g,
-                tool: top is PinToolPage ? top.tool : null,
-                onOpenTool: (t) => top is PinToolPage
-                    ? _nav.replaceTop(PinToolPage(t))
-                    : _nav.push(PinToolPage(t)),
-                onBack: _back,
-                wipeOnFold: _wipePinOnFold,
-                standTabs: StandTopTabs(
-                  tabs: _tabs(l),
-                  selected: nav.tab.index,
-                  onSelect: (i) => _selectTab(HomeTab.values[i]),
+        // The PIN area draws its own top bar (Back, title ⌄, Wipe); the tab
+        // capsule of its root is the shell's, so the tabs are there in the
+        // first frame and whatever the PIN preferences do (GAP-T9-1).
+        return Stack(children: [
+          ColoredBox(
+            color: c.ground,
+            child: Padding(
+              padding: EdgeInsets.only(top: barTop, bottom: pad.bottom),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                removeBottom: true,
+                child: PinArea(
+                  frame: g.frame,
+                  geometry: g,
+                  tool: top is PinToolPage ? top.tool : null,
+                  onOpenTool: (t) => top is PinToolPage
+                      ? _nav.replaceTop(PinToolPage(t))
+                      : _nav.push(PinToolPage(t)),
+                  onBack: _back,
+                  wipeOnFold: _wipePinOnFold,
                 ),
               ),
             ),
           ),
-        );
+          if (top is! PinToolPage)
+            PositionedDirectional(
+              top: barTop,
+              end: DsSize.marginStand,
+              height: barH,
+              child: Center(child: tabs),
+            ),
+          _cueLayer(g, nav),
+        ]);
       case HomeTab.settings:
-        body = _compactPage(context, g, top,
-            pad: const EdgeInsets.fromLTRB(24, 8, 24, 24), dockBottom: 20);
+        // R8: the page keeps out of the fold band in every scroll position
+        // (its rows are split into a part above and a part below the band).
+        final split = (foldTop: foldTop, foldBottom: foldBottom);
+        body = switch (top) {
+          SettingsSubPage(:final id) => SettingsDetailView(
+              id: id,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              frame: g.frame,
+              standSplit: split,
+              onOpen: (sub) => _nav.push(SettingsSubPage(sub)),
+              onDone: _back,
+            ),
+          _ => SettingsRootView(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              frame: g.frame,
+              standSplit: split,
+              onOpen: (id) => _nav.push(SettingsSubPage(id)),
+            ),
+        };
       case HomeTab.requests:
-        final pending = ref.watch(authRequestsProvider).valueOrNull ?? const [];
+        final pending = ref.watch(answerableRequestsProvider);
         if (detail is VerifyPage) {
           final others = pending.where((r) => r.id != detail.requestId).toList();
           body = VerifyView(
@@ -943,24 +1163,23 @@ class _HomeShellState extends ConsumerState<HomeShell>
             ),
             SizedBox(height: foldBottom - foldTop),
             Expanded(
-              child: HistoryList(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              child: _keptHistory(HistoryList(
+                // B52: the filter track starts 16 below the fold band.
+                padding: const EdgeInsets.fromLTRB(
+                    24, 16 - DsSegmented.margin, 24, 24),
                 selectedId: detail is HistoryDetailPage ? detail.requestId : null,
                 onOpen: (id) => _nav.showDetail(HistoryDetailPage(id)),
-              ),
+              )),
             ),
           ]);
         } else {
-          final topFace = pending.length >= 2
+          final Widget topFace = pending.length >= 2
               ? StatusFace(
                   tile: const SignalTile(SignalKind.pace, size: 48),
                   title: l.reqChooseBelow,
                   subtitle: l.reqChooseBody(pending.length))
               : pending.isEmpty
-                  ? StatusFace(
-                      tile: const SignalTile(SignalKind.neutral, size: 48),
-                      title: l.reqEmptyTitle,
-                      subtitle: l.reqEmptyBody)
+                  ? const _StandAllClear()
                   : StatusFace(
                       tile: const SignalTile(SignalKind.caution, size: 48),
                       title: l.reqChooseBelow);
@@ -969,8 +1188,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
               height: foldTop,
               child: ColoredBox(
                 color: c.page,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+                // Large text scrolls inside the read zone (GAP-T3-7).
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
                   child: Align(alignment: AlignmentDirectional.topStart, child: topFace),
                 ),
               ),
@@ -987,9 +1207,19 @@ class _HomeShellState extends ConsumerState<HomeShell>
     }
 
     final topBg = nav.tab == HomeTab.requests ? c.page : c.ground;
-    return ColoredBox(
-      color: c.ground,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Stack(children: [
+      Positioned.fill(child: ColoredBox(color: c.ground)),
+      // §4.4: on Requests y 0–475 is `page` down to the fold line (the band's
+      // upper half too), the decide zone below it `ground`.
+      if (nav.tab == HomeTab.requests)
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: fold.center.dy,
+          child: ColoredBox(color: c.page),
+        ),
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ColoredBox(
           color: topBg,
           child: Column(children: [SizedBox(height: barTop), bar]),
@@ -1004,66 +1234,168 @@ class _HomeShellState extends ConsumerState<HomeShell>
           ),
         ),
       ]),
-    );
+      _cueLayer(g, nav),
+    ]);
   }
 
   bool _reduce(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 }
 
-/// The Duo strip's three lanes (§4.2): top lane capsules under the system
-/// zone, the hardware lane with the Touch ID cue, the tab capsule at the
-/// bottom. Its surface colour is the caller's.
+/// The Duo strip's lanes (§4.2): top lane capsules under the system zone
+/// and the tab capsule at the bottom; the hardware lane between them holds
+/// only the Touch ID cue, drawn by the shell ([touchIdCuePlaced]). Its
+/// surface colour is the caller's.
 class _Strip extends StatelessWidget {
   const _Strip({
     required this.top,
     required this.topLane,
-    required this.cue,
-    required this.cueLabel,
     required this.tabs,
     required this.bottom,
   });
 
   final double top;
   final List<Widget> topLane;
-  final bool cue;
-  final String cueLabel;
   final Widget? tabs;
+
+  /// The tab capsule's distance from the window's bottom edge.
   final double bottom;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, box) {
-      return Stack(children: [
+    return Stack(children: [
+      Positioned(
+        top: top,
+        left: 0,
+        right: 0,
+        child: Column(children: [
+          for (var i = 0; i < topLane.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            topLane[i],
+          ],
+        ]),
+      ),
+      if (tabs != null)
         Positioned(
-          top: top,
           left: 0,
           right: 0,
-          child: Column(children: [
-            for (var i = 0; i < topLane.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              topLane[i],
-            ],
-          ]),
+          bottom: bottom,
+          child: Center(child: tabs),
         ),
-        if (cue) ...[
-          // The cue sits on the hardware edge beside the side button [U].
-          const Positioned(right: 0, top: 300, child: TouchIdCue()),
-          Positioned(
-            left: 0,
-            right: 6,
-            top: 304,
-            child: Center(child: TouchIdCueLabel(label: cueLabel)),
-          ),
-        ],
-        if (tabs != null)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottom > 0 ? bottom + 4 : 25,
-            child: Center(child: tabs),
-          ),
-      ]);
-    });
+    ]);
+  }
+}
+
+/// A [ScrollController] whose next scroll view starts where the last one
+/// was: the lists keep their offset across fold, unfold and rotation, where
+/// each frame builds its own scroll view (§8.2).
+class KeptScrollController extends ScrollController {
+  KeptScrollController() {
+    addListener(_track);
+  }
+
+  double _kept = 0;
+
+  void _track() {
+    if (hasClients) _kept = positions.last.pixels;
+  }
+
+  @override
+  ScrollPosition createScrollPosition(ScrollPhysics physics,
+          ScrollContext context, ScrollPosition? oldPosition) =>
+      ScrollPositionWithSingleContext(
+        physics: physics,
+        context: context,
+        initialPixels: _kept,
+        keepScrollOffset: keepScrollOffset,
+        oldPosition: oldPosition,
+        debugLabel: debugLabel,
+      );
+}
+
+/// B51: the Stand's all-clear read zone — status face, the watch line with
+/// "Check now" and the weekly line (§5.13, §6).
+class _StandAllClear extends ConsumerWidget {
+  const _StandAllClear();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      SecondTick(builder: (context) => _build(context, ref));
+
+  Widget _build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context)!;
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final watch = ref.watch(requestsWatchProvider);
+    final now = ref.watch(signalClockProvider)();
+    final week = ref.watch(weeklyStatsProvider);
+    final checking = watch.checking && watch.lastChecked == null;
+    final session = ref.watch(sessionProvider).valueOrNull;
+    final host =
+        session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
+    // As the list's header: never claim a check that did not happen. No
+    // account line on the Stand names the host, so the watch line does
+    // (§6 "Listening · vault.example.com · 12 s ago", board B51); only the
+    // spread's header drops it (§9.6).
+    final line = watch.offline
+        ? (watch.lastChecked == null
+            ? l.reqOfflineNoCheck
+            : l.reqOffline(agoText(l, watch.lastChecked, now)))
+        : checking
+            ? l.reqChecking
+            : l.reqListening(ltr(host), agoText(l, watch.lastChecked, now));
+    final tone = watch.offline ? c.caution : c.label2;
+    // B51: the watch line 244–262 with "Check now" at its trailing end (the
+    // control keeps its 44 hit area, A3), the weekly line 266–284 under it.
+    final watchLine = Row(children: [
+      if (checking)
+        const DsSpinner(size: 14)
+      else
+        Glyph(watch.offline ? AppGlyph.wifiSlash : AppGlyph.radiowaves,
+            size: 14, color: tone),
+      const SizedBox(width: 6),
+      // One line: a long host is cut, never pushed into the weekly line.
+      Expanded(
+        child: Text(line,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ds.text.footnote.copyWith(color: tone)),
+      ),
+      const SizedBox(width: 8),
+      DsButton.text(
+        label: watch.offline ? l.reqTryAgain : l.reqCheckNow,
+        onPressed: () => ref.read(authRequestsProvider.notifier).refresh(),
+        semanticsIdentifier: 'btn_refresh',
+      ),
+    ]);
+    final weekly = week.isEmpty
+        ? null
+        : Text(l.reqWeekly(week.approved, week.denied, week.expired),
+            style: ds.text.footnote.copyWith(color: c.label2));
+    // Larger text: the lines stack instead of sharing the control's height.
+    final roomy = MediaQuery.textScalerOf(context).scale(1) > 1;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        StatusFace(
+          tile: const SignalTile(SignalKind.neutral, size: 48),
+          title: l.reqEmptyTitle,
+          subtitle: l.reqEmptyBody,
+          measure: double.infinity,
+        ),
+        if (roomy || weekly == null) ...[
+          watchLine,
+          if (weekly != null) weekly,
+        ] else
+          Stack(children: [
+            Padding(
+              padding: const EdgeInsets.only(top: DsSize.hit - 10),
+              child: weekly,
+            ),
+            watchLine,
+          ]),
+      ],
+    );
   }
 }

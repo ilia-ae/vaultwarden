@@ -1,18 +1,17 @@
-// UX regression tests from the C8 review of the PIN tab: flows between the
-// tools, confirmations, dialogs, accessibility labels and small states.
+// Cross-tool UX of the PIN tab (UX #4, #5, #16, #23, #18/#8, C-UI-t) in the
+// new design: YubiKey ↔ PIN 24 for the seed, values that exist nowhere else,
+// alerts without a default (destructive vs sensitive), VoiceOver names and
+// hidden outputs, the test-build banner and the clipboard promise.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vault_approver/glass.dart';
-import 'package:vault_approver/pin_tools/ledger_pin24.dart' show kCharsets;
-import 'package:vault_approver/pin_tools/pin24_selftest.dart';
 import 'package:vault_approver/pin_tools/yubikey_secrets.dart' show ykFields;
-import 'package:vault_approver/screens/pin/pin24_selftest_hook.dart';
-import 'package:vault_approver/screens/pin/pin_section.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/screens/pin/pin_widgets.dart';
 import 'package:vault_approver/services/privacy_service.dart';
+import 'package:vault_approver/ui/kit/controls.dart' show DsButton;
+import 'package:vault_approver/ui/kit/rows.dart' show SwitchRow;
 
 import 'pin_harness.dart';
 
@@ -24,13 +23,16 @@ Future<void> _tap(WidgetTester tester, String id) async {
   await tester.tap(byId(id));
 }
 
-bool _pillSelected(WidgetTester tester, String id) =>
-    tester.widget<Semantics>(byId(id)).properties.selected!;
+bool _switchOn(WidgetTester tester, String id) => tester
+    .widget<SwitchRow>(find.byWidgetPredicate(
+        (w) => w is SwitchRow && w.identifier == id,
+        description: 'SwitchRow#$id'))
+    .value;
 
-String? _tooltip(WidgetTester tester, String id) => tester
-    .widget<IconButton>(
-        find.descendant(of: byId(id), matching: find.byType(IconButton)))
-    .tooltip;
+DsButton _button(WidgetTester tester, String id) => tester.widget<DsButton>(
+    find.byWidgetPredicate(
+        (w) => w is DsButton && w.semanticsIdentifier == id,
+        description: 'DsButton#$id'));
 
 void main() {
   setUp(setPinPrefs);
@@ -38,7 +40,6 @@ void main() {
   group('UX #4: YubiKey ↔ PIN 24', () {
     testWidgets('settings survive the trip; the seed works without a nickname',
         (tester) async {
-      // A phone-sized viewport: the seed field must be scrolled into view.
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -46,24 +47,24 @@ void main() {
       final container = await pumpPin(tester);
       final l = l10n(tester);
 
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await tester.enterText(fieldById('yk_serials'), '38715242');
       await tester.pump();
       await _tap(tester, 'yk_phase_fido2'); // off
       await tester.pump();
-      expect(_pillSelected(tester, 'yk_phase_fido2'), isFalse);
+      expect(_switchOn(tester, 'yk_phase_fido2'), isFalse);
       expect(find.text(l.pinYkGateNoSeed), findsOneWidget);
 
+      // "No seed" leads to PIN 24, without the switch question.
       await _tap(tester, 'yk_go_pin24');
       await tester.pumpAndSettle();
+      expect(byId('pin_tool_switch_confirm'), findsNothing);
       expect(byId('pin24_back_to_yk'), findsOneWidget);
       final seedRect = tester.getRect(byId('pin24_seed'));
       expect(seedRect.top, greaterThanOrEqualTo(0));
       expect(seedRect.bottom, lessThanOrEqualTo(844),
           reason: 'PIN 24 scrolled to its seed field');
 
-      // Only the phrase: no nickname.
       await tester.enterText(fieldById('pin24_seed'), abandon12);
       await settleDerivation(tester);
       final cache = container.read(pinSeedProvider);
@@ -72,21 +73,17 @@ void main() {
       expect(byId('pin24_output'), findsNothing);
 
       await _tap(tester, 'pin24_back_to_yk');
-      await tester.pump();
+      await tester.pumpAndSettle();
       await settleDerivation(tester);
       expect(byId('yk_view'), findsOneWidget);
       expect(fieldText(tester, 'yk_serials'), '38715242');
-      expect(_pillSelected(tester, 'yk_phase_fido2'), isFalse);
+      expect(_switchOn(tester, 'yk_phase_fido2'), isFalse);
       expect(find.text(l.pinYkUsingSeed(12)), findsOneWidget);
       expect(byId('yk_result_38715242'), findsOneWidget);
       expect(byId('yk_row_38715242_34'), findsNothing, reason: 'FIDO2 off');
 
-      // Back on PIN 24 the field is empty, but the seed is still in memory.
-      // (Fields 25/41 are random here, so leaving YubiKey asks first.)
-      await _tap(tester, 'pin_tool_pin24');
-      await tester.pumpAndSettle();
-      await tester.tap(byId('pin_tool_switch_confirm'));
-      await tester.pumpAndSettle();
+      // A switch by hand asks (the YubiKey values would go).
+      await openPinTool(tester, PinTool.pin24);
       expect(fieldText(tester, 'pin24_seed'), isEmpty);
       expect(byId('pin24_back_to_yk'), findsNothing);
       expect(byId('pin24_seed_in_memory'), findsOneWidget);
@@ -101,24 +98,20 @@ void main() {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
       final container = await pumpPin(tester);
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await tester.enterText(fieldById('yk_serials'), '38715242');
       await tester.pump();
-      await _tap(tester, 'pin_tool_pin24');
-      await tester.pump();
+      await openPinTool(tester, PinTool.pin24);
       container.read(pinSessionProvider).wipe(reason: PinWipeReason.inactivity);
       await tester.pump();
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       expect(fieldText(tester, 'yk_serials'), isEmpty);
     });
   });
 
   group('UX #5: random values are not lost silently', () {
     Future<void> randomValues(WidgetTester tester) async {
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_random');
       await tester.pump();
       await tester.enterText(fieldById('yk_serials'), '12345678');
@@ -149,14 +142,38 @@ void main() {
       expect(fieldText(tester, 'yk_serials'), isEmpty);
     });
 
-    testWidgets('switching tool asks first; without random values it does not',
+    testWidgets('the Wipe circle asks first while random values exist',
+        (tester) async {
+      useTallSurface(tester);
+      mockPrivacyChannel(tester);
+      await pumpPin(tester);
+      final l = l10n(tester);
+      await randomValues(tester);
+
+      await tester.tap(byId('pin_wipe'));
+      await tester.pumpAndSettle();
+      expect(find.text(l.pinYkRandomLoseTitle), findsOneWidget);
+      await tester.tap(byId('pin_wipe_cancel'));
+      await tester.pumpAndSettle();
+      expect(byId('yk_result_12345678'), findsOneWidget);
+
+      await tester.tap(byId('pin_wipe'));
+      await tester.pumpAndSettle();
+      await tester.tap(byId('pin_wipe_confirm'));
+      await tester.pumpAndSettle();
+      expect(byId('yk_result_12345678'), findsNothing);
+    });
+
+    testWidgets('switching tool asks first; from an empty tool it does not',
         (tester) async {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
       await pumpPin(tester);
       await randomValues(tester);
 
-      await _tap(tester, 'pin_tool_shift');
+      await tester.tap(byId('pin_tool_menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(byId('pin_menu_shift'));
       await tester.pumpAndSettle();
       expect(byId('pin_tool_switch_confirm'), findsOneWidget);
       await tester.tap(byId('pin_tool_switch_cancel'));
@@ -164,69 +181,56 @@ void main() {
       expect(byId('yk_view'), findsOneWidget);
       expect(byId('yk_result_12345678'), findsOneWidget);
 
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pumpAndSettle();
-      await tester.tap(byId('pin_tool_switch_confirm'));
-      await tester.pumpAndSettle();
+      await openPinTool(tester, PinTool.pinShift);
       expect(byId('pin_shift_view'), findsOneWidget);
 
-      // Master-key values can be recomputed: no question.
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
-      await _tap(tester, 'yk_source_master');
-      await tester.pump();
-      await tester.enterText(fieldById('yk_master_key'), _masterA);
-      await settleDerivation(tester);
-      await _tap(tester, 'pin_tool_shift');
+      // PIN Shift holds nothing: no question on the way out.
+      await tester.tap(byId('pin_tool_menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(byId('pin_menu_yubikey'));
       await tester.pumpAndSettle();
       expect(byId('pin_tool_switch_confirm'), findsNothing);
-      expect(byId('pin_shift_view'), findsOneWidget);
+      expect(byId('yk_view'), findsOneWidget);
     });
   });
 
-  group('UX #16: dialogs', () {
-    testWidgets('destructive vs sensitive styling; every Cancel has an id',
+  group('UX #16: alerts', () {
+    testWidgets(
+        'destructive vs sensitive; no default; every Cancel has an id',
         (tester) async {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
       await pumpPin(tester, tool: PinTool.pin24);
-      final cs = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
-
-      Color? filledBackground(String id) => tester
-          .widget<FilledButton>(find.descendant(
-              of: byId(id), matching: find.byType(FilledButton)))
-          .style
-          ?.backgroundColor
-          ?.resolve({});
 
       await enterPin24(tester, seed: abandon12, nickname: 'visa');
       await _tap(tester, 'pin24_wipe_all');
       await tester.pumpAndSettle();
-      expect(filledBackground('pin24_wipe_all_confirm'), cs.error);
+      expect(_button(tester, 'pin24_wipe_all_confirm').destructive, isTrue);
       expect(byId('pin24_wipe_all_cancel'), findsOneWidget);
+      // No default: Return does nothing.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(byId('pin24_wipe_all_confirm'), findsOneWidget);
       await tester.tap(byId('pin24_wipe_all_cancel'));
       await tester.pumpAndSettle();
+      expect(fieldText(tester, 'pin24_seed'), abandon12);
 
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_random');
       await tester.pump();
       await tester.enterText(fieldById('yk_serials'), '12345678');
       await settleDerivation(tester);
       await _tap(tester, 'yk_regenerate');
       await tester.pumpAndSettle();
-      expect(filledBackground('yk_regenerate_confirm'), cs.error,
+      expect(_button(tester, 'yk_regenerate_confirm').destructive, isTrue,
           reason: 'regenerating destroys values that exist nowhere else');
       await tester.tap(byId('yk_regenerate_cancel'));
       await tester.pumpAndSettle();
 
       await _tap(tester, 'yk_copy_csv');
       await tester.pumpAndSettle();
-      expect(filledBackground('yk_csv_confirm'), isNull,
+      expect(_button(tester, 'yk_csv_confirm').destructive, isFalse,
           reason: 'copying is sensitive, not destructive');
-      final icon = tester.widget<Icon>(find.descendant(
-          of: find.byType(AlertDialog), matching: find.byType(Icon)));
-      expect(icon.color, isNot(cs.error));
       await tester.tap(byId('yk_csv_cancel'));
       await tester.pumpAndSettle();
     });
@@ -249,219 +253,62 @@ void main() {
       await tester.pump();
       expect(fieldText(tester, 'pin24_seed'), 'abandon about ');
 
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_master');
       await tester.pump();
       await tester.enterText(fieldById('yk_master_key'), _masterA);
       await tester.enterText(fieldById('yk_serials'), '12345678');
       await settleDerivation(tester);
-      final name = '00 ${ykFields['00']!.name}';
-      expect(_tooltip(tester, 'yk_reveal_12345678_00'), l.pinShowField(name));
-      expect(_tooltip(tester, 'yk_copy_12345678_00'), l.pinCopyField(name));
+      final handle = tester.ensureSemantics();
+      // "Show <field>" / "Copy <field>": the field is named, never the value.
+      RegExp named(String Function(String) template) => RegExp(
+          '^${RegExp.escape(template('\u0000')).replaceFirst('\u0000', '.*')}\$');
+      expect(
+          find.descendant(
+              of: byId('yk_reveal_12345678_00'),
+              matching: find.bySemanticsLabel(named(l.pinShowField)),
+              matchRoot: true),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: byId('yk_copy_12345678_00'),
+              matching: find.bySemanticsLabel(named(l.pinCopyField)),
+              matchRoot: true),
+          findsOneWidget);
 
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pump();
-      expect(_tooltip(tester, 'pin_shift_vector_eye'),
-          l.pinShowField(l.pinShiftFieldVector));
+      await openPinTool(tester, PinTool.pinShift);
+      expect(
+          find.descendant(
+              of: byId('pin_shift_vector_eye'),
+              matching: find.bySemanticsLabel(named(l.pinShowField)),
+              matchRoot: true),
+          findsOneWidget);
+      expect(find.bySemanticsLabel(l.stripWipe), findsOneWidget);
+      handle.dispose();
     });
 
-    testWidgets('secret outputs are read aloud only while revealed',
+    testWidgets('PIN Shift reads its result aloud only while shown',
         (tester) async {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
-      await pumpPin(tester);
-      final l = l10n(tester);
+      await pumpPin(tester, tool: PinTool.pinShift);
       final handle = tester.ensureSemantics();
-
-      // PIN Shift is the first tool; 8 digits by default.
-      expect(byId('pin_shift_view'), findsOneWidget);
       await tester.enterText(fieldById('pin_shift_pin'), '12345678');
       await tester.enterText(fieldById('pin_shift_vector'), '37193719');
       await tester.pump();
-      expect(
-          find.bySemanticsLabel(
-              l.pinSecretHiddenSemantics(l.pinShiftRowOutputDerived, 8)),
-          findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('4 9 4 3 8 3 8 7')), findsNothing);
-      await _tap(tester, 'pin_shift_reveal');
+      await _tap(tester, 'pin_result_show');
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('4 9 4 3 8 3 8 7')), findsOneWidget);
-
-      await _tap(tester, 'pin_show_legacy');
+      // A wipe hides it again.
+      await tester.tap(byId('pin_wipe'));
       await tester.pump();
-      await _tap(tester, 'pin_tool_legacy');
-      await tester.pump();
-      await tester.enterText(fieldById('legacy_mask_mask'), '24681357');
-      await tester.enterText(
-          fieldById('legacy_mask_input'), 'ABCDEFGHIJKLMNOPQRST');
-      await tester.pump();
-      expect(find.bySemanticsLabel(RegExp('B F L T')), findsNothing);
-      await _tap(tester, 'legacy_mask_reveal');
-      await tester.pump();
-      expect(
-          find.bySemanticsLabel(l.pinLegacyOutputSemantics('B F L T A D I P')),
-          findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('4 9 4 3')), findsNothing);
       handle.dispose();
     });
   });
 
-  group('UX #24: disclosures', () {
-    testWidgets('open with the app spring; instantly with reduced motion',
-        (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      ExpansionTile tile() => tester.widget<ExpansionTile>(find.descendant(
-          of: byId('pin24_threat_model'),
-          matching: find.byType(ExpansionTile)));
-      expect(tile().expansionAnimationStyle?.curve, same(appSpring));
-      expect(tile().expansionAnimationStyle?.reverseCurve, same(appSpring));
-
-      await pumpPin(
-        tester,
-        tool: PinTool.pin24,
-        child: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: const PinSection(),
-          ),
-        ),
-      );
-      expect(tile().expansionAnimationStyle, AnimationStyle.noAnimation);
-    });
-  });
-
-  group('PIN 24 small states', () {
-    testWidgets(
-        'UX #3: after "I understand" the description folds away; '
-        '"Show legacy tools" sits at the bottom', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      mockPrivacyChannel(tester);
-      // First run: everything above the seed field.
-      setPinPrefs({'pin.pin24.banner_ack': false});
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      expect(find.text(l.pin24Summary), findsOneWidget);
-      final firstRun = tester.getRect(byId('pin24_seed')).top;
-
-      // Acknowledged: the banner stays, the description is folded away.
-      setPinPrefs();
-      await tester.pumpWidget(const SizedBox());
-      await pumpPin(tester, tool: PinTool.pin24);
-      expect(byId('pin24_about'), findsOneWidget);
-      expect(find.text(l.pin24Summary), findsNothing);
-      expect(find.text(l.pin24Banner), findsOneWidget);
-      final acknowledged = tester.getRect(byId('pin24_seed')).top;
-      expect(acknowledged, lessThan(firstRun - 150));
-      // "Show legacy tools" no longer sits above the tool.
-      expect(tester.getRect(byId('pin_show_legacy')).top,
-          greaterThan(acknowledged));
-      await tester.ensureVisible(byId('pin_show_legacy'));
-      await tester.pump();
-      expect(tester.getRect(byId('pin_show_legacy')).top,
-          greaterThan(tester.getRect(byId('pin24_selftest')).bottom));
-    });
-
-    testWidgets('UX #15: first run explains the lock at full contrast',
-        (tester) async {
-      setPinPrefs({'pin.pin24.banner_ack': false});
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      expect(find.text(l.pin24Summary), findsOneWidget);
-      final text = tester.widget<Text>(find.text(l.pin24AckRequired));
-      final cs = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
-      expect(text.style?.color, cs.onSurface);
-      expect(byId('pin24_ack_required'), findsOneWidget);
-    });
-
-    testWidgets('UX #14: short nickname label, rule in the helper',
-        (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      final field = tester.widget<TextField>(find.descendant(
-          of: byId('pin24_nickname'), matching: find.byType(TextField)));
-      expect(field.decoration?.labelText, l.pin24NicknameLabel);
-      expect(l.pin24NicknameLabel.length, lessThan(20));
-      expect(field.decoration?.helperText, contains('case-sensitive'));
-    });
-
-    testWidgets('UX #20: a passphrase shows while its section is folded',
-        (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      await _tap(tester, 'pin24_passphrase_section');
-      await tester.pumpAndSettle();
-      await tester.enterText(fieldById('pin24_passphrase'), 'TREZOR');
-      await tester.pump();
-      await tester.tap(find.text(l.pin24PassphraseTitle));
-      await tester.pumpAndSettle();
-      expect(fieldById('pin24_passphrase'), findsNothing, reason: 'folded');
-      expect(find.text(l.pin24PassphraseSet), findsOneWidget);
-    });
-
-    testWidgets('C-UI-t: passphrase with an edge space shows the chip',
-        (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      await _tap(tester, 'pin24_passphrase_section');
-      await tester.pumpAndSettle();
-      await tester.enterText(fieldById('pin24_passphrase'), ' x');
-      await tester.pump();
-      expect(byId('pin24_passphrase_whitespace'), findsOneWidget);
-      expect(find.text(l.pin24PassphraseWhitespace), findsOneWidget);
-      await tester.enterText(fieldById('pin24_passphrase'), 'x');
-      await tester.pump();
-      expect(byId('pin24_passphrase_whitespace'), findsNothing);
-    });
-
-    testWidgets('C-UI-t: the special-characters help lists both sets',
-        (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
-      await _tap(tester, 'pin24_mode_password');
-      await tester.pump();
-      await _tap(tester, 'pin24_charset_help');
-      await tester.pumpAndSettle();
-      expect(find.text(l.pin24SpecialsBody), findsOneWidget);
-      expect(find.text(kCharsets[6]), findsOneWidget);
-      expect(find.text(kCharsets[7]), findsOneWidget);
-      await tester.tap(byId('pin24_specials_ok'));
-      await tester.pumpAndSettle();
-      expect(find.text(l.pin24SpecialsBody), findsNothing);
-    });
-
-    testWidgets('C-UI-t: a failing engine check says FAILED', (tester) async {
-      useTallSurface(tester);
-      mockPrivacyChannel(tester);
-      await pumpPin(tester, tool: PinTool.pin24, overrides: [
-        pin24SelfTestVectorsProvider.overrideWithValue(const [
-          Pin24SelfTestVector(0x07, 'gmail', 'not-the-real-output!'),
-          ...kPin24OfficialVectors,
-        ]),
-      ]);
-      final l = l10n(tester);
-      await _tap(tester, 'pin24_selftest');
-      await tester.pump();
-      await tester.pump();
-      expect(find.text(l.pin24SelfTestFailed(1, 11)), findsOneWidget);
-      expect(find.text(l.pin24SelfTestOk(10, 11)), findsNothing);
-    });
-  });
-
-  group('C-UI-t: test-build screenshot chip', () {
+  group('C-UI-t: test-build screenshot banner', () {
     for (final allowed in [true, false]) {
       testWidgets('isScreenshotsAllowedBuild = $allowed', (tester) async {
         useTallSurface(tester);
@@ -489,6 +336,10 @@ void main() {
             allowed ? findsOneWidget : findsNothing);
         expect(find.text(l.pinScreenshotsAllowedBuild),
             allowed ? findsOneWidget : findsNothing);
+        // On the tool pages too.
+        await openPinTool(tester, PinTool.pin24);
+        expect(byId('pin_screenshots_allowed'),
+            allowed ? findsOneWidget : findsNothing);
       });
     }
   });
@@ -499,19 +350,19 @@ void main() {
       mockPrivacyChannel(tester);
       await pumpPin(tester, locale: const Locale('ar'));
       final l = l10n(tester);
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_random');
       await tester.pump();
       await tester.enterText(fieldById('yk_serials'), '12345678');
       await settleDerivation(tester);
       final row = byId('yk_row_12345678_24');
       final name = tester.getRect(find.descendant(
-          of: row, matching: find.text('24 ${ykFields['24']!.name}')));
+          of: row,
+          matching: find.textContaining(ykFields['24']!.name)).first);
       final origin = tester.getRect(
           find.descendant(of: row, matching: find.text(l.pinYkOriginRandom)));
-      // RTL: the name sits at the start (right), the origin at the end.
-      expect(name.left - origin.right, greaterThanOrEqualTo(8));
+      // Stacked or side by side, they never touch.
+      expect(name.overlaps(origin), isFalse);
     });
 
     testWidgets('the clipboard promise matches the platform', (tester) async {

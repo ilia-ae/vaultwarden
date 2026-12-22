@@ -268,6 +268,72 @@ void main() {
       await sub.cancel();
     });
 
+    test('the picked file name is kept with the certificate (B19)', () async {
+      const url = 'https://vault.example.com';
+      final info = await certs.importCertificateFile(
+        serverUrl: url,
+        pkcs12: _p12(fixtureP12Modern),
+        password: fixtureP12Password,
+        fileName: '/private/var/mobile/Inbox/client.p12',
+      );
+      // Only the last path segment.
+      expect(info.fileName, 'client.p12');
+      // A fresh instance reads it back from the keychain.
+      final other = ClientCertService();
+      expect((await other.info(url))!.fileName, 'client.p12');
+      expect((await other.info(url))!.commonName, info.commonName);
+
+      // Re-importing without a name forgets the old one.
+      await certs.importCertificate(
+        serverUrl: url,
+        pkcs12: _p12(fixtureP12Modern),
+        password: fixtureP12Password,
+      );
+      expect((await ClientCertService().info(url))!.fileName, isNull);
+    });
+
+    test('entries stored before file names were kept read back unnamed',
+        () async {
+      const url = 'https://old.example.com';
+      final info = certs.inspect(_p12(fixtureP12Modern), fixtureP12Password);
+      // The exact shape older builds wrote: no "fileName" in "info".
+      final legacyInfo = info.toJson()..remove('fileName');
+      expect(legacyInfo.containsKey('fileName'), isFalse);
+      await const FlutterSecureStorage().write(
+        key: 'client_cert|$url',
+        value: jsonEncode({
+          'p12': fixtureP12Modern,
+          'password': fixtureP12Password,
+          'info': legacyInfo,
+          'importedAt': DateTime.utc(2026, 1, 2).toIso8601String(),
+        }),
+      );
+      final stored = await ClientCertService().load(url);
+      expect(stored, isNotNull);
+      expect(stored!.info.fileName, isNull);
+      expect(stored.info.commonName, info.commonName);
+      expect(stored.info.notAfter, info.notAfter);
+    });
+
+    test('file names are cleaned: no path, controls or direction marks', () {
+      expect(ClientCertificateInfo.cleanFileName(null), isNull);
+      expect(ClientCertificateInfo.cleanFileName('  '), isNull);
+      expect(ClientCertificateInfo.cleanFileName(r'C:\certs\alex.pfx'),
+          'alex.pfx');
+      expect(ClientCertificateInfo.cleanFileName('a/b/c.p12'), 'c.p12');
+      expect(ClientCertificateInfo.cleanFileName('\u202Egnp.p12\u202C\u0000\n'),
+          'gnp.p12');
+      expect(
+          ClientCertificateInfo.cleanFileName('${'x' * 300}.p12')!.length, 120);
+      // JSON round trip keeps it.
+      final info = const ClientCertificateInfo(commonName: 'a')
+          .withFileName('client.p12');
+      expect(
+          ClientCertificateInfo.fromJson(info.toJson()).fileName, 'client.p12');
+      expect(const ClientCertificateInfo().toJson().containsKey('fileName'),
+          isFalse);
+    });
+
     test('import with a wrong password stores nothing', () async {
       await expectLater(
         certs.importCertificate(

@@ -60,6 +60,7 @@ class ClientCertificateInfo {
     this.notBefore,
     this.notAfter,
     this.certificateCount = 0,
+    this.fileName,
   });
 
   /// RFC 4514-style, most specific first: `CN=ilia-android, O=ilia.ae`.
@@ -75,6 +76,37 @@ class ClientCertificateInfo {
 
   /// Number of certificates in the bundle (leaf + chain).
   final int certificateCount;
+
+  /// The name of the file it was imported from (`client.p12`), shown as
+  /// "File" (B19). Null for certificates imported before it was kept, and
+  /// for details read from the bytes alone.
+  final String? fileName;
+
+  /// The same details with [fileName] (cleaned by [cleanFileName]).
+  ClientCertificateInfo withFileName(String? name) => ClientCertificateInfo(
+        subject: subject,
+        commonName: commonName,
+        issuer: issuer,
+        notBefore: notBefore,
+        notAfter: notAfter,
+        certificateCount: certificateCount,
+        fileName: cleanFileName(name),
+      );
+
+  /// The last path segment of [name], without control or direction
+  /// characters, at most 120 characters; null when nothing is left.
+  static String? cleanFileName(String? name) {
+    if (name == null) return null;
+    final base = name.split(RegExp(r'[/\\]')).last;
+    final clean = base
+        .replaceAll(
+            RegExp(r'[\u0000-\u001F\u007F\u200E\u200F'
+                r'\u202A-\u202E\u2066-\u2069]'),
+            '')
+        .trim();
+    if (clean.isEmpty) return null;
+    return clean.length <= 120 ? clean : clean.substring(0, 120);
+  }
 
   bool isExpired({DateTime? now}) {
     final end = notAfter;
@@ -102,6 +134,7 @@ class ClientCertificateInfo {
         'notBefore': notBefore?.toIso8601String(),
         'notAfter': notAfter?.toIso8601String(),
         'certificateCount': certificateCount,
+        if (fileName != null) 'fileName': fileName,
       };
 
   factory ClientCertificateInfo.fromJson(Map<String, dynamic> json) =>
@@ -113,6 +146,7 @@ class ClientCertificateInfo {
             DateTime.tryParse(json['notBefore'] as String? ?? '')?.toUtc(),
         notAfter: DateTime.tryParse(json['notAfter'] as String? ?? '')?.toUtc(),
         certificateCount: (json['certificateCount'] as num?)?.toInt() ?? 0,
+        fileName: cleanFileName(json['fileName'] as String?),
       );
 
   @override
@@ -265,8 +299,20 @@ class ClientCertService {
     required String serverUrl,
     required Uint8List pkcs12,
     required String password,
+  }) =>
+      importCertificateFile(
+          serverUrl: serverUrl, pkcs12: pkcs12, password: password);
+
+  /// [importCertificate] that also keeps the name of the picked file
+  /// ([ClientCertificateInfo.fileName], the "File" row of B19). Entries
+  /// stored without one read back with no name.
+  Future<ClientCertificateInfo> importCertificateFile({
+    required String serverUrl,
+    required Uint8List pkcs12,
+    required String password,
+    String? fileName,
   }) async {
-    final info = await inspectAsync(pkcs12, password);
+    final info = (await inspectAsync(pkcs12, password)).withFileName(fileName);
     final origin = originOf(serverUrl);
     final now = DateTime.now().toUtc();
     await _storage.write(

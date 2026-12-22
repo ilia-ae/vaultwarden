@@ -1,13 +1,15 @@
 // UX #2, #9, #13, #19: the PIN tools at text scale ×2.0 on a 320 pt phone
 // (and ×1.3), in en/ru/ar: no overflow, no clipped text, no labels drawn over
 // the values, no text squeezed into a sliver next to a button.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/screens/pin/pin_prefs.dart';
-import 'package:vault_approver/screens/pin/pin_section.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
-import 'package:vault_approver/screens/pin/pin_widgets.dart';
+import 'package:vault_approver/theme/ds.dart' show kDsMono;
 
 import 'pin_harness.dart';
 
@@ -38,10 +40,18 @@ Future<void> _pumpScaled(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(scale)),
-        child: const PinSection(),
+        child: const PinTestArea(initial: PinTool.pin24),
       ),
     ),
   );
+}
+
+/// Opens [picker] and chooses [choice] (R13: a length is a picker row).
+Future<void> _pick(WidgetTester tester, String picker, String choice) async {
+  await _tap(tester, picker);
+  await tester.pumpAndSettle();
+  await tester.tap(byId(choice));
+  await tester.pumpAndSettle();
 }
 
 /// Every problem the C8 layout matrix looked for, in the current tree.
@@ -53,7 +63,7 @@ List<String> _layoutProblems(WidgetTester tester, String state) {
     o.visitChildren(visit);
   }
 
-  visit(tester.renderObject(find.byType(PinSection)));
+  visit(tester.renderObject(find.byType(PinTestArea)));
   String describe(RenderParagraph rp) {
     final t = rp.text.toPlainText().replaceAll('\n', ' ');
     return t.length > 40 ? '${t.substring(0, 40)}…' : t;
@@ -110,9 +120,9 @@ Future<List<String>> _walkAllTools(WidgetTester tester) async {
   await _tap(tester, 'pin24_show_words');
   await tester.enterText(fieldById('pin24_nickname'), 'gmail');
   await settleDerivation(tester);
-  await _tap(tester, 'pin24_len_8');
+  await _pick(tester, 'pin24_length', 'pin24_len_8');
   await settleDerivation(tester);
-  await _tap(tester, 'pin24_reveal_pin');
+  await _tap(tester, 'pin_result_show');
   await _tap(tester, 'pin24_show_full');
   await check('pin24-result');
   await _tap(tester, 'pin24_mode_password');
@@ -120,7 +130,7 @@ Future<List<String>> _walkAllTools(WidgetTester tester) async {
   await check('pin24-password');
 
   // YubiKey: short master key pasted (reminder + status), random values.
-  await _tap(tester, 'pin_tool_yubikey');
+  await openPinTool(tester, PinTool.yubikey);
   await _tap(tester, 'yk_source_master');
   await tester.enterText(fieldById('yk_master_key'), 'abcdefghijklmnopqrst');
   await tester.enterText(fieldById('yk_serials'), '12345678, 1234567890123');
@@ -133,32 +143,39 @@ Future<List<String>> _walkAllTools(WidgetTester tester) async {
   await check('yk-values');
 
   // PIN Shift: first open (8 empty cells), then 16 digits, revealed.
-  await _tap(tester, 'pin_tool_shift');
-  await tester.pumpAndSettle();
+  await openPinTool(tester, PinTool.pinShift);
   await check('shift-default-empty');
-  for (var i = kPinShiftDefaultLength; i < 16; i++) {
-    await _tap(tester, 'pin_shift_len_inc');
-  }
+  await _pick(tester, 'pin_shift_len', 'pin_shift_len_16');
   await tester.enterText(fieldById('pin_shift_pin'), '1234567890123456');
   await tester.enterText(fieldById('pin_shift_vector'), '3719371937193719');
   await tester.pump();
   await _tap(tester, 'pin_shift_reveal');
+  await _tap(tester, 'pin_result_show');
   await check('shift-16-revealed');
 
   // Legacy: the walk.
-  await _tap(tester, 'pin_show_legacy');
-  await _tap(tester, 'pin_tool_legacy');
+  await openPinTool(tester, PinTool.legacyMask);
   await tester.enterText(fieldById('legacy_mask_mask'), '55555555');
   await tester.enterText(
       fieldById('legacy_mask_input'), 'ABCDEFGHIJKLMNOPQRST');
   await tester.pump();
   await _tap(tester, 'legacy_mask_reveal');
+  await _tap(tester, 'pin_result_show');
   await check('legacy-revealed');
   return problems;
 }
 
 void main() {
-  setUp(setPinPrefs);
+  // The plate's digits are JetBrains Mono (Ahem would make every glyph
+  // 1 em wide and wrap them).
+  setUpAll(() async {
+    final loader = FontLoader(kDsMono)
+      ..addFont(Future.value(ByteData.sublistView(File(
+              'assets/fonts/JetBrainsMono/JetBrainsMono-Variable.ttf')
+          .readAsBytesSync())));
+    await loader.load();
+  });
+  setUp(() => setPinPrefs({PinPrefs.kShowLegacy: true}));
 
   for (final (locale, width, scale) in [
     ('en', 320.0, 2.0),
@@ -181,28 +198,35 @@ void main() {
       (tester) async {
     mockPrivacyChannel(tester);
     await _pumpScaled(tester, width: 360, scale: 1.0, locale: 'en');
-    await tester.tap(byId('pin24_len_8'));
+    await _pick(tester, 'pin24_length', 'pin24_len_8');
     await enterPin24(tester, seed: abandon12, nickname: 'visa');
-    final digits = find.descendant(
-        of: find.byType(PinDigitCells), matching: find.byType(Text));
-    expect(digits, findsNWidgets(8));
+    expect(await revealedPin(tester), hasLength(8));
+    final groups = find.descendant(
+        of: byId('pin24_output'),
+        matching: find.byWidgetPredicate(
+            (w) => w is Text && RegExp(r'^[0-9]{4}$').hasMatch(w.data ?? '')));
+    expect(groups, findsNWidgets(2));
     final tops = {
-      for (var i = 0; i < 8; i++) tester.getTopLeft(digits.at(i)).dy.round(),
+      for (var i = 0; i < 2; i++) tester.getTopLeft(groups.at(i)).dy.round(),
     };
-    expect(tops, hasLength(1), reason: 'all cells on one line: $tops');
-    expect(displayedPin(tester), hasLength(8));
+    expect(tops, hasLength(1), reason: 'both groups on one line: $tops');
   });
 
-  testWidgets('UX #9: digit cells grow with the text size', (tester) async {
+  testWidgets('UX #9: the PIN grows with the text size', (tester) async {
     mockPrivacyChannel(tester);
+    await _pumpScaled(tester, width: 320, scale: 1.0, locale: 'en');
+    await enterPin24(tester, seed: abandon12, nickname: 'visa');
+    await revealResult(tester);
+    final digit = find
+        .descendant(
+            of: byId('pin24_output'),
+            matching: find.byWidgetPredicate(
+                (w) => w is Text && RegExp(r'[0-9]').hasMatch(w.data ?? '')))
+        .first;
+    final small = tester.getSize(digit).height;
     await _pumpScaled(tester, width: 320, scale: 2.0, locale: 'en');
     await enterPin24(tester, seed: abandon12, nickname: 'visa');
-    final text = find
-        .descendant(of: byId('pin24_output'), matching: find.text('0'))
-        .first;
-    final cell =
-        find.ancestor(of: text, matching: find.byType(Container)).first;
-    expect(tester.getSize(cell).height,
-        greaterThanOrEqualTo(tester.getSize(text).height));
+    await revealResult(tester);
+    expect(tester.getSize(digit).height, greaterThan(small * 1.5));
   });
 }

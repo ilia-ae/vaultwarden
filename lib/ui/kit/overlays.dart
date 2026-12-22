@@ -6,9 +6,12 @@
 // the safe choice.
 import 'package:flutter/material.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../theme/ds.dart';
 import '../../theme/ds_overlays.dart';
+import '../frame.dart';
 import 'controls.dart';
+import 'nav.dart' show StripItem;
 import 'surface.dart';
 
 bool _reduceMotion(BuildContext context) =>
@@ -72,6 +75,95 @@ class _HighlightRowState extends State<_HighlightRow> {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Where a sheet sits on the Duo
+// ---------------------------------------------------------------------------
+
+/// R8 on Stand / Desk: what a sheet docked in one half keeps free so it
+/// ends at the fold band's edge. The system splits the window at the fold
+/// it reports; the band the app keeps clear is wider (Desk y 443–507).
+/// Top half (no [anchor], or one above the fold): extra room below; bottom
+/// half: a lower ceiling.
+({double bottom, double top}) _foldRoom(BuildContext context, Offset? anchor) {
+  final g = FrameGeometry.fromContext(context);
+  final band = g.fold;
+  final seam = g.layout.seam;
+  if (!g.frame.isStacked || band == null || seam == null) {
+    return (bottom: 0, top: 0);
+  }
+  final upper = anchor == null || anchor.dy < seam.center.dy;
+  return upper
+      ? (bottom: (seam.top - band.top).clamp(0.0, double.infinity), top: 0)
+      : (bottom: 0, top: (band.bottom - seam.bottom).clamp(0.0, double.infinity));
+}
+
+/// Applies [_foldRoom] around a sheet's content.
+Widget _keepOffFold(({double bottom, double top}) room, Widget child) {
+  if (room.bottom == 0 && room.top == 0) return child;
+  return LayoutBuilder(
+    builder: (context, box) => ConstrainedBox(
+      constraints: BoxConstraints(
+          maxHeight: box.maxHeight.isFinite
+              ? (box.maxHeight - room.top - room.bottom)
+                  .clamp(0.0, double.infinity)
+              : double.infinity),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: room.bottom),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// B39: while a sheet is up on the Duo cover, the strip's top lane offers
+/// Close (the sheet's safe choice), above the scrim.
+class _CoverStripClose extends StatefulWidget {
+  const _CoverStripClose({required this.geometry, required this.child});
+
+  final FrameGeometry geometry;
+  final Widget child;
+
+  @override
+  State<_CoverStripClose> createState() => _CoverStripCloseState();
+}
+
+class _CoverStripCloseState extends State<_CoverStripClose> {
+  final _portal = OverlayPortalController();
+
+  @override
+  void initState() {
+    super.initState();
+    _portal.show();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.geometry;
+    final strip = g.strip;
+    if (g.frame != UiFrame.cover || strip == null) return widget.child;
+    final label = AppLocalizations.of(context)?.stripClose ??
+        MaterialLocalizations.of(context).closeButtonLabel;
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (overlayContext) => Positioned(
+        left: strip.left,
+        width: strip.width,
+        top: g.stripTop,
+        child: Center(
+          child: StripItem(
+            glyph: AppGlyph.xmark,
+            label: label,
+            identifier: 'btn_sheet_close',
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Sheets
 // ---------------------------------------------------------------------------
@@ -98,6 +190,8 @@ Future<T?> showDsSheet<T>(
   RouteSettings? routeSettings,
 }) {
   final ds = Ds.of(context);
+  final geometry = FrameGeometry.fromContext(context);
+  final room = _foldRoom(context, anchorPoint);
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: ds.colors.page,
@@ -117,11 +211,17 @@ Future<T?> showDsSheet<T>(
     anchorPoint: anchorPoint,
     sheetAnimationStyle:
         _reduceMotion(context) ? AnimationStyle.noAnimation : null,
-    builder: (context) => DsSheetFrame(
-      large: large,
-      padding: padding,
-      dismissLabel: isDismissible ? dismissLabel : null,
-      child: Builder(builder: builder),
+    builder: (context) => _CoverStripClose(
+      geometry: geometry,
+      child: _keepOffFold(
+        room,
+        DsSheetFrame(
+          large: large,
+          padding: padding,
+          dismissLabel: isDismissible ? dismissLabel : null,
+          child: Builder(builder: builder),
+        ),
+      ),
     ),
   );
 }
@@ -316,6 +416,7 @@ Future<T?> showDsActionSheet<T>(
   bool useRootNavigator = false,
 }) {
   final ds = Ds.of(context);
+  final room = _foldRoom(context, anchorPoint);
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -331,12 +432,15 @@ Future<T?> showDsActionSheet<T>(
     anchorPoint: anchorPoint,
     sheetAnimationStyle:
         _reduceMotion(context) ? AnimationStyle.noAnimation : null,
-    builder: (context) => _ActionSheet<T>(
-      title: title,
-      message: message,
-      actions: actions,
-      cancelLabel: cancelLabel,
-      cancelIdentifier: cancelIdentifier,
+    builder: (context) => _keepOffFold(
+      room,
+      _ActionSheet<T>(
+        title: title,
+        message: message,
+        actions: actions,
+        cancelLabel: cancelLabel,
+        cancelIdentifier: cancelIdentifier,
+      ),
     ),
   );
 }

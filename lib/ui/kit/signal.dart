@@ -24,7 +24,8 @@ class SignalTile extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: DecoratedBox(
-        decoration: BoxDecoration(color: t.fill, borderRadius: DsRadius.tile(size)),
+        decoration:
+            BoxDecoration(color: t.fill, borderRadius: DsRadius.tile(size)),
         child: Center(
           child: Glyph(glyph ?? kind.glyph,
               size: size * 0.5, color: t.glyph, strokeWidth: 2),
@@ -150,7 +151,8 @@ class TimerCapsule extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: Container(
         constraints: BoxConstraints(
-            minWidth: compact ? DsSize.timerCompactW : DsSize.timerW, minHeight: h),
+            minWidth: compact ? DsSize.timerCompactW : DsSize.timerW,
+            minHeight: h),
         padding: EdgeInsets.only(left: compact ? 8 : 10, right: 12),
         decoration: BoxDecoration(
           color: c.timerFill,
@@ -161,7 +163,8 @@ class TimerCapsule extends StatelessWidget {
           TimerRing(left: left, size: compact ? 16 : 18),
           SizedBox(width: compact ? 6 : 6),
           Text(formatClock(left),
-              style: ds.text.monoTimer.copyWith(color: urgent ? c.caution : c.label)),
+              style: ds.text.monoTimer
+                  .copyWith(color: urgent ? c.caution : c.label)),
         ]),
       ),
     );
@@ -238,6 +241,7 @@ class SignalBand extends StatefulWidget {
     this.stand = false,
     this.padding = 16,
     this.settle = false,
+    this.minHeight,
   });
 
   final BandLevel level;
@@ -262,6 +266,10 @@ class SignalBand extends StatefulWidget {
 
   /// Play the "signal settle" once (L1/L2 on open, §3.8).
   final bool settle;
+
+  /// Overrides the band's minimum height (82 for a reason in two lines,
+  /// "No longer pending", B06).
+  final double? minHeight;
 
   @override
   State<SignalBand> createState() => _SignalBandState();
@@ -313,9 +321,10 @@ class _SignalBandState extends State<SignalBand>
     final c = ds.colors;
     final washed = !widget.level.hairline;
     final tileSize = widget.compact ? 28.0 : (widget.stand ? 32.0 : 36.0);
-    final minH = widget.compact
-        ? DsSize.bandCompact
-        : (widget.stand ? DsSize.bandStand : DsSize.band);
+    final minH = widget.minHeight ??
+        (widget.compact
+            ? DsSize.bandCompact
+            : (widget.stand ? DsSize.bandStand : DsSize.band));
     final fill = _fill(c);
     final reasonColor = washed ? c.label : c.label2;
 
@@ -323,7 +332,8 @@ class _SignalBandState extends State<SignalBand>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.word, style: ds.text.headline.copyWith(color: _wordColor(c))),
+        Text(widget.word,
+            style: ds.text.headline.copyWith(color: _wordColor(c))),
         if (!widget.compact && widget.reason.isNotEmpty)
           Text(widget.reason,
               style: ds.text.footnote.copyWith(color: reasonColor)),
@@ -383,7 +393,8 @@ class _SignalBandState extends State<SignalBand>
 /// The pace strip under the band (§5.2): cautionWash, stack glyph, one
 /// footnote-600 line, no actions.
 class PaceStrip extends StatelessWidget {
-  const PaceStrip(this.text, {super.key, this.stand = false, this.padding = 16});
+  const PaceStrip(this.text,
+      {super.key, this.stand = false, this.padding = 16});
 
   final String text;
   final bool stand;
@@ -393,24 +404,32 @@ class PaceStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final ds = Ds.of(context);
     final c = ds.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.cautionWash,
-        border: Border(top: BorderSide(color: c.separator, width: 0.5)),
-      ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-            minHeight: stand ? DsSize.paceStand : DsSize.pace),
-        child: Padding(
-          padding: EdgeInsetsDirectional.symmetric(horizontal: padding, vertical: 6),
-          child: Row(children: [
-            Glyph(AppGlyph.rectangleStack, size: 16, color: c.caution),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(text,
-                  style: ds.text.footnoteStrong.copyWith(color: c.label)),
-            ),
-          ]),
+    // One element of its own, read right after the band (§5.8 order).
+    return Semantics(
+      container: true,
+      label: text,
+      excludeSemantics: true,
+      sortKey: const OrdinalSortKey(1),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.cautionWash,
+          border: Border(top: BorderSide(color: c.separator, width: 0.5)),
+        ),
+        child: ConstrainedBox(
+          constraints:
+              BoxConstraints(minHeight: stand ? DsSize.paceStand : DsSize.pace),
+          child: Padding(
+            padding: EdgeInsetsDirectional.symmetric(
+                horizontal: padding, vertical: 6),
+            child: Row(children: [
+              Glyph(AppGlyph.rectangleStack, size: 16, color: c.caution),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(text,
+                    style: ds.text.footnoteStrong.copyWith(color: c.label)),
+              ),
+            ]),
+          ),
         ),
       ),
     );
@@ -499,14 +518,19 @@ class DsChip extends StatelessWidget {
       return Text(text, style: ds.text.footnote.copyWith(color: c.label2));
     }
     final (fill, fg, glyph) = switch (kind) {
-      ChipKind.newIp => (c.cautionWash, c.caution, AppGlyph.triangleExclamation),
+      ChipKind.newIp => (
+          c.cautionWash,
+          c.caution,
+          AppGlyph.triangleExclamation
+        ),
       ChipKind.deniedBefore => (c.dangerWash, c.danger, AppGlyph.octagonX),
       _ => (c.successWash, c.success, AppGlyph.circleCheck),
     };
     return Container(
       constraints: const BoxConstraints(minHeight: DsSize.chip),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: fill, borderRadius: DsRadius.capsule(DsSize.chip)),
+      decoration: BoxDecoration(
+          color: fill, borderRadius: DsRadius.capsule(DsSize.chip)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Glyph(glyph, size: 12, color: fg, strokeWidth: 2),
         const SizedBox(width: 4),

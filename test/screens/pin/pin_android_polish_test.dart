@@ -23,21 +23,29 @@ Future<void> _tap(WidgetTester tester, String id) async {
   await tester.pump();
 }
 
+/// Opens a Learn row's page.
 Future<void> _expand(WidgetTester tester, String id) async {
   await _tap(tester, id);
+  await tester.pumpAndSettle();
+}
+
+/// Closes the open Learn page (its Done button).
+Future<void> _closeLearn(WidgetTester tester) async {
+  await tester.tap(find.text(l10n(tester).done).last);
   await tester.pumpAndSettle();
 }
 
 /// Ledger mode on the seed PIN 24 cached (abandon×11 about), one serial.
 Future<void> _ledgerKey(WidgetTester tester, String serial) async {
   await enterPin24(tester, seed: abandon12, nickname: 'yk-$serial-pins');
-  await _tap(tester, 'pin_tool_yubikey');
+  await openPinTool(tester, PinTool.yubikey);
   await tester.enterText(fieldById('yk_serials'), serial);
   await settleDerivation(tester);
 }
 
+/// The copy result, as the PIN area's message banner (no snack bars).
 Finder _snack(String text) =>
-    find.descendant(of: find.byType(SnackBar), matching: find.text(text));
+    find.descendant(of: byId('pin_copy_result'), matching: find.text(text));
 
 void main() {
   setUp(setPinPrefs);
@@ -187,13 +195,13 @@ void main() {
     await _expand(tester, 'pin24_threat_model');
     expect(note, findsOneWidget);
 
-    await _tap(tester, 'pin_tool_shift');
-    await tester.pumpAndSettle();
+    await _closeLearn(tester);
+    await openPinTool(tester, PinTool.pinShift);
     await _expand(tester, 'pin_shift_threat');
     expect(note, findsOneWidget);
 
-    await _tap(tester, 'pin_tool_yubikey');
-    await tester.pumpAndSettle();
+    await _closeLearn(tester);
+    await openPinTool(tester, PinTool.yubikey);
     await _expand(tester, 'yk_notes');
     expect(note, findsOneWidget);
   });

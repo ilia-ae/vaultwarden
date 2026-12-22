@@ -130,9 +130,13 @@ class TwoFactorMethodStep extends StatelessWidget {
               ? l.setupUi2faEmailHint
               : l.setupUi2faEmailHintTo(ltrIsolate(obscuredEmail!)),
           TwoFactorProvider.yubiKey => l.setupUi2faYubiHint,
-          TwoFactorProvider.recoveryCode => l.twoFactorProviderRecoveryCodeHint,
+          TwoFactorProvider.recoveryCode => l.setupUi2faRecoveryHint,
           _ => l.twoFactorNotSupported,
         };
+    // B21: a passkey or security key on the account is explained under the
+    // list; with nothing usable the caution line above says it instead.
+    final passkeyOffered = choices.any((id) =>
+        id == TwoFactorProvider.webAuthn || id == TwoFactorProvider.u2f);
 
     return SetupFrame(
       chrome: chrome,
@@ -170,6 +174,8 @@ class TwoFactorMethodStep extends StatelessWidget {
                   : null,
             ),
         ]),
+        if (passkeyOffered && !noneUsable)
+          SetupFooter(l.setupUi2faPasskeyFooter),
       ],
     );
   }
@@ -510,23 +516,28 @@ class _VerificationCodeStepState extends State<VerificationCodeStep> {
   Widget _input(BuildContext context, AppLocalizations l) {
     final onPage = SetupSurface.onPageOf(context);
     if (_kind == VerificationCodeKind.totp) {
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: DsCodeBoxes(
-          controller: _controller,
-          focusNode: _focus,
-          length: _kind.maxLength,
-          autofocus: true,
-          enabled: !_busy,
-          onPage: onPage,
-          error: _error,
-          // A rejected code clears the boxes; only typing clears its error.
-          onChanged: (v) {
-            if (v.isNotEmpty && _error != null) setState(() => _error = null);
-          },
-          onCompleted: (_) => _submit(),
-          semanticLabel: l.setupUi2faTotpHint,
-          semanticsIdentifier: 'input_totp',
+      // B22: the boxes sit 24 under the subhead (222 after 198), 8 more
+      // than the header's usual gap.
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(top: DsSize.s8),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: DsCodeBoxes(
+            controller: _controller,
+            focusNode: _focus,
+            length: _kind.maxLength,
+            autofocus: true,
+            enabled: !_busy,
+            onPage: onPage,
+            error: _error,
+            // A rejected code clears the boxes; only typing clears its error.
+            onChanged: (v) {
+              if (v.isNotEmpty && _error != null) setState(() => _error = null);
+            },
+            onCompleted: (_) => _submit(),
+            semanticLabel: l.setupUi2faTotpHint,
+            semanticsIdentifier: 'input_totp',
+          ),
         ),
       );
     }

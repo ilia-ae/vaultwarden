@@ -24,8 +24,16 @@ import 'package:vault_approver/services/settings_service.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/ui/home/home_state.dart';
 
+import 'package:vault_approver/pin_tools/ledger_pin24.dart' show bip39ToSeed;
+
 import '../screens/pin/pin_harness.dart'
-    show byId, fieldById, inlineRunner, mockPrivacyChannel;
+    show
+        abandon12,
+        byId,
+        fieldById,
+        inlineRunner,
+        mockPrivacyChannel,
+        settleDerivation;
 
 const _dir = String.fromEnvironment('SHOTS_DIR');
 
@@ -190,6 +198,9 @@ Future<void> _shot(WidgetTester tester, _Frame f, _Scene scene,
     addTearDown(tester.view.resetViewInsets);
   }
   await tester.pump(const Duration(milliseconds: 600));
+  // One more frame: the caret's scroll into view (a post-frame callback of
+  // the keyboard's metrics change) is painted only by the next frame.
+  await tester.pump();
   final boundary =
       key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   await tester.runAsync(() async {
@@ -211,6 +222,99 @@ Future<void> _reveal(WidgetTester tester) async {
   }
 }
 
+/// Taps [id] if it is there and lets its sheet come up.
+Future<void> _tapSettle(WidgetTester tester, String id) async {
+  final target = byId(id);
+  if (target.evaluate().isEmpty) return;
+  await tester.tap(target.first);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
+}
+
+/// PIN Shift's "Saved vectors" sheet.
+Future<void> _shiftSaved(WidgetTester tester) =>
+    _tapSettle(tester, 'pin_shift_saved');
+
+/// PIN Shift's add form (from the sheet).
+Future<void> _shiftForm(WidgetTester tester) async {
+  await _shiftSaved(tester);
+  await _tapSettle(tester, 'pin_shift_add');
+}
+
+/// PIN Shift's per-digit breakdown, base PIN and vector shown.
+Future<void> _shiftBreakdown(WidgetTester tester) async {
+  await _reveal(tester);
+  await _tapSettle(tester, 'pin_shift_reveal');
+  await _tapSettle(tester, 'pin_shift_breakdown');
+}
+
+/// PIN 24 with the PIN shown and the full password on (the Mode box in
+/// view).
+Future<void> _pin24Revealed(WidgetTester tester) async {
+  await _reveal(tester);
+  await tester.ensureVisible(byId('pin24_show_full'));
+  await tester.pump();
+  await tester.tap(byId('pin24_show_full'));
+  await tester.pump();
+}
+
+/// PIN 24 in Password mode, the charsets in view.
+Future<void> _pin24Password(WidgetTester tester) async {
+  await tester.ensureVisible(byId('pin24_mode_password'));
+  await tester.pump();
+  await tester.tap(byId('pin24_mode_password'));
+  await tester.pump(const Duration(milliseconds: 600));
+  await _reveal(tester);
+  await tester.ensureVisible(byId('pin24_cs_specials'));
+  await tester.pump();
+}
+
+/// PIN 24 scrolled to its end: wipe rows and LEARN.
+Future<void> _pin24End(WidgetTester tester) async {
+  await tester.ensureVisible(byId('pin24_selftest'));
+  await tester.pump();
+}
+
+/// YubiKey as on B14: a seed cached by PIN 24 (the public all-zero test
+/// phrase), the two demo serials (DESIGN.md §7), one value shown.
+Future<void> _yubikeyValues(WidgetTester tester) async {
+  final container =
+      ProviderScope.containerOf(tester.element(find.byType(HomeShell)));
+  container.read(pinSessionProvider).seed.store(
+      PinSeedCache.keyFor(abandon12, ''), bip39ToSeed(abandon12),
+      wordCount: 12);
+  await tester.pump();
+  await tester.enterText(fieldById('yk_serials'), '31415926, 27182818');
+  await settleDerivation(tester);
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  final reveal = byId('yk_reveal_31415926_23');
+  if (reveal.evaluate().isNotEmpty) {
+    await tester.ensureVisible(reveal);
+    await tester.tap(reveal);
+    await tester.pump();
+  }
+  await tester.pump(const Duration(milliseconds: 400));
+  // Back to the top, as on the board.
+  final scrollables = find.byType(Scrollable);
+  for (final e in scrollables.evaluate()) {
+    final state = (e as StatefulElement).state as ScrollableState;
+    if (state.position.pixels != 0) state.position.jumpTo(0);
+  }
+  await tester.pump();
+}
+
+/// Legacy mask with a mask and a string entered, the output shown.
+Future<void> _legacyValues(WidgetTester tester) async {
+  await tester.enterText(fieldById('legacy_mask_mask'), '24681357');
+  await tester.enterText(
+      fieldById('legacy_mask_input'), 'ABCDEFGHIJKLMNOPQRST');
+  await tester.pump();
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  await _reveal(tester);
+}
+
 void main() {
   setUpAll(() async {
     if (_dir.isNotEmpty) await _loadFonts();
@@ -220,10 +324,20 @@ void main() {
     (name: 'tools', tool: null, demoFill: false, keyboard: false, focus: null, act: null),
     (name: 'shift', tool: 'pinShift', demoFill: true, keyboard: false, focus: null, act: _reveal),
     (name: 'shift-keyboard', tool: 'pinShift', demoFill: true, keyboard: true, focus: 'pin_shift_vector', act: null),
+    (name: 'shift-saved', tool: 'pinShift', demoFill: true, keyboard: false, focus: null, act: _shiftSaved),
+    (name: 'shift-form', tool: 'pinShift', demoFill: true, keyboard: false, focus: null, act: _shiftForm),
+    (name: 'shift-breakdown', tool: 'pinShift', demoFill: true, keyboard: false, focus: null, act: _shiftBreakdown),
     (name: 'pin24', tool: 'pin24', demoFill: true, keyboard: false, focus: null, act: null),
     (name: 'pin24-keyboard', tool: 'pin24', demoFill: true, keyboard: true, focus: 'pin24_nickname', act: null),
+    (name: 'pin24-revealed', tool: 'pin24', demoFill: true, keyboard: false, focus: null, act: _pin24Revealed),
+    (name: 'pin24-password', tool: 'pin24', demoFill: true, keyboard: false, focus: null, act: _pin24Password),
+    (name: 'pin24-end', tool: 'pin24', demoFill: true, keyboard: false, focus: null, act: _pin24End),
     (name: 'yubikey', tool: 'yubikey', demoFill: false, keyboard: false, focus: null, act: null),
     (name: 'legacy', tool: 'legacyMask', demoFill: false, keyboard: false, focus: null, act: null),
+    (name: 'yubikey-values', tool: 'yubikey', demoFill: false, keyboard: false, focus: null, act: _yubikeyValues),
+    (name: 'yubikey-keyboard', tool: 'yubikey', demoFill: false, keyboard: true, focus: 'yk_serials', act: _yubikeyValues),
+    (name: 'legacy-values', tool: 'legacyMask', demoFill: false, keyboard: false, focus: null, act: _legacyValues),
+    (name: 'legacy-keyboard', tool: 'legacyMask', demoFill: false, keyboard: true, focus: 'legacy_mask_input', act: _legacyValues),
   ];
 
   for (final f in [_phone, _cover, _spread, _stand, _desk]) {

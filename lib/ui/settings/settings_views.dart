@@ -17,6 +17,7 @@ import '../../models/server_environment.dart';
 import '../../providers/service_providers.dart';
 import '../../providers/session_provider.dart';
 import '../../services/biometric_service.dart' show BiometricAlerts;
+import '../../services/client_cert_service.dart' show ClientCertificateInfo;
 import '../../services/duo_geometry.dart';
 import '../../services/live_activity_service.dart';
 import '../../services/settings_sync.dart';
@@ -25,10 +26,13 @@ import '../../utils/error_formatter.dart' show describeCloudSyncError;
 import '../../widgets/client_cert_section.dart';
 import '../../widgets/cloud_account_delete_button.dart';
 import '../frame.dart';
+import '../home/home_state.dart' show ownerCheckPendingProvider;
 import '../kit/controls.dart';
+import '../kit/faces.dart' show AppMark;
 import '../kit/overlays.dart';
 import '../kit/rows.dart';
 import '../kit/surface.dart';
+import '../pin/pin_settings.dart';
 import '../requests/request_view.dart';
 
 /// Desk keep-awake (local only, off by default; A1 #11).
@@ -52,6 +56,75 @@ String settingsTitle(AppLocalizations l, String id) => switch (id) {
       'language' => l.setLanguage,
       _ => l.tabSettings,
     };
+
+/// The categories of the spread's left page (§5.16).
+const _categories = {'security', 'requests', 'appearance', 'sync', 'pinTools', 'about', 'account'};
+
+/// Whether [id] is a category page (not a picker pushed from one).
+bool isSettingsCategory(String id) => _categories.contains(id);
+
+/// The category a page belongs to: a picker keeps its category marked on
+/// the spread (R13, B45).
+String settingsCategoryOf(String id) => switch (id) {
+      'autoLock' => 'security',
+      'poll' => 'requests',
+      'theme' || 'language' => 'appearance',
+      _ => id,
+    };
+
+/// Stand / Desk: where the fold band lies in the view (from its top).
+typedef SettingsStandSplit = ({double foldTop, double foldBottom});
+
+/// R8 on Stand / Desk: [top] scrolls above the fold band, [bottom] below
+/// it, so no row or text is ever inside the band.
+Widget _standSplitView(SettingsStandSplit split, EdgeInsets padding,
+        List<Widget> top, List<Widget> bottom) =>
+    Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: split.foldTop,
+        child: ListView(
+            padding: padding.copyWith(bottom: DsSize.s16), children: top),
+      ),
+      SizedBox(height: split.foldBottom - split.foldTop),
+      Expanded(
+        child: ListView(
+            padding: padding.copyWith(top: DsSize.s16), children: bottom),
+      ),
+    ]);
+
+/// A stored client certificate that is still valid for [url] (the account
+/// card says "Certificate valid" only then, B16).
+final _certValidProvider =
+    FutureProvider.autoDispose.family<bool, String>((ref, url) async {
+  final service = ref.watch(clientCertServiceProvider);
+  final ClientCertificateInfo? info = await service.info(url);
+  if (info == null) return false;
+  final end = info.notAfter;
+  return end == null || end.isAfter(DateTime.now().toUtc());
+});
+
+/// The server as the user typed it: host, and the port when it is not the
+/// scheme's default ("vault.example.com:2053").
+String serverLabel(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.host.isEmpty) return url;
+  return u.hasPort ? '${u.host}:${u.port}' : u.host;
+}
+
+/// "Box on ground, rule on page" (§5.15): the spread's right page shows
+/// its groups as ruled rows at the content edge (B45); elsewhere a box.
+Widget _box(bool onPage, List<Widget> rows) =>
+    onPage ? RuledRows(children: rows) : InsetBox(children: rows);
+
+/// A row's inner padding: none on page (the text starts at the content
+/// left, B45), 16 inside a box.
+EdgeInsetsDirectional _rowPadFor(bool onPage) => onPage
+    ? EdgeInsetsDirectional.zero
+    : const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s16);
+
+/// A footer under its group: at the content left on page, 16 in on ground.
+Widget _footer(bool onPage, String text) =>
+    SectionFooter(text, inset: onPage ? 0 : DsSize.s16);
 
 String timeoutLabel(AppLocalizations l, int s) => switch (s) {
       0 => l.timeoutImmediately,
@@ -99,8 +172,11 @@ Future<bool> _confirmTurnOff(BuildContext context, WidgetRef ref,
   if (demoActive || ref.read(runtimeDemoScopeProvider)) return true;
   _turnOffPending = true;
   final biometric = ref.read(biometricServiceProvider);
+  final pending = ref.read(ownerCheckPendingProvider.notifier);
   try {
     if (!await biometric.isDeviceSupported()) return true;
+    // §5.24: the shell shows the Touch ID cue while the owner is asked.
+    pending.state = true;
     return await biometric.authenticateOwner(
       reason: l.securityTurnOffReason,
       alerts: BiometricAlerts(lockedOut: l.biometricLockedOutAlert, ok: l.ok),
@@ -109,6 +185,7 @@ Future<bool> _confirmTurnOff(BuildContext context, WidgetRef ref,
     return false;
   } finally {
     _turnOffPending = false;
+    if (pending.mounted) pending.state = false;
   }
 }
 
@@ -136,6 +213,7 @@ class SettingsRootView extends ConsumerWidget {
     required this.frame,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 24),
     this.selectedCategory,
+    this.standSplit,
   });
 
   final void Function(String id) onOpen;
@@ -145,21 +223,14 @@ class SettingsRootView extends ConsumerWidget {
   /// Spread: the category shown on the right page.
   final String? selectedCategory;
 
+  /// Stand / Desk: the fold band to keep clear (R8).
+  final SettingsStandSplit? standSplit;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
-    final session = ref.watch(sessionProvider).valueOrNull;
-    final email = session?.email ?? '';
-    final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
-    final account = AccountRow(
-      initial: email.isEmpty ? '?' : email.characters.first.toUpperCase(),
-      email: email,
-      subtitle: '${ltr(host)} · ${l.setCertValid}',
-      compact: frame == UiFrame.cover || frame == UiFrame.spread,
-      identifier: 'text_server_info',
-      onTap: () => onOpen('account'),
-    );
+    final account = _accountCard(context, ref, l, frame, onOpen);
 
     if (frame == UiFrame.spread) {
       Widget cat(String id, AppGlyph g) => CategoryRow(
@@ -192,10 +263,14 @@ class SettingsRootView extends ConsumerWidget {
       ]);
     }
 
-    return ListView(padding: padding, children: [
+    // B16: account; SECURITY; REQUESTS; APPEARANCE; SYNC; PIN TOOLS; About;
+    // Log out.
+    final head = [
       InsetBox(children: [account]),
       ..._securityGroup(context, ref, l, onOpen),
-      ..._requestsGroup(context, ref, l, onOpen),
+    ];
+    final rest = [
+      ..._requestsGroup(context, ref, l, onOpen, frame: frame),
       ..._appearanceGroup(context, ref, l, onOpen),
       if (firebaseReady) ...[
         const SizedBox(height: 24),
@@ -211,8 +286,10 @@ class SettingsRootView extends ConsumerWidget {
         ]),
       ],
       const SizedBox(height: 24),
+      SectionHeader(l.setPinTools),
+      const PinToolsSettings(),
+      const SizedBox(height: 24),
       InsetBox(children: [
-        NavRow(label: l.setPinTools, onTap: () => onOpen('pinTools')),
         NavRow(label: l.setAbout, onTap: () => onOpen('about')),
       ]),
       const SizedBox(height: 24),
@@ -222,13 +299,45 @@ class SettingsRootView extends ConsumerWidget {
             identifier: 'btn_logout',
             onTap: () => confirmLogout(context, ref)),
       ]),
-    ]);
+    ];
+    final split = standSplit;
+    if (split != null) return _standSplitView(split, padding, head, rest);
+    return ListView(padding: padding, children: [...head, ...rest]);
   }
+}
+
+/// The account card (§5.16, B16): email, server and the certificate's
+/// real state ("Certificate valid" only for a stored, unexpired one).
+Widget _accountCard(BuildContext context, WidgetRef ref, AppLocalizations l,
+    UiFrame frame, void Function(String) onOpen) {
+  final session = ref.watch(sessionProvider).valueOrNull;
+  final email = session?.email ?? '';
+  final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
+  var certValid = false;
+  if (session != null && !demoActive) {
+    try {
+      final env = session.environment;
+      if (!env.isCloud) {
+        certValid =
+            ref.watch(_certValidProvider(env.baseUrl)).valueOrNull ?? false;
+      }
+    } on FormatException {
+      certValid = false;
+    }
+  }
+  return AccountRow(
+    initial: email.isEmpty ? '?' : email.characters.first.toUpperCase(),
+    email: email,
+    subtitle: certValid ? '${ltr(host)} · ${l.setCertValid}' : ltr(host),
+    compact: frame == UiFrame.cover || frame == UiFrame.spread,
+    identifier: 'text_server_info',
+    onTap: () => onOpen('account'),
+  );
 }
 
 List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
     AppLocalizations l, void Function(String) onOpen,
-    {bool header = true}) {
+    {bool header = true, UiFrame? frame, bool onPage = false}) {
   final kind = ref.watch(biometricKindProvider);
   final method = kind.label(l);
   final methodStart = kind.labelStart(l);
@@ -236,8 +345,9 @@ List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
   final hinge = _hasHinge(ref);
   return [
     if (header) ...[const SizedBox(height: 24), SectionHeader(l.setSecurity)],
-    InsetBox(children: [
+    _box(onPage, [
       SwitchRow(
+        padding: _rowPadFor(onPage),
         label: l.setApproveWith(methodStart),
         value: approveBio,
         weakened: !approveBio,
@@ -253,6 +363,7 @@ List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
         },
       ),
       ValueRow(
+        padding: _rowPadFor(onPage),
         label: l.setAutoLock,
         value: timeoutLabel(l, ref.watch(lockTimeoutProvider)),
         weakened: ref.watch(lockTimeoutProvider) == -1,
@@ -261,6 +372,7 @@ List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
       ),
       if (hinge) ...[
         SwitchRow(
+        padding: _rowPadFor(onPage),
           label: l.setLockClosed,
           value: ref.watch(lockOnFoldProvider),
           identifier: 'setting_lock_on_fold',
@@ -274,12 +386,14 @@ List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
           },
         ),
         SwitchRow(
+        padding: _rowPadFor(onPage),
           label: l.setWipeClosed,
           value: ref.watch(wipePinOnFoldProvider),
           identifier: 'setting_wipe_pin_on_fold',
           onChanged: (v) => ref.read(wipePinOnFoldProvider.notifier).state = v,
         ),
         SwitchRow(
+        padding: _rowPadFor(onPage),
           label: l.setDeskAwake,
           value: ref.watch(deskKeepAwakeProvider),
           identifier: 'setting_desk_awake',
@@ -290,48 +404,60 @@ List<Widget> _securityGroup(BuildContext context, WidgetRef ref,
         ),
       ],
     ]),
-    SectionFooter(approveBio ? l.setApproveFooter : l.setWeakened),
+    // B16 / B37: "Asked right before each approval."; B45 (the spread's
+    // Security page) names the method.
+    _footer(onPage, approveBio
+        ? (frame == UiFrame.spread
+            ? l.setApproveFooterMethod(methodStart)
+            : l.setApproveFooter)
+        : l.setWeakened),
   ];
 }
 
 List<Widget> _requestsGroup(BuildContext context, WidgetRef ref,
     AppLocalizations l, void Function(String) onOpen,
-    {bool header = true}) {
+    {bool header = true, UiFrame? frame, bool onPage = false}) {
+  final poll = pollLabel(l, ref.watch(pollIntervalProvider));
   final laSupported = ref.watch(liveActivitySupportedProvider).valueOrNull ?? false;
   return [
     if (header) ...[const SizedBox(height: 24), SectionHeader(l.setRequests)],
-    InsetBox(children: [
+    _box(onPage, [
       ValueRow(
+        padding: _rowPadFor(onPage),
         label: l.setCheckRequests,
-        value: l.setEvery(pollLabel(l, ref.watch(pollIntervalProvider))),
+        // B37: the cover's narrow row says "15 s"; elsewhere "Every 15 s".
+        value: frame == UiFrame.cover ? poll : l.setEvery(poll),
         identifier: 'setting_poll',
         onTap: () => onOpen('poll'),
       ),
       if (laSupported)
         SwitchRow(
+        padding: _rowPadFor(onPage),
           label: l.setLiveActivity,
           value: ref.watch(liveActivitiesEnabledProvider),
           identifier: 'setting_live_activity',
           onChanged: (v) => ref.read(liveActivitiesEnabledProvider.notifier).set(v),
         ),
     ]),
-    if (laSupported) SectionFooter(l.setLiveActivityFooter),
+    if (laSupported) _footer(onPage, l.setLiveActivityFooter),
   ];
 }
 
 List<Widget> _appearanceGroup(BuildContext context, WidgetRef ref,
     AppLocalizations l, void Function(String) onOpen,
-    {bool header = true}) {
+    {bool header = true, bool onPage = false}) {
   return [
     if (header) ...[const SizedBox(height: 24), SectionHeader(l.setAppearance)],
-    InsetBox(children: [
+    _box(onPage, [
       ValueRow(
+        padding: _rowPadFor(onPage),
         label: l.setTheme,
         value: themeLabel(l, ref.watch(themeModeProvider)),
         identifier: 'setting_theme',
         onTap: () => onOpen('theme'),
       ),
       ValueRow(
+        padding: _rowPadFor(onPage),
         label: l.setLanguage,
         value: languageLabel(l, ref.watch(localeProvider)),
         identifier: 'setting_language',
@@ -351,6 +477,8 @@ class SettingsDetailView extends ConsumerWidget {
     required this.onDone,
     required this.frame,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 24),
+    this.onBack,
+    this.standSplit,
   });
 
   final String id;
@@ -359,16 +487,40 @@ class SettingsDetailView extends ConsumerWidget {
   final UiFrame frame;
   final EdgeInsets padding;
 
+  /// Spread: a pushed picker's Back, in the page's own header (§4.3, B43).
+  final VoidCallback? onBack;
+
+  /// Stand / Desk: the fold band to keep clear (R8): the page scrolls in
+  /// the part above it.
+  final SettingsStandSplit? standSplit;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
     final spread = frame == UiFrame.spread;
+    final back = onBack;
+    final heading = Semantics(
+        header: true,
+        child: Text(settingsTitle(l, id), style: ds.text.title3));
     final title = spread
         ? [
-            Semantics(
-                header: true,
-                child: Text(settingsTitle(l, id), style: ds.text.title3)),
+            if (back == null)
+              heading
+            else
+              SizedBox(
+                height: DsSize.glassCircle,
+                child: Row(children: [
+                  GlassCircle(
+                    glyph: AppGlyph.chevronBackward,
+                    semanticLabel: l.stripBack,
+                    semanticsIdentifier: 'btn_back',
+                    onPressed: back,
+                  ),
+                  const SizedBox(width: DsSize.s12),
+                  Expanded(child: heading),
+                ]),
+              ),
             const SizedBox(height: 16),
           ]
         : const <Widget>[];
@@ -376,12 +528,17 @@ class SettingsDetailView extends ConsumerWidget {
     List<Widget> picker<T>(List<({T value, String label})> options, T current,
         void Function(T) set, {T? weakened}) {
       return [
-        InsetBox(children: [
+        _box(spread, [
           for (final o in options)
             OptionRow(
+              padding: _rowPadFor(spread),
               label: o.label,
               chosen: o.value == current,
               identifier: 'option_${o.value}',
+              // §8.3 "Never ▲": the choice that weakens a protection is
+              // marked before it is made (the footer words it once chosen;
+              // the row's name stays the option's own).
+              weakened: weakened != null && o.value == weakened,
               onTap: () => set(o.value),
             ),
         ]),
@@ -389,16 +546,23 @@ class SettingsDetailView extends ConsumerWidget {
     }
 
     final children = switch (id) {
-      'security' => _securityGroup(context, ref, l, onOpen, header: false),
-      'requests' => _requestsGroup(context, ref, l, onOpen, header: false),
-      'appearance' => _appearanceGroup(context, ref, l, onOpen, header: false),
+      'security' =>
+        _securityGroup(context, ref, l, onOpen,
+            header: false, frame: frame, onPage: spread),
+      'requests' =>
+        _requestsGroup(context, ref, l, onOpen,
+            header: false, frame: frame, onPage: spread),
+      'appearance' => _appearanceGroup(context, ref, l, onOpen,
+          header: false, onPage: spread),
       'autoLock' => [
           ...picker<int>([
             for (final s in const [0, 15, 60, 300, 900, -1])
               (value: s, label: timeoutLabel(l, s)),
           ], ref.watch(lockTimeoutProvider),
-              (v) => ref.read(lockTimeoutProvider.notifier).state = v),
-          if (ref.watch(lockTimeoutProvider) == -1) SectionFooter(l.setWeakened),
+              (v) => ref.read(lockTimeoutProvider.notifier).state = v,
+              weakened: -1),
+          if (ref.watch(lockTimeoutProvider) == -1)
+            _footer(spread, l.setWeakened),
         ],
       'poll' => picker<int>([
           for (final s in const [5, 15, 30, 60]) (value: s, label: pollLabel(l, s)),
@@ -412,20 +576,22 @@ class SettingsDetailView extends ConsumerWidget {
             (v) => ref.read(themeModeProvider.notifier).state = v),
       'language' => picker<Locale?>(appLanguageOptions(l),
           ref.watch(localeProvider), (v) => ref.read(localeProvider.notifier).state = v),
-      'account' => _account(context, ref, l),
-      'sync' => [const _SyncPage()],
-      'about' => [const _About()],
-      'pinTools' => [
-          InsetBox(children: [
-            InfoRow(label: l.pinToolsTitle, value: ''),
-          ]),
-        ],
+      'account' => _account(context, ref, l, onPage: spread),
+      'sync' => [_SyncPage(onPage: spread)],
+      'about' => [_About(onPage: spread)],
+      // B16 "PIN TOOLS", RD-62: the PIN preferences ("Show legacy tools").
+      'pinTools' => [PinToolsSettings(onPage: spread)],
       _ => const <Widget>[],
     };
+    final split = standSplit;
+    if (split != null) {
+      return _standSplitView(split, padding, children, const []);
+    }
     return ListView(padding: padding, children: [...title, ...children]);
   }
 
-  List<Widget> _account(BuildContext context, WidgetRef ref, AppLocalizations l) {
+  List<Widget> _account(BuildContext context, WidgetRef ref, AppLocalizations l,
+      {bool onPage = false}) {
     final session = ref.watch(sessionProvider).valueOrNull;
     if (session == null) return const [];
     ServerEnvironment? env;
@@ -435,11 +601,15 @@ class SettingsDetailView extends ConsumerWidget {
       env = null;
     }
     return [
-      InsetBox(children: [
+      _box(onPage, [
         InfoRow(
+            padding: _rowPadFor(onPage),
             label: l.setServer,
-            value: env == null ? session.serverUrl : Uri.parse(env.baseUrl).host),
-        InfoRow(label: l.setAccount, value: session.email),
+            value: serverLabel(env == null ? session.serverUrl : env.baseUrl)),
+        InfoRow(
+            padding: _rowPadFor(onPage),
+            label: l.setAccount,
+            value: session.email),
       ]),
       if (env != null && !env.isCloud && !demoActive) ...[
         const SizedBox(height: 24),
@@ -447,8 +617,9 @@ class SettingsDetailView extends ConsumerWidget {
         ClientCertificateSection(serverUrl: env.baseUrl),
       ],
       const SizedBox(height: 24),
-      InsetBox(children: [
+      _box(onPage, [
         DestructiveRow(
+            padding: _rowPadFor(onPage),
             label: l.setLogout,
             identifier: 'btn_logout',
             onTap: () => confirmLogout(context, ref)),
@@ -458,7 +629,9 @@ class SettingsDetailView extends ConsumerWidget {
 }
 
 class _About extends StatelessWidget {
-  const _About();
+  const _About({this.onPage = false});
+
+  final bool onPage;
 
   @override
   Widget build(BuildContext context) {
@@ -469,12 +642,20 @@ class _About extends StatelessWidget {
         final v = snap.data == null
             ? ''
             : '${snap.data!.version} (${snap.data!.buildNumber})';
-        return InsetBox(children: [
-          InfoRow(label: l.setVersion, value: v),
-          NavRow(
-            label: l.setLicenses,
-            onTap: () => showLicensePage(context: context, applicationVersion: v),
-          ),
+        // §3.10: the app mark on About.
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          AppMark(size: 56, semanticLabel: l.appTitle),
+          const SizedBox(height: DsSize.s16),
+          _box(onPage, [
+            InfoRow(
+                padding: _rowPadFor(onPage), label: l.setVersion, value: v),
+            NavRow(
+              padding: _rowPadFor(onPage),
+              label: l.setLicenses,
+              onTap: () =>
+                  showLicensePage(context: context, applicationVersion: v),
+            ),
+          ]),
         ]);
       },
     );
@@ -484,7 +665,9 @@ class _About extends StatelessWidget {
 /// Settings sync (Firebase): sign in with Google / Apple, link Apple, sign
 /// out, delete the sync account. Results are a line under the buttons.
 class _SyncPage extends ConsumerStatefulWidget {
-  const _SyncPage();
+  const _SyncPage({this.onPage = false});
+
+  final bool onPage;
 
   @override
   ConsumerState<_SyncPage> createState() => _SyncPageState();
@@ -542,15 +725,22 @@ class _SyncPageState extends ConsumerState<_SyncPage> {
             label: l.cloudSyncSignOut,
             expand: true,
             onPressed: () => auth.signOut()),
-        const CloudAccountDeleteButton(),
+        CloudAccountDeleteButton(
+            onResult: (line) {
+              if (mounted) setState(() => _result = line);
+            }),
       ],
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (user != null)
-        InsetBox(children: [
-          InfoRow(label: l.setAccount, value: user.email ?? user.displayName ?? ''),
+        _box(widget.onPage, [
+          InfoRow(
+              padding: _rowPadFor(widget.onPage),
+              label: l.setAccount,
+              value: user.email ?? user.displayName ?? ''),
         ]),
-      SectionFooter(user == null ? l.cloudSyncSignedOutHint : l.cloudSyncSignedInHint),
+      _footer(widget.onPage,
+          user == null ? l.cloudSyncSignedOutHint : l.cloudSyncSignedInHint),
       const SizedBox(height: 16),
       for (var i = 0; i < buttons.length; i++) ...[
         if (i > 0) const SizedBox(height: 12),

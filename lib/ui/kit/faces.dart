@@ -23,6 +23,7 @@ class StatusFace extends StatelessWidget {
     this.subtitle,
     this.footnote,
     this.action,
+    this.measure = DsNavSize.faceMeasure,
   });
 
   /// A 48 pt `SignalTile` or `GlyphTile`.
@@ -39,6 +40,10 @@ class StatusFace extends StatelessWidget {
 
   /// A button (Retry, Unlock) or a column of them.
   final Widget? action;
+
+  /// The subtitle's widest line (§5.23 mockups: 330); the Stand's read zone
+  /// gives it the zone's width (B51: one line).
+  final double measure;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +62,7 @@ class StatusFace extends StatelessWidget {
         if (subtitle != null) ...[
           const SizedBox(height: 4),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: DsNavSize.faceMeasure),
+            constraints: BoxConstraints(maxWidth: measure),
             child: Text(subtitle!,
                 style: ds.text.subhead.copyWith(color: c.label2)),
           ),
@@ -148,15 +153,42 @@ class LockSkeleton extends StatelessWidget {
   /// Compact (iPhone, Duo cover): status header bars, a banner block and a
   /// box of three request rows. [top] is below the top safe inset (PH 8,
   /// OUT 12).
-  const LockSkeleton.requests({super.key, this.top = 8}) : _split = false;
+  const LockSkeleton.requests({super.key, this.top = 8})
+      : _split = false,
+        _half = null,
+        title = true;
 
   /// The spread: the request list on the left page (ground), Verify bars on
   /// the right page (page). The halves are physical (left list, right page)
   /// in every locale.
-  const LockSkeleton.split({super.key, this.top = 0}) : _split = true;
+  const LockSkeleton.split({super.key, this.top = 0})
+      : _split = true,
+        _half = null,
+        title = true;
+
+  /// One page of the inner display, laid out by the caller in its own rect
+  /// (spread: left / right of the fold; Stand: under / above it): the list
+  /// on ground ([LockSkeleton.listPage]) or the Verify bars on page
+  /// ([LockSkeleton.verifyPage]). [title] false leaves the list's title bar
+  /// to the caller (it keys it).
+  const LockSkeleton.listPage({super.key, this.top = 0, this.title = true})
+      : _split = false,
+        _half = _Half.list;
+  const LockSkeleton.verifyPage({super.key, this.top = 0})
+      : _split = false,
+        _half = _Half.verify,
+        title = true;
 
   final double top;
   final bool _split;
+  final _Half? _half;
+
+  /// The list page draws its title bar.
+  final bool title;
+
+  /// The list page's title bar (x 20 on its page, y 20, 120×16): the shell
+  /// keys it where the page title is.
+  static const Rect titleBar = Rect.fromLTWH(20, 20, 120, 16);
 
   static const double _inf = double.infinity;
 
@@ -176,8 +208,8 @@ class LockSkeleton extends StatelessWidget {
       ];
 
   /// The spread's left page (INL lock board), inset 20.
-  static List<_Block> _leftPage() => [
-        _b(0, 20, 120, 16),
+  static List<_Block> _leftPage({bool title = true}) => [
+        if (title) _b(0, 20, 120, 16),
         _b(0, 49, 260, 12),
         _b(0, 73, 200, 12),
         _b(0, 103, _inf, 64, r: DsRadius.boxAll),
@@ -241,6 +273,46 @@ class LockSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Ds.of(context).colors;
     final safeTop = MediaQuery.paddingOf(context).top;
+    switch (_half) {
+      case _Half.list:
+        return ColoredBox(
+          color: c.ground,
+          child: LayoutBuilder(
+            builder: (context, box) => _paint(context, _leftPage(title: title),
+                width: box.maxWidth,
+                inset: EdgeInsetsDirectional.fromSTEB(20, top, 20, 0)),
+          ),
+        );
+      case _Half.verify:
+        // The page is physical (Verify keeps 36 from the fold, 16 from the
+        // strip in every locale), so its bars are laid out left to right.
+        return ColoredBox(
+          color: c.page,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: LayoutBuilder(builder: (context, box) {
+            final w = box.maxWidth;
+            return Stack(clipBehavior: Clip.hardEdge, children: [
+              // The band, clear of the fold band on the page's start side.
+              PositionedDirectional(
+                start: DsSize.foldClear,
+                end: 0,
+                top: top,
+                height: DsSize.band,
+                child: ColoredBox(color: c.control),
+              ),
+              Positioned.fill(
+                child: _paint(context, _rightPage(w - 52),
+                    width: w,
+                    inset: EdgeInsetsDirectional.fromSTEB(36, top, 16, 20)),
+              ),
+            ]);
+            }),
+          ),
+        );
+      case null:
+        break;
+    }
     if (!_split) {
       return ColoredBox(
         color: c.ground,
@@ -294,6 +366,8 @@ class LockSkeleton extends StatelessWidget {
     );
   }
 }
+
+enum _Half { list, verify }
 
 /// The lock veil (§5.25): [skeleton] blurred, a full overlay of the ground
 /// colour at 88 %, then [child] (mark, title, count line, button) on top.

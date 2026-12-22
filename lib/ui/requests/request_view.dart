@@ -12,6 +12,7 @@ import '../../models/risk.dart';
 import '../../providers/service_providers.dart';
 import '../../services/duo_geometry.dart';
 import '../../theme/ds.dart';
+import '../../utils/error_formatter.dart';
 import '../../widgets/device_icon.dart';
 import '../kit/signal.dart';
 
@@ -108,12 +109,12 @@ String deviceTitle(AppLocalizations l, String type, [int? typeValue]) {
     DeviceKind.desktop => join(l.devDesktop, os()),
     DeviceKind.cli => join(l.devCli, os()),
     DeviceKind.ios => join(
-        type.toLowerCase().contains('ipad') ? 'iPad' : 'iPhone', l.devBitwardenApp),
+        type.toLowerCase().contains('ipad') ? 'iPad' : 'iPhone',
+        l.devBitwardenApp),
     DeviceKind.android => join('Android', l.devBitwardenApp),
     DeviceKind.server => l.devServer,
-    DeviceKind.unknown => type.trim().isEmpty || type == 'Unknown'
-        ? l.devUnknown
-        : type.trim(),
+    DeviceKind.unknown =>
+      type.trim().isEmpty || type == 'Unknown' ? l.devUnknown : type.trim(),
   };
 }
 
@@ -125,15 +126,29 @@ String? _osFromName(String name) {
   return null;
 }
 
-/// The device glyph (always monochrome label2, §3.2).
+/// The device glyph (always monochrome label2, §3.2): phones, the desktop
+/// apps, and a browser or extension on Windows (§7: "Firefox · Windows" is
+/// `desktopcomputer`) are what they are; everything else, a Mac browser
+/// included, is a laptop.
 AppGlyph deviceGlyph(String type, [int? typeValue]) {
   final d = describeDevice(type, typeValue);
+  final windows = (d.os ?? _osOf(type)) == DesktopOs.windows;
   return switch (d.kind) {
     DeviceKind.ios || DeviceKind.android => AppGlyph.iphone,
     DeviceKind.desktop => AppGlyph.desktopcomputer,
+    DeviceKind.browser ||
+    DeviceKind.extension when windows =>
+      AppGlyph.desktopcomputer,
     _ => AppGlyph.laptopcomputer,
   };
 }
+
+DesktopOs? _osOf(String name) => switch (_osFromName(name)) {
+      'Windows' => DesktopOs.windows,
+      'macOS' => DesktopOs.macos,
+      'Linux' => DesktopOs.linux,
+      _ => null,
+    };
 
 /// The signal tile kind of a level.
 SignalKind tileFor(RiskLevel level) => switch (level) {
@@ -154,13 +169,18 @@ BandLevel bandFor(RiskLevel level) => switch (level) {
     AppLocalizations l, RequestSignal s, DateTime now, Locale locale) {
   switch (s.level) {
     case RiskLevel.seenBefore:
-      return (word: l.bandSeenBefore, reason: l.bandSeenReason(s.trust.approvals));
+      return (
+        word: l.bandSeenBefore,
+        reason: l.bandSeenReasonN(s.trust.approvals)
+      );
     case RiskLevel.newIp:
       return (word: l.bandNewIp, reason: l.bandNewReason);
     case RiskLevel.unknownIp:
       return (
         word: l.bandUnknownIp,
-        reason: s.gap == IpGap.internal ? l.bandInternalReason : l.bandMissingReason,
+        reason: s.gap == IpGap.internal
+            ? l.bandInternalReason
+            : l.bandMissingReason,
       );
     case RiskLevel.deniedBefore:
       final at = s.trust.lastDenied;
@@ -182,24 +202,57 @@ BandLevel bandFor(RiskLevel level) => switch (level) {
 /// The row chip of a level (§5.12).
 ({ChipKind kind, String text}) chipFor(AppLocalizations l, RiskLevel level) =>
     switch (level) {
-      RiskLevel.seenBefore => (kind: ChipKind.seenBefore, text: l.chipSeenBefore),
+      RiskLevel.seenBefore => (
+          kind: ChipKind.seenBefore,
+          text: l.chipSeenBefore
+        ),
       RiskLevel.newIp => (kind: ChipKind.newIp, text: l.chipNewIp),
       RiskLevel.unknownIp => (kind: ChipKind.newIp, text: l.chipUnknownIp),
-      RiskLevel.deniedBefore => (kind: ChipKind.deniedBefore, text: l.chipDeniedBefore),
+      RiskLevel.deniedBefore => (
+          kind: ChipKind.deniedBefore,
+          text: l.chipDeniedBefore
+        ),
     };
 
-/// VoiceOver text of the band, read first.
+/// [s] as a sentence: a full stop added unless it already ends one.
+String _sentence(String s) {
+  final t = s.trimRight();
+  if (t.isEmpty) return t;
+  const ends = ['.', '…', '?', '!', '。', '؟', '？', '！'];
+  return ends.any(t.endsWith) ? t : '$t.';
+}
+
+/// "4 minutes 32 seconds left" (§5.1: spelled out for screen readers).
+String timeLeftA11y(AppLocalizations l, Duration left) {
+  final m = left.inMinutes;
+  final s = left.inSeconds % 60;
+  final time = m == 0
+      ? l.a11ySeconds(s)
+      : s == 0
+          ? l.a11yMinutes(m)
+          : '${l.a11yMinutes(m)} ${l.a11ySeconds(s)}';
+  return l.a11yTimeLeft(time);
+}
+
+/// VoiceOver text of the band, read first: "Caution. New IP. First sign-in
+/// from this IP. 4 minutes 32 seconds left." An outcome, vanished or
+/// expired band ([outcome]) has no risk word and no time.
 String bandA11y(AppLocalizations l, RequestSignal s, String word, String reason,
-    Duration? left) {
-  final prefix = switch (s.level) {
-    RiskLevel.newIp || RiskLevel.unknownIp => '${l.bandA11yCaution}. ',
-    RiskLevel.deniedBefore => '${l.bandA11yWarning}. ',
-    RiskLevel.seenBefore => '',
-  };
-  final time = left == null
+    Duration? left,
+    {bool outcome = false}) {
+  final prefix = outcome
       ? ''
-      : ' ${l.bandTimeLeftA11y(left.inMinutes, left.inSeconds % 60)}.';
-  return '$prefix$word. $reason.$time';
+      : switch (s.level) {
+          RiskLevel.newIp || RiskLevel.unknownIp => '${l.bandA11yCaution}. ',
+          RiskLevel.deniedBefore => '${l.bandA11yWarning}. ',
+          RiskLevel.seenBefore => '',
+        };
+  final parts = [
+    _sentence(word),
+    if (reason.trim().isNotEmpty) _sentence(reason),
+    if (left != null && !outcome) _sentence(timeLeftA11y(l, left)),
+  ];
+  return '$prefix${parts.join(' ')}';
 }
 
 /// The phrase words of a request ("lantern-tundra-…" → five words).
@@ -209,6 +262,17 @@ List<String> phraseWords(String? fingerprint) {
       .split(RegExp(r'[-\s]+'))
       .where((w) => w.isNotEmpty)
       .toList(growable: false);
+}
+
+/// A deny error in words: never a raw exception (the dock's hint, the
+/// Requests list after a Deny all that sent nothing).
+String denyErrorText(AppLocalizations l, Object error) {
+  var text = formatError(error, l);
+  // What formatError cannot name stays technical: say what the user can do.
+  if (RegExp(r'Exception|Error\b|^[A-Z]\w+:').hasMatch(text)) {
+    text = l.errorCannotConnect;
+  }
+  return l.denyFailedMessage(text);
 }
 
 /// Formats a request's IP for display ("—" when missing).

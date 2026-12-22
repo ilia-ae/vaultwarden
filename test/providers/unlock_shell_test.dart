@@ -90,7 +90,8 @@ void main() {
 
     await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Log out').last);
+    // §5.19: the confirm is an action sheet (no Material dialog).
+    await tester.tap(find.bySemanticsIdentifier('btn_logout_confirm'));
     await tester.pumpAndSettle();
     expect(h.container.read(sessionProvider).value, isNull);
     expect((await h.keychain())[SecureStorageService.keyDeviceId], isNotNull);
@@ -124,7 +125,8 @@ void main() {
   });
 
   // DUO-17: the refusal shake is motion — none under Reduce Motion (the
-  // failure snack bar still says what happened).
+  // failure line under the title still says what happened; no snack bar,
+  // RD-17).
   for (final reduceMotion in [false, true]) {
     testWidgets(
         'failed unlock ${reduceMotion ? 'does not shake under Reduce Motion' : 'shakes the lock UI'}',
@@ -160,7 +162,8 @@ void main() {
       } else {
         expect(maxShift, greaterThan(1));
       }
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.textContaining('Unlock failed'), findsOneWidget);
       await tester.pumpAndSettle();
       h.dispose();
     });
@@ -217,8 +220,8 @@ void main() {
 
       bio.onPrompt = null;
       keychain.locked = false;
-      await tester.pump(const Duration(seconds: 5)); // SnackBar gone
-      await tester.tap(find.text('Unlock'));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.tap(find.bySemanticsIdentifier('btn_unlock'));
       await tester.pump();
       await tester.pump();
       expect(bio.prompts, 2);

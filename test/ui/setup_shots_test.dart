@@ -175,25 +175,45 @@ void main() {
   final cert = SetupPreview.demoCertificate();
   final scenes = <(String, SetupPreview)>[
     ('welcome', const SetupPreview(page: SetupPage.welcome, version: version)),
-    ('server',
-        SetupPreview(page: SetupPage.server, certificate: cert, version: version)),
-    ('cert', SetupPreview(
-        page: SetupPage.certificate, certificate: cert, version: version)),
-    ('account', const SetupPreview(
-        page: SetupPage.account,
-        email: 'alex@example.com',
-        password: 'correct horse',
-        version: version)),
-    ('account-error', const SetupPreview(
-        page: SetupPage.account,
-        email: 'alex@example.com',
-        password: 'correct horse',
-        wrongPassword: true,
-        version: version)),
-    ('2fa-method',
-        const SetupPreview(page: SetupPage.twoStepMethod, version: version)),
-    ('2fa-code', const SetupPreview(
-        page: SetupPage.code, code: '481', version: version)),
+    (
+      'server',
+      SetupPreview(page: SetupPage.server, certificate: cert, version: version)
+    ),
+    (
+      'cert',
+      SetupPreview(
+          page: SetupPage.certificate, certificate: cert, version: version)
+    ),
+    (
+      'account',
+      const SetupPreview(
+          page: SetupPage.account,
+          email: 'alex@example.com',
+          password: 'correct horse',
+          version: version)
+    ),
+    (
+      'account-error',
+      const SetupPreview(
+          page: SetupPage.account,
+          email: 'alex@example.com',
+          password: 'correct horse',
+          wrongPassword: true,
+          version: version)
+    ),
+    (
+      '2fa-method',
+      const SetupPreview(page: SetupPage.twoStepMethod, version: version)
+    ),
+    (
+      '2fa-code',
+      const SetupPreview(page: SetupPage.code, code: '481', version: version)
+    ),
+    // Step 4 (§8.3; no board of its own: the §9.3 step layout).
+    (
+      'touchid',
+      const SetupPreview(page: SetupPage.biometric, version: version)
+    ),
   ];
 
   for (final f in [_phone, _cover, _spread, _stand, _desk]) {
@@ -205,7 +225,10 @@ void main() {
     }
   }
   testWidgets('ph account, keyboard up', (tester) async {
-    await _shot(tester, _phone, 'account-keyboard',
+    await _shot(
+        tester,
+        _phone,
+        'account-keyboard',
         const SetupPreview(
             page: SetupPage.account,
             email: 'alex@example.com',
@@ -214,23 +237,38 @@ void main() {
         keyboard: 336);
   }, skip: _dir.isEmpty);
   testWidgets('out server, keyboard up', (tester) async {
-    await _shot(tester, _cover, 'server-keyboard',
-        SetupPreview(page: SetupPage.server, certificate: cert, version: version),
+    await _shot(
+        tester,
+        _cover,
+        'server-keyboard',
+        SetupPreview(
+            page: SetupPage.server, certificate: cert, version: version),
         keyboard: 260);
   }, skip: _dir.isEmpty);
   for (final f in [_phone, _spread]) {
     testWidgets('${f.name} light', (tester) async {
-      await _shot(tester, f, 'server',
-          SetupPreview(page: SetupPage.server, certificate: cert, version: version),
+      await _shot(
+          tester,
+          f,
+          'server',
+          SetupPreview(
+              page: SetupPage.server, certificate: cert, version: version),
           brightness: Brightness.light);
-      await _shot(tester, f, '2fa-code',
-          const SetupPreview(page: SetupPage.code, code: '481', version: version),
+      await _shot(
+          tester,
+          f,
+          '2fa-code',
+          const SetupPreview(
+              page: SetupPage.code, code: '481', version: version),
           brightness: Brightness.light);
     }, skip: _dir.isEmpty);
   }
   for (final f in [_phone, _spread]) {
     testWidgets('${f.name} arabic', (tester) async {
-      await _shot(tester, f, 'account-error',
+      await _shot(
+          tester,
+          f,
+          'account-error',
           const SetupPreview(
               page: SetupPage.account,
               email: 'alex@example.com',

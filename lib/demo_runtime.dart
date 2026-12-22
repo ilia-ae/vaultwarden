@@ -26,7 +26,8 @@ bool get demoActive => isDemoMode || demoRuntime.value;
 /// the iPhone Duo's inner display, so the capture pipeline launches the app
 /// already there).
 enum DemoStartTab {
-  /// Vault › Pending (the default anyway).
+  /// Requests (the default anyway); `DEMO_TAB=requests`, or the old name
+  /// `vault`.
   vault,
 
   /// Vault › History.
@@ -40,7 +41,8 @@ enum DemoStartTab {
   settings,
 }
 
-/// `--dart-define=DEMO_TAB=vault|history|pin|settings`.
+/// `--dart-define=DEMO_TAB=requests|history|pin|settings` (plan RD-29; the
+/// old name `vault` stays a synonym of `requests`).
 const String _demoTabDefine = String.fromEnvironment('DEMO_TAB');
 
 /// The [DemoStartTab] named by [define] (case-insensitive), only in a
@@ -50,6 +52,7 @@ const String _demoTabDefine = String.fromEnvironment('DEMO_TAB');
 DemoStartTab? demoStartTabFor(String define, {required bool demo}) {
   if (!demo) return null;
   final name = define.trim().toLowerCase();
+  if (name == 'requests') return DemoStartTab.vault;
   for (final tab in DemoStartTab.values) {
     if (tab.name == name) return tab;
   }

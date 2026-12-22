@@ -429,7 +429,7 @@ void main() {
         switch (g.frame) {
           case UiFrame.phone || UiFrame.cover:
             // Requests with the pace banner.
-            expect(find.text(en.reqPaceBanner(3)), findsOneWidget);
+            expect(find.text(en.reqPaceBannerN(3)), findsOneWidget);
             expect(byId('btn_deny_all'), findsOneWidget);
             expect(find.byType(StatusFace), findsNothing);
           case UiFrame.spread:
@@ -465,7 +465,6 @@ void main() {
     }
 
     for (final w in [phone, cover, spread, stand]) {
-      // GAP-T3-1: one waiting request does not open in Verify on a cold start or an unlock (only the deep link does)
       testWidgets(
           '$w, one waiting: it opens straight in Verify on a cold start '
           'and on unlock', (tester) async {
@@ -509,7 +508,7 @@ void main() {
         expect(ui.spy.approved, isEmpty);
         expect(ui.spy.denied, isEmpty);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final w in [cover, spread, stand]) {
@@ -754,7 +753,7 @@ void main() {
         expect(find.byType(HomeShell), findsNothing);
         expect(find.byType(VerifyView), findsNothing);
         expect(find.byType(RequestRow), findsNothing);
-        expect(find.text(en.lockWaiting(3)), findsOneWidget);
+        expect(find.text(en.lockWaitingCount(3)), findsOneWidget);
         for (final secret in ['saffron', 'pebble', '192.0.2.50', 'Linux']) {
           expect(find.textContaining(secret), findsNothing, reason: secret);
         }
@@ -858,7 +857,6 @@ void main() {
     }
 
     for (final w in [stand, desk]) {
-      // GAP-T3-3: on Stand / Desk the vanished Verify keeps the id verify_pane instead of verify_gone
       testWidgets('$w: the vanished Verify carries the id verify_gone',
           (tester) async {
         final all = _three();
@@ -873,7 +871,7 @@ void main() {
         expect(byId('verify_gone'), findsOneWidget);
         expect(byId('verify_pane'), findsNothing);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final w in [phone, cover]) {
@@ -1041,7 +1039,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T3-4: at 0:00 Verify keeps Approve and Deny until the list drops the request, and never says "Expired"
     testWidgets(
         'cover: at 0:00 Approve and Deny go and the band says "Expired", '
         'before the list drops the request', (tester) async {
@@ -1077,7 +1074,7 @@ void main() {
       expect(ui.spy.approved, isEmpty);
       expect(ui.spy.denied, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ──────────────────────── Outcomes (RD-42, §5.8) ────────────────────────
@@ -1232,7 +1229,6 @@ void main() {
       });
     }
 
-    // GAP-T3-5: on the iPhone the dock ignores the bottom safe area (buttons at y 816–866, the home indicator inside them)
     testWidgets('phone: the dock keeps above the home indicator',
         (tester) async {
       final ui = await pumpShell(tester,
@@ -1249,7 +1245,7 @@ void main() {
       expect(tester.getRect(byId('btn_back_to_requests')).bottom,
           lessThanOrEqualTo(safeBottom));
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ─────────────────────── Panes (DUO-22, R8, §5.23) ───────────────────────
@@ -1345,6 +1341,8 @@ void main() {
         for (final r in [field, ...also, hint, deny, approve]) {
           expect(r.top, greaterThanOrEqualTo(fold.bottom), reason: '$r');
         }
+        // V-INP: the field 16 below the fold band (Stand 511, Desk 523).
+        expect(field.top, moreOrLessEquals(fold.bottom + 16, epsilon: 0.5));
         expect(also, hasLength(2));
         expect(also.first.top, greaterThanOrEqualTo(field.bottom));
         expect(hint.top, greaterThanOrEqualTo(also.last.bottom));
@@ -1582,7 +1580,6 @@ void main() {
     }
 
     for (final w in [stand, desk]) {
-      // GAP-T3-8: on Stand / Desk the verify_pane semantics node absorbs the type-word field: one tappable text field across the fold
       testWidgets(
           '$w: with the type-word field nothing tappable spans the fold; '
           'the field is its own element', (tester) async {
@@ -1601,9 +1598,8 @@ void main() {
         expect(field.getSemanticsData().flagsCollection.isTextField, isTrue);
         semantics.dispose();
         await finish(tester, ui);
-      }, skip: true);
+      });
 
-      // GAP-T3-9: on Stand / Desk the Settings list runs through the fold band (rows and section headers at y 455–495)
       testWidgets('$w: Settings keeps rows and text out of the fold band',
           (tester) async {
         final semantics = tester.ensureSemantics();
@@ -1621,7 +1617,7 @@ void main() {
         }
         semantics.dispose();
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     // The old placeholders were centred in their pane; §5.23: leading-
@@ -1658,11 +1654,13 @@ void main() {
 
         if (g.frame == UiFrame.spread) {
           final left = g.left!, right = g.right!;
-          // Left page content from x 20; right page content 36 from the
-          // fold line and 16 from the strip (x 511–851).
+          // Left page content x 20–435 (§4: 20 from the page edge and from
+          // the fold band); right page content 36 from the fold line and 16
+          // from the strip (x 511–851).
           leads(
               tileOf(l.reqEmptyTitle),
-              Rect.fromLTRB(left.left + 20, 0, g.fold!.left, g.size.height),
+              Rect.fromLTRB(
+                  left.left + 20, 0, g.fold!.left - 20, g.size.height),
               'all clear');
           leads(
               tileOf(l.reqListeningTitle),
@@ -1770,7 +1768,6 @@ void main() {
     wellsTest(ipadLandscape, _ar, 1.5, 22);
 
     for (final (w, locale) in [(spread, _en), (spread, _ar), (cover, _en)]) {
-      // GAP-T3-6: at text ×2.0 Verify overflows on the spread and the cover (band, pace strip and dock sit outside the scroll view)
       testWidgets(
           '$w ${locale.languageCode} ×2.0: Verify with the pace strip and '
           'the type-word field lays out without overflow', (tester) async {
@@ -1797,7 +1794,7 @@ void main() {
         expect(ui.spy.approved, ['a']);
         expect(tester.takeException(), isNull);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final (w, scale) in [
@@ -1806,7 +1803,6 @@ void main() {
       (desk, 1.5),
       (spread, 2.0),
     ]) {
-      // GAP-T3-7: the "Choose a request" faces overflow at large text (Stand / Desk read zone from ×1.5, spread right page at ×2.0)
       testWidgets(
           '$w ×$scale: the "Choose a request" face fits its page at large '
           'text', (tester) async {
@@ -1820,7 +1816,7 @@ void main() {
             findsOneWidget);
         expect(find.text(en.reqChooseBody(3)), findsOneWidget);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -1934,7 +1930,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T3-2: unfolding the cover's list with exactly one request waiting shows "Listening for requests", not its Verify
     testWidgets(
         'cover list → unfold: one waiting: its Verify on the right page',
         (tester) async {
@@ -1958,7 +1953,7 @@ void main() {
       expect(ui.spy.approved, isEmpty);
       expect(ui.spy.denied, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets(
         'spread → fold: the right page becomes the cover; Back goes to the '
@@ -2007,7 +2002,7 @@ void main() {
       expect(ui.nav.stack, const [RequestsRoot()]);
       expect(find.byType(VerifyView), findsNothing);
       expect(_rowKeys(tester), ['row_a', 'row_b', 'row_c']);
-      expect(find.text(en.reqPaceBanner(3)), findsOneWidget);
+      expect(find.text(en.reqPaceBannerN(3)), findsOneWidget);
       expect(byId('btn_back'), findsNothing);
       await finish(tester, ui);
     });
@@ -2044,7 +2039,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T3-10: scroll offsets are lost on fold, unfold and rotation (the lists are rebuilt without a shared controller)
     testWidgets(
         'Requests and History keep their scroll offset across fold, unfold '
         'and rotation', (tester) async {
@@ -2094,7 +2088,7 @@ void main() {
             reason: 'History on $w');
       }
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets(
         'Stand ↔ Desk: phrase 28 ↔ 30 pt, the wider fold band stays clear, '
@@ -2190,7 +2184,6 @@ void main() {
       });
     }
 
-    // GAP-T3-13: a prompt cancelled by a fold reads "… didn't match. Try again." instead of "… was cancelled."
     testWidgets(
         'spread → fold while the biometric prompt is up: the hint says it '
         'was cancelled', (tester) async {
@@ -2201,7 +2194,9 @@ void main() {
           requests: [_known('a')],
           history: _approvedBefore(),
           bio: bio);
-      final method = ui.c.read(biometricKindProvider).label(en);
+      // At the start of a sentence the method has its capital (Android:
+      // "Fingerprint was cancelled.", GAP-T1-10).
+      final method = ui.c.read(biometricKindProvider).labelStart(en);
       await _open(tester, 'request_row_0');
       await tapId(tester, 'btn_approve');
       expect(bio.reasons, hasLength(1));
@@ -2217,7 +2212,7 @@ void main() {
           isFalse,
           reason: 'not a failure');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets(
         'the selection, the tab and the open view survive fold, unfold and '
@@ -2310,7 +2305,6 @@ void main() {
       });
     }
 
-    // GAP-T3-12: no unfold motion: the list appears in place at once (no 24 pt slide out of the seam, no 400 ms fade)
     testWidgets(
         'unfold: the left page slides 24 pt out of the seam and fades in '
         'over 400 ms; the right page does not move', (tester) async {
@@ -2335,7 +2329,7 @@ void main() {
       expect(rowStart.left - row().left, inInclusiveRange(1, 24));
       expect(rowStart.top, row().top);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ─────────────────────── The lock skeleton (DUO-25) ───────────────────────
@@ -2391,7 +2385,6 @@ void main() {
     }
 
     for (final w in [stand, desk]) {
-      // GAP-T3-14: on Stand / Desk the lock skeleton is upside down: list silhouette on top, Verify silhouette below
       testWidgets('$w: the skeleton reads on top and lists below',
           (tester) async {
         final ui = await _pumpLockable(tester,
@@ -2419,11 +2412,10 @@ void main() {
           expect(list.contains(r.center), isTrue, reason: 'also waiting $r');
         }
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final locale in const [_en, _ar]) {
-      // GAP-T3-15: on the spread the skeleton's title key wraps the whole list page and its bars reach into the fold band
       testWidgets(
           'spread ${locale.languageCode}: the skeleton title sits where the '
           'page title does and no bar enters the fold band', (tester) async {
@@ -2454,7 +2446,7 @@ void main() {
         }
         expect((title.center.dy - real.center.dy).abs(), lessThan(8));
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -2539,7 +2531,12 @@ void main() {
 
     testWidgets('its state survives fold, unfold and rotation',
         (tester) async {
-      final ui = await pumpShell(tester, window: cover, requests: _three());
+      // Auto-lock "1 min" as on the boards (B16 / B37 / B45); the app's
+      // default is "Immediately".
+      final ui = await pumpShell(tester,
+          window: cover,
+          requests: _three(),
+          prefs: {'settings.lock_timeout': 60});
       await tapId(tester, 'btn_open_settings');
       await tester.pump(_settle);
       await tapId(tester, 'setting_auto_lock');
@@ -2676,7 +2673,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T3-11: Verify is rebuilt from scratch on every frame change, so the "Denied here before" warning haptic fires again on unfold, rotation and fold
     testWidgets(
         'a "Denied here before" request warns once when it opens, not again '
         'on unfold, rotation or fold', (tester) async {
@@ -2699,6 +2695,6 @@ void main() {
         expect(haptics, isEmpty, reason: 'none on the way to $w');
       }
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 }

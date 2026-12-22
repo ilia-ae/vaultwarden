@@ -61,12 +61,6 @@ ThemeData appTheme(
 }) {
   final tokens = tokensFor(style, brightness, highContrast: highContrast);
   final cs = tokens.colorScheme;
-  final focusedSide = BorderSide(color: cs.onSurface, width: 2);
-  final filled = tokens.components.filledFields;
-  InputBorder filledBorder(BorderSide side) => UnderlineInputBorder(
-        borderRadius: BorderRadius.circular(tokens.shapes.control),
-        borderSide: side,
-      );
   // Pill: Material's own stadium (null); rect: the style's corner.
   final buttonShape = tokens.shapes.buttonBorder(tokens.components.buttons);
   final theme = ThemeData(
@@ -105,34 +99,17 @@ ThemeData appTheme(
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: cs.onSurfaceVariant,
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      // Every app field is outlined with the default radius; a field with
-      // its own shape sets its own focusedBorder (PinTextField). A style
-      // with filled fields (Daylight) draws soft boxes with the label
-      // inside (Material's filled field), an underline when focused, and —
-      // under Increase Contrast — a visible edge at rest.
-      filled: filled ? true : null,
-      fillColor: filled
-          ? tokens.palette.fieldFill ?? cs.surfaceContainerHighest
-          : null,
-      enabledBorder: filled
-          ? filledBorder(highContrast
-              ? BorderSide(color: tokens.palette.hairlineHighContrast)
-              : BorderSide.none)
-          : null,
-      border: filled ? filledBorder(BorderSide.none) : null,
-      focusedBorder: filled
-          ? filledBorder(focusedSide)
-          : OutlineInputBorder(borderSide: focusedSide),
-      floatingLabelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => TextStyle(
-          color: states.contains(WidgetState.error)
-              ? cs.error
-              : states.contains(WidgetState.focused)
-                  ? cs.onSurface
-                  : cs.onSurfaceVariant,
-        ),
-      ),
+    // The kit's fields (DsField, DsCodeBoxes, the type-word field) draw
+    // their own fill and focus ring (§5.17): the theme adds no outline,
+    // underline or fill of its own, so nothing draws a second ring.
+    inputDecorationTheme: const InputDecorationTheme(
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
     ),
   );
   // A style with a larger type scale (Daylight) moves Material's text

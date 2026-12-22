@@ -5,7 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
-import 'package:vault_approver/screens/pin/pin_viewport.dart';
+import 'package:vault_approver/screens/pin/pin_prefs.dart';
 import 'package:vault_approver/widgets/keyboard_dismiss.dart';
 
 import 'pin_harness.dart';
@@ -27,16 +27,13 @@ Future<void> _keyboard(WidgetTester tester, {required bool up}) async {
 
 Future<void> _openShift(WidgetTester tester) async {
   await tester.tap(byId('pin_tool_shift'));
-  await tester.pump();
+  await tester.pumpAndSettle();
 }
 
+/// Legacy mask, with "Show legacy tools" on (Settings → PIN tools).
 Future<void> _openLegacy(WidgetTester tester) async {
-  await tester.ensureVisible(byId('pin_show_legacy'));
-  await tester.tap(byId('pin_show_legacy'));
-  await tester.pump();
-  await tester.ensureVisible(byId('pin_tool_legacy'));
   await tester.tap(byId('pin_tool_legacy'));
-  await tester.pump();
+  await tester.pumpAndSettle();
 }
 
 bool _focused(WidgetTester tester, String id) =>
@@ -46,7 +43,8 @@ final _done = byId('btn_keyboard_done');
 
 /// The sticky result strip right above the keyboard (8 pt), with its own
 /// height ([PinViewport.stripExtent]).
-const double _stripClearance = 8 + PinViewport.stripExtent;
+/// What a number-pad field keeps clear under it on iOS: the Done pill.
+const double _pillClearance = KeyboardDismissRegion.reservedHeight;
 
 void main() {
   setUp(setPinPrefs);
@@ -85,8 +83,8 @@ void main() {
     expect(_focused(tester, 'pin_shift_pin'), isTrue);
 
     // A button takes its own tap: the length changes, the field keeps focus.
-    await tester.ensureVisible(byId('pin_shift_len_inc'));
-    await tester.tap(byId('pin_shift_len_inc'));
+    await tester.ensureVisible(byId('pin_shift_decode'));
+    await tester.tap(byId('pin_shift_decode'));
     await tester.pump();
     expect(_focused(tester, 'pin_shift_pin'), isTrue);
 
@@ -97,8 +95,10 @@ void main() {
     expect(_focused(tester, 'pin_shift_vector'), isTrue);
 
     // Plain text is "outside": the keyboard goes, nothing is wiped.
-    await tester.ensureVisible(find.text(l.pinOfflineNote));
-    await tester.tap(find.text(l.pinOfflineNote));
+    // The plate's caption: no control there.
+    final caption = find.text(l.pinShiftSectionResult.toUpperCase());
+    await tester.ensureVisible(caption);
+    await tester.tap(caption);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.context?.widget,
         isNot(isA<EditableText>()));
@@ -152,7 +152,7 @@ void main() {
     expect(padding.bottom,
         greaterThanOrEqualTo(20 + KeyboardDismissRegion.reservedHeight));
     expect(
-        padding, const EdgeInsets.fromLTRB(20, 20, 20, 20 + _stripClearance));
+        padding, const EdgeInsets.fromLTRB(20, 20, 20, 20 + _pillClearance));
 
     await tester.tap(_done);
     await tester.pump();
@@ -166,6 +166,7 @@ void main() {
   testWidgets('iOS: the legacy mask field gets the Done pill too',
       (tester) async {
     _usePhone(tester);
+    setPinPrefs({PinPrefs.kShowLegacy: true});
     mockPrivacyChannel(tester);
     await pumpPin(tester);
     await _openLegacy(tester);
@@ -207,7 +208,7 @@ void main() {
     // No pill: clear of the sticky result strip only.
     expect(
       tester.widget<EditableText>(fieldById('pin_shift_pin')).scrollPadding,
-      const EdgeInsets.fromLTRB(20, 20, 20, 20 + _stripClearance),
+      const EdgeInsets.fromLTRB(20, 20, 20, 20),
     );
     await _keyboard(tester, up: false);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));

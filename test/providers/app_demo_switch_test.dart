@@ -33,6 +33,7 @@ import 'package:vault_approver/ui/settings/settings_views.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import '../ui/ui_harness.dart';
+import 'provider_fakes.dart' show ThrowingSessionStorage;
 
 /// Fails to read the session while [fail]; then reads the keychain.
 class _FlakySessionStorage extends SecureStorageService {
@@ -246,7 +247,6 @@ void main() {
     h.dispose();
   });
 
-  // GAP-T7-10: StorageErrorScreen (lib/app.dart) is still the old Material screen: a centred Icon, FilledButton.icon "Retry", TextButton "Log out", and an AlertDialog whose FilledButton "Log out" is the default.
   testWidgets(
       'storage error is a status face: danger lock tile, Retry the one '
       'primary, "Log out…" in danger text; the confirmation has no default '
@@ -314,9 +314,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     h.dispose();
-  }, skip: true);
+  });
 
-  // GAP-T7-11: AppLoadingScreen (lib/app.dart) shows the brand mark (120) and a centred CircularProgressIndicator while the session is read.
   testWidgets(
       'launch shows a skeleton of the first screen: no logo, no centred '
       'spinner, no text (§8.3)', (tester) async {
@@ -348,5 +347,5 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
     h.dispose();
-  }, skip: true);
+  });
 }

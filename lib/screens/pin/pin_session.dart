@@ -148,17 +148,18 @@ final pinSeedProvider = Provider.autoDispose<PinSeedCache>(
 
 /// What a wipe clears.
 enum PinWipeScope {
-  /// Seed phrase, passphrase, cached seed and reveal toggles only (🧹).
+  /// Seed phrase, passphrase, cached seed and reveal toggles only (Wipe
+  /// seed).
   seed,
 
-  /// Every input and output of every tool (🚨, background, inactivity).
+  /// Every input and output of every tool (Wipe, background, inactivity).
   all,
 }
 
-/// Why a wipe happened (drives the SnackBar that explains it and whether the
+/// Why a wipe happened (drives the message that explains it and whether the
 /// clipboard is cleaned up).
 enum PinWipeReason {
-  /// 🧹 / 🚨 buttons.
+  /// Wipe, Wipe seed, Wipe everything.
   user,
 
   /// The app went to the background.
@@ -167,10 +168,10 @@ enum PinWipeReason {
   /// 120 s without interaction.
   inactivity,
 
-  /// "Wipe" on the screenshot warning.
+  /// "Wipe now" on the screenshot warning.
   screenshot,
 
-  /// The PIN tab was left (swipe or tab bar).
+  /// The PIN tab was left (tab bar, strip).
   left,
 
   /// The iPhone Duo was closed, with "Wipe PIN when the phone is closed"

@@ -96,25 +96,36 @@ class FrameGeometry {
             strip: strip, left: null, right: null, fold: null);
       case UiFrame.spread:
         // The strip: the system's bar when it holds one (Duo), else an app
-        // column of the same width at the right edge (iPad, wide windows).
+        // column of the same width at the rail's edge (iPad, wide windows:
+        // the right edge). The pages stay physical: left and right of the
+        // fold, whichever edge the bar is on (the other landscape
+        // orientation, a right-to-left system).
         final rail = layout.rail;
         final stripW = rail?.column.width ?? 84.0;
-        final strip = rail != null && rail.inSystemBar
-            ? rail.column
-            : Rect.fromLTRB(size.width - pad.right - stripW, 0,
-                size.width - pad.right, size.height);
+        final onLeft = rail?.edge == RailEdge.left;
+        final Rect strip;
+        if (rail != null && rail.inSystemBar) {
+          strip = rail.column;
+        } else if (onLeft) {
+          strip = Rect.fromLTRB(pad.left, 0, pad.left + stripW, size.height);
+        } else {
+          strip = Rect.fromLTRB(size.width - pad.right - stripW, 0,
+              size.width - pad.right, size.height);
+        }
         final seam = layout.seam!;
         final foldX = seam.center.dx;
-        final fold = Rect.fromLTRB(foldX - DsSize.foldClear, 0,
-            foldX + DsSize.foldClear, size.height);
+        final content = onLeft
+            ? Rect.fromLTRB(strip.right, 0, size.width - pad.right, size.height)
+            : Rect.fromLTRB(pad.left, 0, strip.left, size.height);
         return FrameGeometry(
           frame: frame,
           layout: layout,
-          content: Rect.fromLTRB(pad.left, 0, strip.left, size.height),
+          content: content,
           strip: strip,
-          left: Rect.fromLTRB(pad.left, 0, foldX, size.height),
-          right: Rect.fromLTRB(foldX, 0, strip.left, size.height),
-          fold: fold,
+          left: Rect.fromLTRB(content.left, 0, foldX, size.height),
+          right: Rect.fromLTRB(foldX, 0, content.right, size.height),
+          fold: _band(layout, Rect.fromLTRB(foldX - DsSize.foldClear, 0,
+              foldX + DsSize.foldClear, size.height)),
         );
       case UiFrame.stand:
       case UiFrame.desk:
@@ -129,9 +140,19 @@ class FrameGeometry {
           strip: null,
           left: Rect.fromLTRB(pad.left, 0, size.width - pad.right, foldY),
           right: Rect.fromLTRB(pad.left, foldY, size.width - pad.right, size.height),
-          fold: Rect.fromLTRB(0, foldY - clear, size.width, foldY + clear),
+          fold: _band(layout,
+              Rect.fromLTRB(0, foldY - clear, size.width, foldY + clear)),
         );
     }
+  }
+
+  /// The fold band: the clearance around the fold's centre, widened to the
+  /// fold the bridge measured when that is wider (UIKit's division frame
+  /// includes the margins it wants kept free, §8.2).
+  static Rect _band(AdaptiveLayout layout, Rect clearance) {
+    final seam = layout.seam;
+    if (!layout.foldMeasured || seam == null) return clearance;
+    return clearance.expandToInclude(seam);
   }
 
   final UiFrame frame;

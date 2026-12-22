@@ -575,7 +575,6 @@ void main() {
       });
     }
 
-    // GAP-T1-11: Deny during the pending check does not cancel the approval: if the check then passes before the list has refreshed, Approve is sent after Deny.
     testWidgets(
         'Deny while the check is pending wins even before the list has '
         'refreshed', (tester) async {
@@ -592,9 +591,8 @@ void main() {
       expect(ui.spy.approved, isEmpty);
       expect(_band(tester).level, BandLevel.denied);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T1-14: a request whose 5 minutes ran out while it is still listed keeps a live Approve and Deny (Verify never checks the window itself).
     testWidgets(
         'the countdown runs out while Verify is open and the list has not '
         'dropped the request yet: no Approve, no Deny', (tester) async {
@@ -614,9 +612,8 @@ void main() {
       expect(_deny, findsNothing);
       expect(ui.nav.top, const VerifyPage('r1'));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T1-6: a cancelled prompt reads "<method> didn't match. Try again." as an error; §8.2 wants "<method> was cancelled." with Approve back to ready.
     testWidgets('a cancelled check says it was cancelled, Approve is ready',
         (tester) async {
       final bio = UiBio(answer: PlatformException(code: 'UserCancelled'));
@@ -630,9 +627,8 @@ void main() {
       await _press(tester, _approve);
       expect(bio.reasons, hasLength(2));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T1-7: a lockout reported by the prompt itself (PlatformException LockedOut / PermanentlyLockedOut, Android) shows "didn't match. Try again." instead of the locked-out dock.
     testWidgets('a lockout thrown by the prompt shows the locked-out dock',
         (tester) async {
       for (final code in ['LockedOut', 'PermanentlyLockedOut']) {
@@ -649,9 +645,8 @@ void main() {
         expect(_glyphs(tester, _approve), isEmpty, reason: code);
         await finish(tester, ui);
       }
-    }, skip: true);
+    });
 
-    // GAP-T1-8: after "locked out" the Approve slot stays dead for that request: the failure is never cleared, so "then try again" (§5.8) is impossible until the shell is rebuilt.
     testWidgets(
         'locked out, then unlocked with the passcode: Approve can be tried '
         'again', (tester) async {
@@ -671,9 +666,8 @@ void main() {
       expect(bio.reasons, hasLength(1));
       expect(ui.spy.approved, ['r1']);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T1-9: after "<method> isn't set up" the Approve slot stays dead even once "<method> for every approval" is turned off.
     testWidgets(
         'no biometrics, then the setting is turned off: Approve works',
         (tester) async {
@@ -688,7 +682,7 @@ void main() {
       expect(ui.bio.reasons, isEmpty);
       expect(ui.spy.approved, ['r1']);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   group('DUO-66: no Approve while the screen is captured', () {
@@ -926,7 +920,6 @@ void main() {
       }
     }
 
-    // GAP-T1-1: on the iPhone the dock sits at y 816–866, inside the home-indicator inset; §5.8 puts the buttons at 782–832 (safe content ends at 840, §4).
     testWidgets(
         'phone: the buttons sit at y 782–832, above the home indicator',
         (tester) async {
@@ -940,7 +933,7 @@ void main() {
       expect(tester.getRect(_back).top, closeTo(782, 0.01));
       expect(tester.getRect(_back).bottom, closeTo(832, 0.01));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final w in allWindows) {
       testWidgets('$w: ready: Deny | glyph + Approve, the calm hint',
@@ -1051,7 +1044,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T1-18: with Reduce Motion the arming controller finishes in ~25 ms (AnimationBehavior.normal), so Approve shows its full fill while taps are still ignored; §3.8 wants a static 40 % fill for the 500 ms, then full.
     testWidgets(
         'arming with Reduce Motion: a static 40 % fill for the 500 ms, then '
         'the full one', (tester) async {
@@ -1070,7 +1062,7 @@ void main() {
       expect(_state(tester), DockState.ready);
       expect(_fills(tester, _approve), {c.approve});
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final w in allWindows) {
       testWidgets(
@@ -1321,20 +1313,24 @@ void main() {
       });
 
       testWidgets(
-          '$w: denied: "Back to requests" under the follow-up, no '
-          'automatic return', (tester) async {
+          '$w: denied: no dock behind the follow-up (B07), then "Back to '
+          'requests", no automatic return', (tester) async {
         final ui = await _open(tester, window: w);
         await _press(tester, _deny);
-        expect(_state(tester), DockState.outcome);
+        await tester.pump(const Duration(milliseconds: 400));
+        // B07: behind the follow-up sheet the dock is hidden.
+        expect(_state(tester), isNull);
         expect(_approve, findsNothing);
         expect(_deny, findsNothing);
         expect(_caption, findsNothing);
-        expect(_back, findsOneWidget);
+        expect(_back, findsNothing);
         await tester.pump(const Duration(seconds: 3));
         expect(ui.nav.top, const VerifyPage('r1'));
         // "No, it was me" closes the sheet; then Back by hand.
         await _press(tester, byId('btn_deny_follow_no'));
         await tester.pump(const Duration(milliseconds: 400));
+        expect(_state(tester), DockState.outcome);
+        expect(_caption, findsNothing);
         await _press(tester, _back);
         expect(ui.nav.top, const RequestsRoot());
         await finish(tester, ui);
@@ -1390,7 +1386,6 @@ void main() {
       });
     }
 
-    // GAP-T1-16: on Stand / Desk a vanished request keeps the id verify_pane; the pipeline id verify_gone exists only on compact frames and the spread.
     testWidgets('a vanished request carries the id verify_gone in every frame',
         (tester) async {
       for (final w in allWindows) {
@@ -1401,7 +1396,7 @@ void main() {
         expect(byId('verify_pane'), findsNothing, reason: '$w');
         await finish(tester, ui);
       }
-    }, skip: true);
+    });
 
     for (final w in [phone, stand]) {
       testWidgets(
@@ -1551,7 +1546,6 @@ void main() {
       });
     }
 
-    // GAP-T1-15: on Stand / Desk the type-word field has no semantics node of its own: it merges into the verify_pane container, which becomes one screen-sized text field.
     testWidgets(
         'Stand and Desk: the type-word field is its own element, between '
         'the wells and Deny', (tester) async {
@@ -1576,9 +1570,8 @@ void main() {
         await finish(tester, ui);
       }
       handle.dispose();
-    }, skip: true);
+    });
 
-    // GAP-T1-13: btn_approve, btn_deny and btn_back_to_requests sit on an empty semantics container above the button (the anti-pattern lib/widgets/control_id.dart describes); the id must be on the control's own node.
     testWidgets(
         'btn_approve, btn_deny and btn_back_to_requests are ids of the '
         'buttons themselves', (tester) async {
@@ -1604,7 +1597,7 @@ void main() {
               hasTapAction: true));
       handle.dispose();
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   group('§5.24 the Touch ID cue while Approve waits', () {
@@ -1632,7 +1625,6 @@ void main() {
       await finish(tester, ui);
     }, variant: _iOS);
 
-    // GAP-T1-5: on the spread the cue is drawn at the cover's y 300–364; §5.24 puts it beside the side button at y 140–204 there (glyph 144–166, label 172–185).
     testWidgets('spread: the cue sits at y 140–204', (tester) async {
       final pending = Completer<bool>();
       final ui = await _open(tester,
@@ -1645,9 +1637,8 @@ void main() {
       pending.complete(false);
       await _land(tester);
       await finish(tester, ui);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
-    // GAP-T1-2: on the Duo cover the cue never appears: HomeShell._cover reads "Touch ID pending" once, outside the builder that listens to the decisions.
     testWidgets(
         'cover: the cue is beside the side button (x 460–466, y 300–364) '
         'with "Touch ID" in the strip, only while the check is pending',
@@ -1669,9 +1660,8 @@ void main() {
       await _land(tester);
       expect(find.byType(TouchIdCue), findsNothing);
       await finish(tester, ui);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
-    // GAP-T1-3: Stand and Desk draw no cue at all; §5.24 wants a 64×6 capsule on the top edge with "Touch ID" under it while the check is pending.
     testWidgets(
         'Stand and Desk: a 64×6 cue on the top edge with "Touch ID" under '
         'it, only while the check is pending', (tester) async {
@@ -1696,7 +1686,7 @@ void main() {
         expect(find.byType(TouchIdCue), findsNothing, reason: '$w');
         await finish(tester, ui);
       }
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
     testWidgets('the iPhone never shows the cue (R12)', (tester) async {
       for (final types in [
@@ -1716,7 +1706,6 @@ void main() {
       }
     }, variant: _iOS);
 
-    // GAP-T1-4: the cue with its fixed "Touch ID" label shows in every spread frame, also off the Duo (an iPad with Face ID, Android): §5.24 is "Duo only".
     testWidgets(
         'a wide window that is not a Duo (an iPad with Face ID) shows no '
         'cue and never says "Touch ID"', (tester) async {
@@ -1732,7 +1721,7 @@ void main() {
       pending.complete(false);
       await _land(tester);
       await finish(tester, ui);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
   });
 
   group('R1, R2: where Approve lives', () {
@@ -2047,7 +2036,6 @@ void main() {
       });
     }
 
-    // GAP-T1-10: on Android the dock starts sentences with the lowercase "fingerprint" ("fingerprint…", "fingerprint didn't match. Try again.", "fingerprint is locked. …"); labelStart exists and is not used.
     testWidgets(
         'Android: a line that starts with the biometric starts with a '
         'capital', (tester) async {
@@ -2066,7 +2054,7 @@ void main() {
       // Inside a sentence it stays lowercase.
       expect(en.dockApproveWith(_method(ui)), 'Approve with fingerprint');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final w in allWindows) {
       testWidgets(
@@ -2123,7 +2111,6 @@ void main() {
       }
     }, variant: _iOS);
 
-    // GAP-T1-12: the demo drops the biometric glyph and "Approve with <method>" because the dock keys them to "will be asked", not to the setting; the boards (B04, B26, B41, B49) are captured in the demo.
     testWidgets('the demo never asks, yet its dock looks like the real one',
         (tester) async {
       for (final w in [phone, stand]) {
@@ -2143,9 +2130,8 @@ void main() {
         expect(ui.spy.approved, ['r1'], reason: '$w');
         await finish(tester, ui);
       }
-    }, skip: true);
+    });
 
-    // GAP-T1-17: the lockout alert handed to the system prompt lists "Face ID, Touch ID or the fingerprint sensor" on every phone; R12: Touch ID only on the Duo, Face ID only on a Face ID iPhone.
     testWidgets(
         'the lockout alert of the system prompt names this phone\'s '
         'biometric only', (tester) async {
@@ -2163,7 +2149,7 @@ void main() {
       expect(bio.alerts.single!.lockedOut, contains('Touch ID'));
       expect(bio.alerts.single!.lockedOut, isNot(contains('Face ID')));
       await finish(tester, ui);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
   });
 
   group('Settings › Security', () {
@@ -2182,7 +2168,13 @@ void main() {
         expect(byId('setting_desk_awake'), findsNothing);
         expect(find.text(en.setLockClosed), findsNothing);
         expect(find.text(en.setWipeClosed), findsNothing);
-        expect(find.text(en.setApproveFooter), findsOneWidget);
+        // B16: "Asked right before each approval."; B45 (the spread's
+        // Security page) names the method.
+        expect(
+            find.text(w == spread
+                ? en.setApproveFooterMethod(kind.labelStart(en))
+                : en.setApproveFooter),
+            findsOneWidget);
         if (w != spread) {
           expect(find.text(en.setSecurity.toUpperCase()), findsOneWidget);
         }

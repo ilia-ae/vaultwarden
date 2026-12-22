@@ -10,11 +10,15 @@ import '../app.dart';
 import '../demo_fixtures.dart';
 import '../l10n/app_localizations.dart';
 import '../layout/adaptive.dart';
-import '../providers/auth_requests_provider.dart';
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
 import '../theme/ds.dart';
+import '../services/duo_geometry.dart' show duoGeometryServiceProvider;
 import '../ui/frame.dart';
+import '../providers/auth_requests_provider.dart' show requestClockProvider;
+import '../ui/home/home_state.dart'
+    show HomeOpenEvent, lastPendingExpiriesProvider;
+import '../ui/kit/tick.dart';
 import '../ui/kit/controls.dart';
 import '../ui/kit/faces.dart' as faces;
 import '../ui/kit/faces.dart' show AppMark;
@@ -89,7 +93,8 @@ class _UnlockShellState extends State<UnlockShell>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          widget.child,
+          // Every shell the lock puts up is an open event (§8.1).
+          HomeOpenEvent(child: widget.child),
           AnimatedBuilder(
             animation: _veil,
             builder: (context, _) {
@@ -169,18 +174,83 @@ class LockSkeleton extends StatelessWidget {
           ),
         );
       case UiFrame.spread:
-      case UiFrame.stand:
-      case UiFrame.desk:
+        // Left page = the list on ground (content x 20 … fold − 20), right
+        // page = Verify on page; nothing but backgrounds in the fold band.
+        final fold = g.fold!;
+        final left = g.left!;
+        final right = g.right!;
+        final listRect = Rect.fromLTRB(left.left, 0, fold.left, g.size.height);
+        const title = faces.LockSkeleton.titleBar;
         return ColoredBox(
           color: c.ground,
           child: Stack(children: [
-            Positioned.fromRect(rect: g.left!, child: list),
             Positioned.fromRect(
-              rect: g.right!,
+              rect: Rect.fromLTRB(right.left, 0, right.right, g.size.height),
+              child: ColoredBox(color: c.page),
+            ),
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(left.left, 0, left.right, g.size.height),
+              child: KeyedSubtree(
+                key: listKey,
+                child: Padding(
+                  padding: EdgeInsets.only(right: left.right - fold.left),
+                  child: const faces.LockSkeleton.listPage(title: false),
+                ),
+              ),
+            ),
+            // The page title's bar, where RequestsList puts "Requests".
+            Positioned.fromRect(
+              rect: listRect,
+              child: Stack(children: [
+                PositionedDirectional(
+                  start: title.left,
+                  top: title.top,
+                  width: title.width,
+                  height: title.height,
+                  child: KeyedSubtree(
+                    key: titleKey,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: c.control,
+                          borderRadius:
+                              const BorderRadius.all(DsRadius.skeleton)),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            Positioned.fromRect(
+              rect: right,
+              child: const KeyedSubtree(
+                key: verifyKey,
+                child: faces.LockSkeleton.verifyPage(),
+              ),
+            ),
+          ]),
+        );
+      case UiFrame.stand:
+      case UiFrame.desk:
+        // §4.4: the page (Verify, read zone) on top, the list below.
+        final fold = g.fold!;
+        return ColoredBox(
+          color: c.ground,
+          child: Stack(children: [
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(0, 0, g.size.width, fold.top),
               child: KeyedSubtree(
                 key: verifyKey,
-                child: ColoredBox(
-                    color: c.page, child: const faces.LockSkeleton.split()),
+                child: faces.LockSkeleton.verifyPage(top: pad.top + 52),
+              ),
+            ),
+            Positioned.fromRect(
+              rect: Rect.fromLTRB(
+                  g.right!.left, fold.bottom, g.right!.right, g.size.height),
+              child: const KeyedSubtree(
+                key: listKey,
+                child: KeyedSubtree(
+                  key: titleKey,
+                  child: faces.LockSkeleton.listPage(),
+                ),
               ),
             ),
           ]),
@@ -215,6 +285,9 @@ class _LockOverlay extends ConsumerStatefulWidget {
 class _LockOverlayState extends ConsumerState<_LockOverlay>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool _authenticating = false;
+
+  /// The system's biometric prompt is up: the Touch ID cue shows (§5.24).
+  bool _prompting = false;
   bool _biometricUnavailable = false;
   bool _pendingUnlock = false;
   bool _keyMissing = false;
@@ -333,17 +406,21 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
       // Retry once if iOS reports "not interactive" (UI not yet ready).
       for (var attempt = 0; attempt < 2; attempt++) {
         try {
+          if (mounted) setState(() => _prompting = true);
           await ref
               .read(sessionProvider.notifier)
               .unlockWithBiometrics(reason: reason);
           break;
         } catch (e) {
           if (attempt == 0 && _isNotInteractiveError(e)) {
+            if (mounted) setState(() => _prompting = false);
             await Future.delayed(const Duration(milliseconds: 500));
             if (!mounted) return;
             continue;
           }
           rethrow;
+        } finally {
+          if (mounted && _prompting) setState(() => _prompting = false);
         }
       }
       // Guard: if lock() zeroed the key mid-auth, do not unlock.
@@ -374,16 +451,34 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final kind = ref.watch(biometricKindProvider);
+    // The last requests the unlocked app saw, counted while their window
+    // lasts (RD-60a); reading it never wakes the list: nothing is fetched,
+    // polled or connected while locked.
+    final expiries = ref.watch(lastPendingExpiriesProvider);
+    final clock = ref.watch(requestClockProvider);
+    // §5.24 "Duo only": a hinge reported and Touch ID.
+    final hinge =
+        ref.watch(duoGeometryServiceProvider).state.value?.hasHinge ?? false;
+    return SecondTick(
+      active: expiries.isNotEmpty,
+      builder: (context) {
+        final now = clock();
+        return _build(context, kind, hinge,
+            expiries.where((e) => e.isAfter(now)).length);
+      },
+    );
+  }
+
+  Widget _build(
+      BuildContext context, BiometricKind kind, bool hinge, int waiting) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
     final c = ds.colors;
     final g = FrameGeometry.of(AdaptiveScope.of(context));
     final pad = MediaQuery.paddingOf(context);
-    final kind = ref.watch(biometricKindProvider);
     final method = kind.label(l);
-    // The last known count (polling stops while locked, RD-60a).
-    final waiting =
-        (ref.watch(authRequestsProvider).valueOrNull ?? const []).length;
+    final duo = hinge && kind == BiometricKind.touchId && g.frame != UiFrame.phone;
 
     final String title;
     final Widget tile;
@@ -392,7 +487,7 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
       tile =
           const SignalTile(SignalKind.danger, size: 56, glyph: AppGlyph.lock);
     } else if (_biometricUnavailable) {
-      title = l.biometricUnavailable;
+      title = l.lockMethodUnavailable(kind.labelStart(l));
       tile = const SignalTile(SignalKind.caution, size: 56);
     } else {
       title = l.lockTitle;
@@ -411,8 +506,10 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
           Row(mainAxisSize: MainAxisSize.min, children: [
             Glyph(AppGlyph.tray, size: 15, color: c.label2),
             const SizedBox(width: 6),
-            Text(l.lockWaiting(waiting),
-                style: ds.text.subhead.copyWith(color: c.label2)),
+            Flexible(
+              child: Text(l.lockWaitingCount(waiting),
+                  style: ds.text.subhead.copyWith(color: c.label2)),
+            ),
           ]),
         ],
         if (_error != null) ...[
@@ -426,7 +523,10 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
       ],
     );
 
-    final duo = kind == BiometricKind.touchId && g.frame != UiFrame.phone;
+    // B32 centres the side-button line over the button on the cover; B47
+    // and the Stand lead it at the page's content edge.
+    final hintAlign =
+        g.frame == UiFrame.cover ? TextAlign.center : TextAlign.start;
     final actions = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -449,7 +549,7 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
         ] else ...[
           if (duo && !_biometricUnavailable) ...[
             Text(l.lockSideButton,
-                textAlign: TextAlign.center,
+                textAlign: hintAlign,
                 style: ds.text.footnote.copyWith(color: c.label2)),
             const SizedBox(height: 8),
           ],
@@ -479,6 +579,11 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
           child: child,
         );
 
+    // §5.24: only while the prompt is pending, Duo only.
+    final cue = duo && _prompting && !_keyMissing
+        ? touchIdCuePlaced(g, label: method)
+        : const <Widget>[];
+
     switch (g.frame) {
       case UiFrame.phone:
       case UiFrame.cover:
@@ -487,59 +592,67 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
                 g.content.left, 0, g.content.right, g.size.height - pad.bottom)
             : Rect.fromLTRB(
                 0, pad.top, g.size.width, g.size.height - pad.bottom);
-        final top = g.frame == UiFrame.cover ? 96.0 : 96.0;
         return Stack(children: [
           Positioned.fromRect(
             rect: area,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, top, 16, 8),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    shake(head),
-                    const Spacer(),
-                    actions,
-                  ]),
+            // At large text the column scrolls instead of overflowing.
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 96, 16, 8),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                      minHeight: math.max(0, box.maxHeight - 96 - 8)),
+                  child: IntrinsicHeight(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          shake(head),
+                          const Spacer(),
+                          const SizedBox(height: 16),
+                          actions,
+                        ]),
+                  ),
+                ),
+              ),
             ),
           ),
-          if (duo && !_keyMissing && g.strip != null) ...[
-            const Positioned(right: 0, top: 300, child: TouchIdCue()),
-            Positioned(
-              left: g.strip!.left,
-              width: g.strip!.width - 6,
-              top: 304,
-              child: Center(child: TouchIdCueLabel(label: method)),
-            ),
-          ],
+          ...cue,
         ]);
       case UiFrame.spread:
       case UiFrame.stand:
       case UiFrame.desk:
         final left = g.left!;
         final right = g.right!;
+        final fold = g.fold!;
         final stacked = g.frame != UiFrame.spread;
+        // Read zone above / left of the fold, decide zone below / right.
+        final headArea = stacked
+            ? Rect.fromLTRB(left.left + 24, pad.top + 96, left.right - 24,
+                fold.top)
+            : Rect.fromLTRB(left.left + 20, 96, fold.left - 20,
+                g.size.height - pad.bottom);
+        final actionsArea = stacked
+            ? Rect.fromLTRB(right.left + 68.5, fold.bottom, right.right - 68.5,
+                g.size.height - pad.bottom - 20)
+            : Rect.fromLTRB(right.left + 36, 0, right.right - 16,
+                g.size.height - pad.bottom - 8);
         return Stack(children: [
-          Positioned(
-            left: left.left + (stacked ? 24 : 20),
-            right: g.size.width - left.right + 20,
-            top: (stacked ? pad.top : 0) + 96,
-            child: shake(head),
-          ),
-          Positioned(
-            left: right.left + (stacked ? 68.5 : 36),
-            right: g.size.width - right.right + (stacked ? 68.5 : 16),
-            bottom: pad.bottom + (stacked ? 20 : 8),
-            child: actions,
-          ),
-          if (duo && !_keyMissing && g.strip != null) ...[
-            const Positioned(right: 0, top: 140, child: TouchIdCue()),
-            Positioned(
-              left: g.strip!.left,
-              width: g.strip!.width,
-              top: 144,
-              child: Center(child: TouchIdCueLabel(label: method)),
+          Positioned.fromRect(
+            rect: headArea,
+            child: SingleChildScrollView(
+              child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: shake(head)),
             ),
-          ],
+          ),
+          Positioned.fromRect(
+            rect: actionsArea,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: SingleChildScrollView(reverse: true, child: actions),
+            ),
+          ),
+          ...cue,
         ]);
     }
   }

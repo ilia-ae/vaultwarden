@@ -1,150 +1,53 @@
-// EXPLORATION (temporary).
-import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:vault_approver/providers/auth_requests_provider.dart';
-import 'package:vault_approver/ui/home/home_state.dart';
-
-import 'package:vault_approver/ui/kit/signal.dart';
-import 'package:vault_approver/ui/kit/decision.dart';
-import 'package:vault_approver/ui/kit/phrase.dart';
-import 'package:vault_approver/theme/ds.dart';
-
-import 'package:vault_approver/ui/kit/surface.dart';
-import 'package:vault_approver/layout/adaptive.dart';
-
-import 'package:vault_approver/ui/requests/verify_view.dart';
-import 'package:vault_approver/ui/requests/requests_list.dart';
-
-import 'package:vault_approver/ui/kit/overlays.dart';
-
-import 'package:vault_approver/ui/frame.dart';
-import 'package:vault_approver/ui/home/home_shell.dart';
-
-import 'package:flutter/services.dart';
-
+// Motion and accessibility around the lock and the Touch ID cue
+// (DESIGN.md §5.24, §5.25, §8.6, §10):
+// - the unlock reveal clears the veil's blur and fades it out in one
+//   continuous motion and then leaves no blur behind; with Reduce Motion
+//   the veil goes in the first frame;
+// - the Touch ID cue is a Touch ID thing only: a fingerprint sensor on the
+//   cover gets no cue while Approve waits, with or without Reduce Motion,
+//   and the approval still needs the check (R2).
 import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
+import 'package:vault_approver/layout/adaptive.dart';
+import 'package:vault_approver/models/auth_request.dart';
+import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/providers/service_providers.dart';
-import 'package:vault_approver/widgets/unlock_shell.dart';
 import 'package:vault_approver/ui/kit/nav.dart';
+import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import 'ui_harness.dart';
 
-final DateTime kNow = DateTime(2026, 12, 18, 9, 41);
+final DateTime _now = DateTime(2026, 12, 18, 9, 41);
 
-Rect globalRect(SemanticsNode node) {
-  var r = node.rect;
-  SemanticsNode? n = node;
-  while (n != null) {
-    final t = n.transform;
-    if (t != null) r = MatrixUtils.transformRect(t, r);
-    n = n.parent;
-  }
-  return Rect.fromLTRB(r.left / 3, r.top / 3, r.right / 3, r.bottom / 3);
-}
+AuthRequest _request() => pendingRequest('b',
+    ip: '192.0.2.50',
+    device: 'Safari macOS',
+    left: const Duration(minutes: 3, seconds: 5),
+    now: _now);
 
-void dump(WidgetTester tester, String title) {
-  // ignore: avoid_print
-  print('==== $title');
-  for (final n in tester.semantics.simulatedAccessibilityTraversal()) {
-    final d = n.getSemanticsData();
-    final r = globalRect(n);
-    final acts = [
-      if (d.hasAction(SemanticsAction.tap)) 'tap',
-      if (d.flagsCollection.isButton) 'btn',
-      if (d.flagsCollection.isHeader) 'hdr',
-      if (d.flagsCollection.isTextField) 'field',
-      if (d.flagsCollection.isHidden) 'hidden',
-    ].join(',');
-    // ignore: avoid_print
-    print('  [${r.left.toStringAsFixed(1)},${r.top.toStringAsFixed(1)} '
-        '${r.width.toStringAsFixed(1)}x${r.height.toStringAsFixed(1)}] '
-        'id=${d.identifier} label="${d.label.replaceAll('\n', '⏎')}" value="${d.value}" hint="${d.hint}" <$acts>');
-  }
-}
-
-
-List<dynamic> reqs() => [
-      pendingRequest('a', ip: '203.0.113.42', device: 'Chrome macOS', left: const Duration(minutes: 4, seconds: 32), now: kNow, fingerprint: 'lantern-tundra-unwrapped-quartz-meadow'),
-      pendingRequest('b', ip: '192.0.2.50', device: 'Safari macOS', left: const Duration(minutes: 3, seconds: 5), now: kNow),
-      pendingRequest('c', ip: '198.51.100.18', device: 'Firefox Windows', left: const Duration(seconds: 48), now: kNow),
-    ];
-
-
-
-
-
-
-
-String hex(Color? c) => c == null ? 'null' : '#${c.toARGB32().toRadixString(16).padLeft(8, '0')}';
-
-Future<Ui> shell(WidgetTester tester, UiWindow w, {bool reduce = false, List<dynamic>? requests, List<HistoryEntry> history = const [], Locale locale = const Locale('en'), HomeNav? nav}) =>
-    pumpShell(tester, window: w, reduceMotion: reduce, locale: locale, nav: nav,
-        requests: (requests ?? reqs()).cast(), history: history, words: {'a': 3, 'b': 2, 'c': 4},
-        overrides: [requestClockProvider.overrideWithValue(() => kNow)]);
-
-double? sweep(WidgetTester tester) {
-  final f = find.descendant(of: byId('btn_approve'), matching: find.byType(FractionallySizedBox));
-  if (f.evaluate().isEmpty) return null;
-  return tester.widget<FractionallySizedBox>(f.first).widthFactor;
-}
-
-
-
-Finder byTypeName(String n) => find.byWidgetPredicate((w) => w.runtimeType.toString() == n || w.runtimeType.toString().startsWith('$n<'));
-
-Future<void> popTop(WidgetTester tester) async {
-  tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 700));
-}
-
-
-List<String> smallTargets(WidgetTester tester) {
-  final out = <String>[];
-  final root = tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!;
-  bool touches(Rect c, Rect p) => !(c.left - p.left > 0.001 && p.right - c.right > 0.001 && c.top - p.top > 0.001 && p.bottom - c.bottom > 0.001);
-  void visit(SemanticsNode node) {
-    node.visitChildren((c) { visit(c); return true; });
-    if (node.isMergedIntoParent) return;
-    final d = node.getSemanticsData();
-    if (!d.hasAction(SemanticsAction.tap) && !d.hasAction(SemanticsAction.longPress)) return;
-    if (d.flagsCollection.isHidden) return;
-    var r = node.rect;
-    var cur = node;
-    while (true) {
-      final t = cur.transform;
-      if (t != null) r = MatrixUtils.transformRect(t, r);
-      final p = cur.parent;
-      if (p == null) break;
-      if (p.flagsCollection.hasImplicitScrolling && touches(r, p.rect)) return;
-      cur = p;
-    }
-    final size = r.size / 3;
-    final labelled = d.label.isNotEmpty || d.value.isNotEmpty || d.hint.isNotEmpty || d.tooltip.isNotEmpty;
-    if (size.width < 44 - 0.01 || size.height < 44 - 0.01 || !labelled) {
-      out.add('id=${d.identifier} "${d.label}" ${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)} labelled=$labelled field=${d.flagsCollection.isTextField}');
-    }
-  }
-  visit(root);
-  return out;
-}
-
-
-Future<(Harness, ValueNotifier<bool>)> pumpLock(WidgetTester tester, UiWindow w, {bool reduce = false}) async {
+/// The lock over a stand-in screen in [w]; flip the notifier to unlock.
+Future<(Harness, ValueNotifier<bool>)> _pumpLock(WidgetTester tester,
+    {UiWindow w = phone, bool reduce = false}) async {
   tester.view.physicalSize = w.size * 3;
   tester.view.devicePixelRatio = 3;
-  tester.view.padding = FakeViewPadding(left: w.padding.left * 3, top: w.padding.top * 3, right: w.padding.right * 3, bottom: w.padding.bottom * 3);
+  tester.view.padding = FakeViewPadding(
+      left: w.padding.left * 3,
+      top: w.padding.top * 3,
+      right: w.padding.right * 3,
+      bottom: w.padding.bottom * 3);
   addTearDown(tester.view.reset);
   if (reduce) {
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
   mockPrivacyChannel(tester);
-  final spy = SpyRequests(reqs().cast());
+  final spy = SpyRequests([_request()]);
   final h = await Harness.create(overrides: [
     authRequestsProvider.overrideWith(() => spy),
     historyProvider.overrideWith((ref) => HistoryNotifier.inMemory(const [])),
@@ -165,10 +68,13 @@ Future<(Harness, ValueNotifier<bool>)> pumpLock(WidgetTester tester, UiWindow w,
       themeMode: ThemeMode.dark,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
-      builder: (context, child) => AppFrame(duoGeometry: geometry, child: child!),
+      builder: (context, child) =>
+          AppFrame(duoGeometry: geometry, child: child!),
       home: ValueListenableBuilder<bool>(
         valueListenable: locked,
-        builder: (context, l, _) => UnlockShell(locked: l, child: l ? const LockSkeleton() : const ColoredBox(color: Color(0xFF123456), child: SizedBox.expand())),
+        builder: (context, l, _) => UnlockShell(
+            locked: l,
+            child: l ? const LockSkeleton() : const SizedBox.expand()),
       ),
     ),
   ));
@@ -177,49 +83,110 @@ Future<(Harness, ValueNotifier<bool>)> pumpLock(WidgetTester tester, UiWindow w,
   return (h, locked);
 }
 
-void main() {
-  for (final reduce in [false, true]) {
-    testWidgets('lock reveal reduce=$reduce', (tester) async {
-      final (h, locked) = await pumpLock(tester, phone, reduce: reduce);
-      print('locked: backdrop=${find.byType(BackdropFilter).evaluate().length} texts=${[for (final e in find.byType(Text).evaluate()) (e.widget as Text).data]} exc=${tester.takeException()}');
-      locked.value = false;
-      await tester.pump();
-      for (final t in [0, 16, 100, 100, 150, 150, 100, 100, 100, 100, 100, 100, 200]) {
-        await tester.pump(Duration(milliseconds: t));
-        final b = find.byType(BackdropFilter);
-        String sig = 'none';
-        if (b.evaluate().isNotEmpty) {
-          final f = tester.widget<BackdropFilter>(b.first).filter;
-          sig = f.toString();
-        }
-        final op = find.descendant(of: find.byType(UnlockShell), matching: find.byType(Opacity));
-        print('  +$t backdrop=${b.evaluate().length} $sig opacity=${op.evaluate().isEmpty ? null : tester.widget<Opacity>(op.first).opacity.toStringAsFixed(3)}');
-      }
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 1));
-      h.dispose();
-    });
+Finder _blur() => find.descendant(
+    of: find.byType(UnlockShell), matching: find.byType(BackdropFilter));
 
-    testWidgets('cue cover reduce=$reduce', (tester) async {
-      final gate = Completer<bool>();
-      final bio = UiBio(answer: gate);
-      final ui = await pumpShell(tester, window: cover, reduceMotion: reduce, bio: bio,
-          requests: [reqs()[1]].cast(), history: [answered('h2', ip: '192.0.2.50', now: kNow)],
-          overrides: [requestClockProvider.overrideWithValue(() => kNow)]);
-      await tapId(tester, 'request_row_0');
-      await tester.pump(const Duration(milliseconds: 700));
-      print(' before: cue=${find.byType(TouchIdCue).evaluate().length}');
-      await tapId(tester, 'btn_approve');
-      for (final t in [0, 300, 300, 300, 300]) {
-        await tester.pump(Duration(milliseconds: t));
-        final cue = find.byType(TouchIdCue);
-        final op = find.descendant(of: cue, matching: find.byType(Opacity));
-        print('  +$t cue=${cue.evaluate().length} rect=${cue.evaluate().isEmpty ? null : tester.getRect(cue)} opacity=${op.evaluate().isEmpty ? null : tester.widget<Opacity>(op.first).opacity.toStringAsFixed(3)} label=${find.byType(TouchIdCueLabel).evaluate().isEmpty ? null : tester.getRect(find.byType(TouchIdCueLabel))} approveText=${[for (final e in find.descendant(of: byId('btn_approve'), matching: find.byType(Text)).evaluate()) (e.widget as Text).data]}');
+/// The veil's blur sigma, from the filter's description; null = no veil.
+double? _sigma(WidgetTester tester) {
+  if (_blur().evaluate().isEmpty) return null;
+  final text = tester.widget<BackdropFilter>(_blur().first).filter.toString();
+  final match = RegExp(r'blur\(([0-9.]+)').firstMatch(text);
+  return match == null ? null : double.parse(match.group(1)!);
+}
+
+/// The veil's opacity; null = no fade on the veil.
+double? _opacity(WidgetTester tester) {
+  final f = find.descendant(
+      of: find.byType(UnlockShell), matching: find.byType(Opacity));
+  return f.evaluate().isEmpty ? null : tester.widget<Opacity>(f.first).opacity;
+}
+
+void main() {
+  testWidgets(
+      'the unlock reveal clears the blur and fades the veil without a step '
+      'back, then leaves no blur', (tester) async {
+    final (h, locked) = await _pumpLock(tester);
+    expect(_blur(), findsOneWidget, reason: 'the veil blurs while locked');
+    expect(find.text(en.lockTitle), findsOneWidget);
+    final full = _sigma(tester)!;
+    expect(full, greaterThan(0));
+
+    locked.value = false;
+    await tester.pump();
+    var sigma = full;
+    var opacity = 1.0;
+    var steps = 0;
+    for (var t = 0; t < 30 && _blur().evaluate().isNotEmpty; t++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      final s = _sigma(tester);
+      final o = _opacity(tester);
+      if (s == null) break;
+      expect(s, lessThanOrEqualTo(sigma + 1e-9),
+          reason: 'the blur only clears');
+      if (o != null) {
+        expect(o, lessThanOrEqualTo(opacity + 1e-9),
+            reason: 'the veil only fades');
+        opacity = o;
       }
+      sigma = s;
+      steps++;
+    }
+    expect(steps, greaterThan(3), reason: 'a motion, not a cut');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(_blur(), findsNothing, reason: 'no blur is left behind');
+    expect(find.text(en.lockTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    h.dispose();
+  });
+
+  testWidgets('Reduce Motion: the veil goes in the first frame',
+      (tester) async {
+    final (h, locked) = await _pumpLock(tester, reduce: true);
+    expect(_blur(), findsOneWidget);
+    locked.value = false;
+    await tester.pump();
+    expect(_blur(), findsNothing);
+    expect(find.text(en.lockTitle), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    h.dispose();
+  });
+
+  for (final reduce in [false, true]) {
+    testWidgets(
+        'cover, Reduce Motion $reduce: a fingerprint sensor gets no Touch ID '
+        'cue while Approve waits; the approval still needs the check',
+        (tester) async {
+      final gate = Completer<bool>();
+      final ui = await pumpShell(tester,
+          window: cover,
+          reduceMotion: reduce,
+          bio: UiBio(answer: gate),
+          requests: [_request()],
+          // Seen before: no word to type, Approve is ready after the guard.
+          history: [answered('h2', ip: '192.0.2.50', now: _now)],
+          overrides: [requestClockProvider.overrideWithValue(() => _now)]);
+      if (byId('btn_approve').evaluate().isEmpty) {
+        await tapId(tester, 'request_row_0');
+      }
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.byType(TouchIdCue), findsNothing);
+      await tapId(tester, 'btn_approve');
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(TouchIdCue), findsNothing);
+        expect(find.byType(TouchIdCueLabel), findsNothing);
+      }
+      expect(ui.bio.reasons, hasLength(1), reason: 'the check is asked');
+      expect(ui.spy.approved, isEmpty, reason: 'nothing before the check');
       gate.complete(true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      print(' after: cue=${find.byType(TouchIdCue).evaluate().length} approved=${ui.spy.approved}');
+      expect(find.byType(TouchIdCue), findsNothing);
+      expect(ui.spy.approved, ['b']);
+      expect(tester.takeException(), isNull);
       await finish(tester, ui);
     });
   }

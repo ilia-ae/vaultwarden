@@ -150,6 +150,12 @@ void main() {
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // Step 4 reads Russian too; Touch ID stores the keys.
+    expect(find.text(_ru.setupUiStepOf(4, 4).toUpperCase()), findsOneWidget);
+    await tester.tap(byId('btn_setup_biometric'));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
 
     expect(h.container.read(sessionProvider).value, isNotNull);
     expect(find.byType(SetupScreen), findsNothing);

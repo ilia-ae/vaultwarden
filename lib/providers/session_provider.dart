@@ -72,6 +72,14 @@ bool _sameAccount(UserSession a, UserSession b) =>
 
 class SessionNotifier extends AsyncNotifier<UserSession?> {
   _PendingLogin? _pendingLogin;
+
+  /// A sign-in that passed the server, waiting for Setup's Touch ID step
+  /// (memory only; see [prepareSetup]).
+  _PreparedSignIn? _prepared;
+
+  /// Bumped by [discardSetup]: a [prepareSetup] that was still waiting for
+  /// the server then keeps nothing.
+  int _setupGeneration = 0;
   Future<void>? _clearing;
   bool _endingSession = false;
 
@@ -140,8 +148,42 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
     ref.read(notificationServiceProvider).updateToken(refreshed.accessToken);
   }
 
-  /// Full first-time setup: prelogin → derive keys → login → store.
-  /// Returns the decrypted UserKey (64 bytes).
+  /// Full first-time setup in one go: [prepareSetup], then [commitSetup].
+  /// Returns the decrypted UserKey (64 bytes). The Setup screen runs the two
+  /// halves itself, with its Touch ID step in between (RD-61a).
+  Future<Uint8List> setup({
+    required String serverUrl,
+    required String email,
+    required String masterPassword,
+    required void Function(String status) onProgress,
+    void Function(SetupStep step)? onStep,
+    String? twoFactorToken,
+    int? twoFactorProvider,
+    bool rememberTwoFactor = true,
+    String? newDeviceOtp,
+  }) async {
+    await prepareSetup(
+      serverUrl: serverUrl,
+      email: email,
+      masterPassword: masterPassword,
+      onProgress: onProgress,
+      onStep: onStep,
+      twoFactorToken: twoFactorToken,
+      twoFactorProvider: twoFactorProvider,
+      rememberTwoFactor: rememberTwoFactor,
+      newDeviceOtp: newDeviceOtp,
+    );
+    return commitSetup(onProgress: onProgress, onStep: onStep);
+  }
+
+  /// The first half of a sign-in: prelogin → derive keys → login (incl.
+  /// 2FA / new-device) → decrypt the user key. Everything it gets stays in
+  /// memory until [commitSetup] stores it or [discardSetup] drops it:
+  /// nothing of the account reaches the keychain here (DESIGN.md §8.3, plan
+  /// RD-61a — the keys are saved only once Setup's Touch ID step succeeds).
+  /// The one keychain write is the device id, which belongs to this install
+  /// (kept on logout) and must stay the same across the 2FA and new-device
+  /// retries (F6).
   ///
   /// Throws typed [ApiException]s: [TwoFactorRequiredException] (re-call
   /// with [twoFactorToken] + [twoFactorProvider]),
@@ -155,11 +197,11 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
   ///
   /// Derived keys are cached for 10 minutes for the same server, email and
   /// password, so the 2FA/new-device retry does not run the KDF again.
-  Future<Uint8List> setup({
+  Future<void> prepareSetup({
     required String serverUrl,
     required String email,
     required String masterPassword,
-    required void Function(String status) onProgress,
+    void Function(String status)? onProgress,
     void Function(SetupStep step)? onStep,
     String? twoFactorToken,
     int? twoFactorProvider,
@@ -167,6 +209,9 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
     String? newDeviceOtp,
   }) async {
     _refuseInDemo();
+    // A new attempt replaces whatever an earlier one left waiting.
+    _discardPrepared();
+    final generation = _setupGeneration;
     final crypto = ref.read(cryptoServiceProvider);
     final api = ref.read(apiServiceProvider);
     final storage = ref.read(secureStorageProvider);
@@ -175,14 +220,8 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
 
     void report(SetupStep step, String status) {
       onStep?.call(step);
-      onProgress(status);
+      onProgress?.call(status);
     }
-
-    // A logout's keychain cleanup must not delete what we are about to write.
-    await _clearing;
-    // The unscoped history of older builds belongs to whoever was signed in
-    // then — never to this new sign-in (F13).
-    await storage.deleteLegacyHistory();
 
     // 1–2. KDF params + master key / server hash (cached for retries).
     report(SetupStep.serverParameters, 'Getting server parameters...');
@@ -227,37 +266,83 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
     );
     _wipePendingLogin();
 
-    final rememberToken = token.twoFactorToken;
-    if (rememberToken != null) {
-      try {
-        await storage.saveTwoFactorRememberToken(
-          serverUrl: baseUrl,
-          email: account,
-          token: rememberToken,
-        );
-      } catch (_) {
-        // Only a convenience: the next login asks for 2FA again.
+    // Discarded (Setup left), signed out or switched to the demo while the
+    // server answered: keep nothing.
+    if (generation != _setupGeneration || demoActive || _endingSession) {
+      userKey.fillRange(0, userKey.length, 0);
+      return;
+    }
+    _prepared = _PreparedSignIn(
+      session: UserSession(
+        email: account,
+        serverUrl: baseUrl,
+        accessToken: token.accessToken,
+        refreshToken: refreshToken,
+        accessTokenExpiry: token.expiryFrom(DateTime.now()),
+      ),
+      userKey: userKey,
+      rememberToken: token.twoFactorToken,
+    );
+  }
+
+  /// A sign-in [prepareSetup] finished, waiting for Setup's Touch ID step.
+  bool get hasPreparedSetup => _prepared != null;
+
+  /// The second half of a sign-in, after Setup's Touch ID step succeeded:
+  /// stores the user key (encrypted with a fresh biometric storage key),
+  /// the session and the 2FA "remember" token, then signs in and unlocks.
+  /// Returns the user key. Throws [StateError] when nothing is prepared.
+  Future<Uint8List> commitSetup({
+    void Function(String status)? onProgress,
+    void Function(SetupStep step)? onStep,
+  }) async {
+    _refuseInDemo();
+    final prepared = _prepared;
+    if (prepared == null) throw StateError('No sign-in to commit');
+    _prepared = null;
+    final crypto = ref.read(cryptoServiceProvider);
+    final api = ref.read(apiServiceProvider);
+    final storage = ref.read(secureStorageProvider);
+    final session = prepared.session;
+    final userKey = prepared.userKey;
+
+    onStep?.call(SetupStep.securingKeys);
+    onProgress?.call('Securing keys...');
+
+    try {
+      // A logout's keychain cleanup must not delete what we are about to
+      // write.
+      await _clearing;
+      // The unscoped history of older builds belongs to whoever was signed
+      // in then — never to this new sign-in (F13).
+      await storage.deleteLegacyHistory();
+
+      final rememberToken = prepared.rememberToken;
+      if (rememberToken != null) {
+        try {
+          await storage.saveTwoFactorRememberToken(
+            serverUrl: session.serverUrl,
+            email: session.email,
+            token: rememberToken,
+          );
+        } catch (_) {
+          // Only a convenience: the next login asks for 2FA again.
+        }
       }
+
+      // Encrypt userKey for biometric storage and persist everything.
+      final storageKey = _generateStorageKey();
+      final encryptedUserKey = crypto.encryptSymmetric(userKey, storageKey);
+      await storage.saveEncryptedUserKey(encryptedUserKey.encode());
+      await storage.saveBiometricStorageKey(base64Encode(storageKey));
+      storageKey.fillRange(0, storageKey.length, 0);
+      await storage.saveSession(session);
+    } catch (_) {
+      userKey.fillRange(0, userKey.length, 0);
+      rethrow;
     }
 
-    // 5. Encrypt userKey for biometric storage and persist everything.
-    report(SetupStep.securingKeys, 'Securing keys...');
-    final storageKey = _generateStorageKey();
-    final encryptedUserKey = crypto.encryptSymmetric(userKey, storageKey);
-    await storage.saveEncryptedUserKey(encryptedUserKey.encode());
-    await storage.saveBiometricStorageKey(base64Encode(storageKey));
-    storageKey.fillRange(0, storageKey.length, 0);
-
-    final session = UserSession(
-      email: account,
-      serverUrl: baseUrl,
-      accessToken: token.accessToken,
-      refreshToken: refreshToken,
-      accessTokenExpiry: token.expiryFrom(DateTime.now()),
-    );
-    await storage.saveSession(session);
-
-    api.configure(baseUrl, session);
+    api.configure(session.serverUrl, session);
 
     ref.read(sessionEndNoticeProvider.notifier).state = null;
     state = AsyncData(session);
@@ -265,6 +350,21 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
     ref.read(isLockedProvider.notifier).state = false;
 
     return userKey;
+  }
+
+  /// Drops a sign-in that was not committed (Setup's Back from the Touch ID
+  /// step, cancelling a code step, leaving Setup): the user key is zeroed,
+  /// the tokens and cached login keys are forgotten. Nothing was stored, so
+  /// nothing is deleted.
+  void discardSetup() {
+    _setupGeneration++;
+    _discardPrepared();
+    _wipePendingLogin();
+  }
+
+  void _discardPrepared() {
+    _prepared?.wipe();
+    _prepared = null;
   }
 
   /// Demo builds (screenshot DEMO_MODE, runtime tester demo) never sign in:
@@ -312,10 +412,6 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
           deviceId: deviceId,
         );
   }
-
-  /// Forget the keys cached for a pending login (the user cancelled the
-  /// 2FA / new-device dialog).
-  void cancelPendingLogin() => _wipePendingLogin();
 
   Future<_PendingLogin> _loginKeys(
     String baseUrl,
@@ -567,7 +663,7 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
       ref.read(apiServiceProvider).reset();
       ref.read(notificationServiceProvider).reset();
       lock();
-      _wipePendingLogin();
+      discardSetup();
       ref.read(sessionEndNoticeProvider.notifier).state = notice;
       state = const AsyncData(null);
       _invalidateLists();
@@ -624,6 +720,7 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
   /// Tester 5-tap on the setup screen: reset everything real, then flip the
   /// runtime demo on (the App hosts the demo in its own container).
   void enterRuntimeDemo() {
+    discardSetup();
     resetLiveState();
     lock();
     demoRuntime.value = true;
@@ -633,6 +730,29 @@ class SessionNotifier extends AsyncNotifier<UserSession?> {
     final rng = Random.secure();
     return Uint8List.fromList(List.generate(64, (_) => rng.nextInt(256)));
   }
+}
+
+/// A sign-in that passed the server and decrypted the user key, held in
+/// memory until Setup's Touch ID step commits it
+/// ([SessionNotifier.commitSetup]) or it is discarded.
+class _PreparedSignIn {
+  _PreparedSignIn({
+    required this.session,
+    required this.userKey,
+    required this.rememberToken,
+  });
+
+  final UserSession session;
+  final Uint8List userKey;
+
+  /// The server's "remember this device" token, when it sent one.
+  final String? rememberToken;
+
+  void wipe() => userKey.fillRange(0, userKey.length, 0);
+
+  // Never print secrets.
+  @override
+  String toString() => '_PreparedSignIn(${session.serverUrl})';
 }
 
 /// Keys derived for a login that is waiting for 2FA / new-device

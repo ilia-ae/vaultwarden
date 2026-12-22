@@ -5,8 +5,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../../app.dart' show localeProvider;
+import '../../app.dart' show approveBiometricProvider, localeProvider;
 import '../../l10n/app_localizations.dart';
 import '../../models/auth_request.dart';
 import '../../models/risk.dart';
@@ -15,7 +16,6 @@ import '../../providers/session_provider.dart';
 import '../../providers/verify_state.dart';
 import '../../services/biometric_service.dart' show BiometricAlerts;
 import '../../theme/ds.dart';
-import '../../utils/error_formatter.dart';
 import '../frame.dart';
 import '../haptics.dart';
 import '../home/decision_controller.dart';
@@ -66,6 +66,9 @@ class VerifyView extends ConsumerStatefulWidget {
 
   /// The content's inset inside the page (band and pace bleed past it).
   final EdgeInsets contentPadding;
+
+  /// The dock's distance above the bottom of the safe area (the view adds
+  /// a bottom inset it still sees, the iPhone's home indicator, §4).
   final double dockBottom;
 
   /// Stand / Desk: the fold's y inside this view (read zone above, decide
@@ -78,8 +81,6 @@ class VerifyView extends ConsumerStatefulWidget {
 
 class _VerifyViewState extends ConsumerState<VerifyView> {
   Timer? _autoReturn;
-  bool _warned = false;
-  RequestSignal? _openedSignal;
 
   VerifyContext get ctx => widget.ctx;
   String get id => widget.requestId;
@@ -90,17 +91,26 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     ctx.decisions.addListener(_onDecisions);
     ctx.inputs.addListener(_onInputs);
     ctx.inputs.focusFor(id).addListener(_onFocus);
+    // New buttons under the finger: a new selection, a view reused for
+    // another request, a shell that mounts onto Verify, a fold (R1 guard).
+    ctx.decisions.viewShown(id, frame: ctx.frame);
   }
 
   @override
   void didUpdateWidget(VerifyView old) {
     super.didUpdateWidget(old);
     if (old.requestId != widget.requestId) {
-      ctx.inputs.focusFor(old.requestId).removeListener(_onFocus);
+      old.ctx.inputs.focusFor(old.requestId).removeListener(_onFocus);
       ctx.inputs.focusFor(id).addListener(_onFocus);
-      _warned = false;
-      _openedSignal = null;
       _autoReturn?.cancel();
+      _autoReturn = null;
+      ctx.decisions.viewShown(id, frame: ctx.frame);
+    } else if (old.ctx.frame != ctx.frame) {
+      ctx.decisions.noteFrame(ctx.frame);
+    }
+    if (old.ctx.decisions != ctx.decisions) {
+      old.ctx.decisions.removeListener(_onDecisions);
+      ctx.decisions.addListener(_onDecisions);
     }
   }
 
@@ -137,7 +147,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     if (mounted) setState(() {});
   }
 
-  AuthRequest? _request() {
+  AuthRequest? _listed() {
     final list = ref.watch(authRequestsProvider).valueOrNull ?? const [];
     for (final r in list) {
       if (r.id == id) return r;
@@ -146,64 +156,101 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      // The countdown moves while the request can still be answered.
-      SecondTick(active: _request() != null, builder: _build);
+  Widget build(BuildContext context) {
+    final listed = _listed();
+    final now = ref.watch(signalClockProvider)();
+    // The countdown moves while the request can still be answered; the
+    // tick also notices the moment its window closes.
+    return SecondTick(
+        active: listed != null && listed.isActionableAt(now), builder: _build);
+  }
 
   Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
     final c = ds.colors;
-    final pending = ref.watch(authRequestsProvider).valueOrNull ?? const [];
-    final live = _request();
-    final snapshot = live ?? ref.watch(lastSeenRequestsProvider)[id];
-    final outcome = ctx.decisions.outcomeOf(id);
-    if (snapshot == null) return ColoredBox(color: c.page);
-    final history = ref.watch(historyProvider);
+    final d = ctx.decisions;
+    d.noteFrame(ctx.frame);
     final now = ref.watch(signalClockProvider)();
+    final listed = _listed();
+    // Verify checks the window itself (F5, A2): a listed request whose five
+    // minutes are over, or that has no creation date, is never actionable.
+    final live = listed != null && listed.isActionableAt(now) ? listed : null;
+    final snapshot = listed ?? ref.watch(lastSeenRequestsProvider)[id];
+    final outcome = d.outcomeOf(id);
+    if (snapshot == null) return ColoredBox(color: c.page);
+    final answerable = ref.watch(answerableRequestsProvider);
+    final history = ref.watch(historyProvider);
     final locale = ref.watch(localeProvider) ?? Localizations.localeOf(context);
+    final setting = ref.watch(approveBiometricProvider);
 
     // The signal as it was when Verify opened (history changes once it is
-    // answered; the band then shows the outcome anyway).
-    final signal = _openedSignal ??= signalFor(snapshot, history);
-    if (!_warned && live != null && signal.level == RiskLevel.deniedBefore) {
-      _warned = true;
+    // answered; the band then shows the outcome anyway). Kept above the
+    // layout switch, so a fold does not re-derive it.
+    final signal = d.openedSignal(id, () => signalFor(snapshot, history));
+    if (live != null &&
+        signal.level == RiskLevel.deniedBefore &&
+        d.warnOnce(id)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => Haptics.warning());
     }
 
-    final gone = live == null && outcome == null;
-    final index = pending.indexWhere((r) => r.id == id);
-    final pace = live != null && pending.length >= 2;
+    final timedOut = outcome == null &&
+        live == null &&
+        snapshot.hasCreationDate &&
+        snapshot.remaining(now) == Duration.zero;
+    final gone = outcome == null && live == null && !timedOut;
+    final ended = gone || timedOut; // no longer answerable, not by us
+    final record = outcome != null || ended;
+    final pace = live != null && outcome == null && answerable.length >= 2;
     final accountAlert = ref.watch(accountAlertProvider);
     final words = phraseWords(snapshot.fingerprint);
     final needsWord = live != null &&
         words.length >= 2 &&
         needsTypeWord(
-            signal: signal, pendingCount: pending.length, accountAlert: accountAlert);
+            signal: signal,
+            pendingCount: answerable.length,
+            accountAlert: accountAlert);
     final n = needsWord
         ? ref.watch(wordIndexProvider).indexFor(id, wordCount: words.length)
         : null;
+    if (live != null && outcome == null) d.rememberTypeWord(id, n);
+    // Behind the deny follow-up the masked well and the field stay as they
+    // were (B07).
+    final keptWord =
+        outcome == DecisionOutcome.denied ? d.typeWordOf(id) : null;
+    final masked = n ?? keptWord;
     final matched = n != null && ctx.inputs.matched(id);
     final kind = ref.watch(biometricKindProvider);
-    final method = kind.label(l);
     final frame = ctx.frame;
     final stacked = frame.isStacked;
     final focus = ctx.inputs.focusFor(id);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final typing = n != null && focus.hasFocus && keyboard && frame.isCompact;
+    final ax = MediaQuery.textScalerOf(context).scale(17) > 17 * 1.6;
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
 
     // ── Band ──
     final left = live?.remaining(now);
     final BandLevel level;
     final String word, reason;
     if (outcome == DecisionOutcome.approved) {
-      (level, word, reason) = (BandLevel.approved, l.bandApproved, l.bandApprovedReason);
+      (level, word, reason) =
+          (BandLevel.approved, l.bandApproved, l.bandApprovedReason);
     } else if (outcome == DecisionOutcome.denied) {
       (level, word, reason) = (
         BandLevel.denied,
         l.bandDenied,
-        l.bandDeniedReason(deviceTitle(l, snapshot.requestDeviceType,
-            snapshot.requestDeviceTypeValue))
+        l.bandDeniedReason(deviceTitle(
+            l, snapshot.requestDeviceType, snapshot.requestDeviceTypeValue))
+      );
+    } else if (timedOut) {
+      final at =
+          snapshot.expiresAt.subtract(snapshot.serverClockOffset).toLocal();
+      (level, word, reason) = (
+        BandLevel.gone,
+        l.bandExpired,
+        l.bandExpiredReason(
+            DateFormat('H:mm', locale.toLanguageTag()).format(at)),
       );
     } else if (gone) {
       (level, word, reason) = (BandLevel.gone, l.bandGone, l.bandGoneReason);
@@ -211,105 +258,134 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
       final copy = bandCopy(l, signal, now, locale);
       (level, word, reason) = (bandFor(signal.level), copy.word, copy.reason);
     }
+    final timer = live != null && outcome == null ? left : null;
     final band = SignalBand(
       key: ValueKey('band_$id'),
       level: level,
       word: word,
       reason: reason,
-      left: live != null && outcome == null ? left : null,
+      left: timer,
       compact: typing,
       stand: stacked,
+      // "No longer pending" reads in two lines (B06, §5.1: 82).
+      minHeight: gone && !typing && !stacked ? DsSize.bandTwoLine : null,
       padding: widget.contentPadding.left,
       settle: live != null &&
-          (signal.level == RiskLevel.newIp || signal.level == RiskLevel.deniedBefore),
-      semanticLabel: bandA11y(l, signal, word, reason,
-          live != null && outcome == null ? left : null),
+          (signal.level == RiskLevel.newIp ||
+              signal.level == RiskLevel.deniedBefore),
+      semanticLabel: bandA11y(l, signal, word, reason, timer, outcome: record),
     );
-    final paceStrip = pace && outcome == null
-        ? PaceStrip(l.verifyPace(index + 1, pending.length),
+    // §5.2 / §6: "1 of 3 at once — only one can be yours", the same for
+    // every request (it says how many there are, not which one this is).
+    final paceStrip = pace
+        ? PaceStrip(l.verifyPace(1, answerable.length),
             stand: stacked, padding: widget.contentPadding.left)
         : null;
 
     // ── Body blocks ──
     final session = ref.watch(sessionProvider).valueOrNull;
-    final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
-    final account = session == null ? '' : '${ltr(session.email)} · ${ltr(host)}';
-    final record = outcome != null || gone;
-    final device = deviceTitle(l, snapshot.requestDeviceType, snapshot.requestDeviceTypeValue);
+    final host =
+        session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
+    // One LTR run in every locale: "alex@example.com · vault.example.com".
+    final account = session == null ? '' : ltr('${session.email} · $host');
+    final answered = outcome != null; // label2 record of an answer (B05)
+    final device = deviceTitle(
+        l, snapshot.requestDeviceType, snapshot.requestDeviceTypeValue);
     final question = Semantics(
       identifier: 'text_verify_question',
       header: true,
       child: Text(l.verifyQuestion,
-          style: ds.text.title2.copyWith(color: record ? c.label2 : c.label)),
+          style: ds.text.title2.copyWith(color: answered ? c.label2 : c.label)),
     );
     final accountLine = Text(account,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: ds.text.subhead.copyWith(color: c.label2));
-    final label = Text(
-      n != null ? l.verifyCompareType(n) : l.verifyCompareAll,
-      style: ds.text.footnoteStrong.copyWith(color: c.label2),
-    );
+    // Nothing asks to compare words that are not there (A1).
+    final label = words.isEmpty
+        ? null
+        : Text(
+            masked != null ? l.verifyCompareType(masked) : l.verifyCompareAll,
+            style: ds.text.footnoteStrong.copyWith(color: c.label2),
+          );
     final wells = words.isEmpty
         ? Semantics(
             identifier: 'text_fingerprint_unavailable',
-            child: Text(l.dockNoPhrase, style: ds.text.subheadStrong.copyWith(color: c.danger)),
+            child: Text(l.dockNoPhrase,
+                style: ds.text.subheadStrong.copyWith(color: c.danger)),
           )
         : PhraseWells(
             words: words,
-            maskedIndex: n == null || record ? null : n - 1,
+            maskedIndex: masked == null || (record && keptWord == null)
+                ? null
+                : masked - 1,
             grid: stacked ? WellGrid.stand : WellGrid.compact,
             maxSize: frame.phraseSize,
             desk: frame == UiFrame.desk,
             typing: typing,
-            dimmed: record,
+            dimmed: answered,
             maskedHint: l.verifyOtherScreen,
             wordLabel: (k, w) => l.verifyWordA11y(k, w),
             maskedSemantics: (k) => l.verifyWordHiddenA11y(k),
           );
-    final field = n == null || record
-        ? null
-        : TypeWordField(
-            key: ValueKey('type_word_$id'),
-            expected: words[n - 1],
-            controller: ctx.inputs.textFor(id),
-            focusNode: focus,
-            onPage: !stacked,
-            placeholder: l.verifyFieldPlaceholder(n),
-            mismatchText: l.verifyMismatch(n),
-            onMatchChanged: (m) {
-              ctx.inputs.setMatched(id, m);
-              ctx.decisions.disarm(); // the sweep, then Approve unlocks
-            },
-          );
+    Widget? field;
+    final fieldWord = n ?? keptWord;
+    if (fieldWord != null &&
+        fieldWord <= words.length &&
+        (!record || keptWord != null)) {
+      field = TypeWordField(
+        key: ValueKey('type_word_$id'),
+        expected: words[fieldWord - 1],
+        controller: ctx.inputs.textFor(id),
+        focusNode: focus,
+        onPage: !stacked,
+        placeholder: l.verifyFieldPlaceholder(fieldWord),
+        mismatchText: l.verifyMismatch(fieldWord),
+        onMatchChanged: (m) {
+          ctx.inputs.setMatched(id, m);
+          d.disarm(); // the sweep, then Approve unlocks
+        },
+      );
+      // Its own element for screen readers (not merged into the pane).
+      field = Semantics(container: true, child: field);
+      if (record) {
+        // A record: as it was, nothing to type any more.
+        field = IgnorePointer(child: ExcludeFocus(child: field));
+      }
+    }
     final trust = signal.trust;
     final cells = EvidenceCells(
       deviceLabel: l.verifyDevice,
       device: device,
+      deviceGlyph: deviceGlyph(
+          snapshot.requestDeviceType, snapshot.requestDeviceTypeValue),
       networkLabel: l.verifyNetwork,
       ip: ipText(snapshot),
       stand: stacked,
-      dimmed: record,
+      dimmed: answered,
       history: stacked
           ? (trust.denials > 0
-              ? l.verifyDenialsCount(trust.denials)
+              ? l.verifyDenialsN(trust.denials)
               : trust.approvals > 0
-                  ? l.verifyApprovalsCount(trust.approvals)
+                  ? l.verifyApprovalsN(trust.approvals)
                   : l.verifyNoApprovals)
           : null,
     );
 
     // ── Dock ──
-    final dock = _dock(l, live, outcome, gone, n, matched, method, kind, words.isEmpty);
+    final dock = _dock(
+        l, live, outcome, ended, n, matched, kind, setting, words.isEmpty,
+        typing: typing, hidden: covered && outcome == DecisionOutcome.denied);
 
     final pad = widget.contentPadding;
+    final desk = frame == UiFrame.desk;
+    final fieldGap = frame == UiFrame.phone ? 12.0 : 8.0;
     final body = typing
         ? <Widget>[
             const SizedBox(height: 8),
-            label,
-            const SizedBox(height: 8),
+            if (label != null) ...[label, const SizedBox(height: 8)],
             wells,
-            if (field != null) ...[const SizedBox(height: 8), field],
+            if (field != null) ...[SizedBox(height: fieldGap), field],
             const SizedBox(height: 12),
             dock,
           ]
@@ -318,7 +394,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             // 8 · 8; Desk 8 · 2 · 8 · 6 · 6 (the read zone ends above the
             // fold band).
             SizedBox(
-                height: frame == UiFrame.desk
+                height: desk
                     ? 8
                     : stacked
                         ? 10
@@ -326,102 +402,152 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             question,
             const SizedBox(height: 2),
             accountLine,
-            SizedBox(height: frame == UiFrame.desk ? 8 : (stacked ? 10 : 16)),
-            label,
-            SizedBox(height: frame == UiFrame.desk ? 6 : 8),
-            Opacity(opacity: gone ? Ds.snapshotOpacity : 1, child: wells),
-            if (field != null && !stacked) ...[const SizedBox(height: 8), field],
-            SizedBox(height: frame == UiFrame.desk ? 6 : (stacked ? 8 : 12)),
-            Opacity(opacity: gone ? Ds.snapshotOpacity : 1, child: cells),
+            SizedBox(height: desk ? 8 : (stacked ? 10 : 16)),
+            if (label != null) ...[label, SizedBox(height: desk ? 6 : 8)],
+            wells,
+            if (field != null && !stacked) ...[
+              SizedBox(height: fieldGap),
+              field
+            ],
+            SizedBox(height: desk ? 6 : (stacked ? 8 : 12)),
+            cells,
           ];
+    // Vanished / expired: the snapshot at 60 % (B06), in its own colours.
+    Widget snapshotOf(Widget child) =>
+        ended ? Opacity(opacity: Ds.snapshotOpacity, child: child) : child;
 
+    final paneId = ended ? 'verify_gone' : 'verify_pane';
     if (stacked && widget.standSplit != null) {
-      return _stand(c, band, paceStrip, body, field, dock);
+      return _stand(
+          c, paneId, band, paceStrip, body, field, dock, snapshotOf, ax);
     }
 
-    return Semantics(
-      identifier: gone ? 'verify_gone' : 'verify_pane',
-      container: true,
-      child: ColoredBox(
-        color: c.page,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            band,
-            if (paceStrip != null) paceStrip,
-            Expanded(
-              child: typing
-                  ? Padding(
-                      padding: pad,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: body),
-                    )
-                  : SingleChildScrollView(
-                      padding: pad,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: body),
-                    ),
-            ),
-            if (!typing)
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                    pad.left, 8, pad.right, widget.dockBottom),
-                child: dock,
-              ),
-          ],
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final dockBox = Padding(
+      padding: EdgeInsets.fromLTRB(
+          pad.left, 8, pad.right, widget.dockBottom + bottomInset),
+      child: dock,
+    );
+    final bodyColumn = Padding(
+      padding: pad,
+      child: snapshotOf(Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: body)),
+    );
+
+    final Widget content;
+    if (typing) {
+      content =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        band,
+        if (paceStrip != null) paceStrip,
+        Expanded(child: bodyColumn),
+      ]);
+    } else if (ax) {
+      // Accessibility sizes: the band and the pace strip scroll with the
+      // body; the dock stays pinned and on screen.
+      content =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  band,
+                  if (paceStrip != null) paceStrip,
+                  bodyColumn,
+                ]),
+          ),
         ),
-      ),
+        dockBox,
+      ]);
+    } else {
+      content =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        band,
+        if (paceStrip != null) paceStrip,
+        Expanded(child: SingleChildScrollView(child: bodyColumn)),
+        dockBox,
+      ]);
+    }
+    return Semantics(
+      identifier: paneId,
+      container: true,
+      child: ColoredBox(color: c.page, child: content),
     );
   }
 
   /// Stand / Desk: page on top (read zone), ground below (decide zone).
-  Widget _stand(DsColors c, Widget band, Widget? pace, List<Widget> body,
-      Widget? field, Widget dock) {
+  Widget _stand(
+      DsColors c,
+      String paneId,
+      Widget band,
+      Widget? pace,
+      List<Widget> body,
+      Widget? field,
+      Widget dock,
+      Widget Function(Widget) snapshotOf,
+      bool ax) {
     final split = widget.standSplit!;
     final pad = widget.contentPadding;
+    final bodyColumn = Padding(
+      padding: pad,
+      child: snapshotOf(Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: body)),
+    );
+    final readZone = ax
+        ? SingleChildScrollView(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  band,
+                  if (pace != null) pace,
+                  bodyColumn,
+                ]),
+          )
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            band,
+            if (pace != null) pace,
+            Expanded(child: SingleChildScrollView(child: bodyColumn)),
+          ]);
     return Semantics(
-      identifier: 'verify_pane',
+      identifier: paneId,
       container: true,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
           height: split.foldTop,
-          child: ColoredBox(
-            color: c.page,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              band,
-              if (pace != null) pace,
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: pad,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
-                ),
-              ),
-            ]),
-          ),
+          child: ColoredBox(color: c.page, child: readZone),
         ),
-        SizedBox(height: split.foldBottom - split.foldTop),
+        // §4.4: `page` down to the fold line, `ground` below it; nothing
+        // but the two backgrounds in the fold band.
+        SizedBox(
+          height: (split.foldBottom - split.foldTop) / 2,
+          child: ColoredBox(color: c.page),
+        ),
+        SizedBox(height: (split.foldBottom - split.foldTop) / 2),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(pad.left, 4, pad.right, widget.dockBottom),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (field != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 44.5),
-                  child: field,
-                ),
-              if (ctx.alsoWaiting != null) ...[
-                const SizedBox(height: 24),
-                Expanded(child: SingleChildScrollView(child: ctx.alsoWaiting!)),
-              ] else
-                const Spacer(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 44.5),
-                child: dock,
-              ),
-            ]),
+            // V-INP: the field 16 below the fold band (Stand 511, Desk 523).
+            padding:
+                EdgeInsets.fromLTRB(pad.left, 16, pad.right, widget.dockBottom),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (field != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 44.5),
+                      child: field,
+                    ),
+                  if (ctx.alsoWaiting != null) ...[
+                    const SizedBox(height: 24),
+                    Expanded(
+                        child: SingleChildScrollView(child: ctx.alsoWaiting!)),
+                  ] else
+                    const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 44.5),
+                    child: dock,
+                  ),
+                ]),
           ),
         ),
       ]),
@@ -432,47 +558,44 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     AppLocalizations l,
     AuthRequest? live,
     DecisionOutcome? outcome,
-    bool gone,
+    bool ended,
     int? n,
     bool matched,
-    String method,
     BiometricKind kind,
-    bool noPhrase,
-  ) {
+    bool setting,
+    bool noPhrase, {
+    required bool typing,
+    required bool hidden,
+  }) {
     final d = ctx.decisions;
-    final asks = d.asksBiometric;
+    // The looks follow the setting (also in the demo, which never asks);
+    // the prompt itself follows [DecisionController.asksBiometric].
+    final method = kind.label(l);
+    final methodStart = kind.labelStart(l);
     final wide = !ctx.frame.isCompact &&
         ctx.frame != UiFrame.spread; // ≥ 480 wide: Stand / Desk
-    final approveLabel = asks && wide ? l.dockApproveWith(method) : l.dockApprove;
-    final copyBase = DockCopy(
-      hint: '',
-      deny: l.dockDeny,
-      approve: approveLabel,
-      approveA11y: asks ? l.dockApproveWith(method) : l.dockApprove,
-      touchIdPending: l.dockBiometricPending(method),
-      approving: l.dockApproving,
-      tryAgain: l.reqTryAgain,
-      offWhileShared: l.dockOffWhileShared,
-      backToRequests: l.dockBackToRequests,
-    );
-    DockCopy withHint(String h) => DockCopy(
-          hint: h,
-          deny: copyBase.deny,
-          approve: copyBase.approve,
-          approveA11y: copyBase.approveA11y,
-          touchIdPending: copyBase.touchIdPending,
-          approving: copyBase.approving,
-          tryAgain: copyBase.tryAgain,
-          offWhileShared: copyBase.offWhileShared,
-          backToRequests: copyBase.backToRequests,
+    final approveLabel =
+        setting && wide ? l.dockApproveWith(method) : l.dockApprove;
+    DockCopy copy(String hint) => DockCopy(
+          // Compare-and-type mode: the hint hides (§5.9).
+          hint: typing ? '' : hint,
+          deny: l.dockDeny,
+          approve: approveLabel,
+          approveA11y: setting ? l.dockApproveWith(method) : l.dockApprove,
+          touchIdPending: l.dockBiometricPending(methodStart),
+          approving: l.dockApproving,
+          tryAgain: l.reqTryAgain,
+          offWhileShared: l.dockOffWhileShared,
+          backToRequests: l.dockBackToRequests,
         );
 
-    if (outcome != null || gone || live == null) {
+    if (hidden) return const SizedBox.shrink();
+    if (outcome != null || ended || live == null) {
       // Panes show nothing; compact gets "Back to requests" (§5.8).
       if (!ctx.frame.isCompact) return const SizedBox.shrink();
       return DecisionDock(
         state: DockState.outcome,
-        copy: withHint(outcome == DecisionOutcome.approved ? l.dockReturning : ''),
+        copy: copy(outcome == DecisionOutcome.approved ? l.dockReturning : ''),
         onDeny: null,
         onApprove: null,
         onBack: ctx.onBack,
@@ -480,7 +603,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     }
 
     final failure = d.failureOf(id);
-    final denyFailure = d.denyFailureOf(id);
+    final denyError = d.denyErrorOf(id);
     DockState state;
     var hint = l.dockHint;
     var error = false;
@@ -511,13 +634,18 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
           hint = l.dockFailed;
         case ApproveFailure.biometric:
           state = DockState.biometricFailed;
-          hint = l.dockBiometricFailed(method);
+          hint = l.dockBiometricFailed(methodStart);
+        case ApproveFailure.cancelled:
+          // Not a failure: Approve is back to ready (§8.2).
+          state = DockState.ready;
+          hint = l.dockBiometricCancelled(methodStart);
+          error = false;
         case ApproveFailure.lockedOut:
           state = DockState.lockedOut;
-          hint = l.dockLockedOut(method);
+          hint = l.dockLockedOut(methodStart);
         case ApproveFailure.unavailable:
           state = DockState.lockedOut;
-          hint = l.dockUnavailable(method);
+          hint = l.dockUnavailable(methodStart);
         case ApproveFailure.expired:
           state = DockState.lockedOut;
           hint = l.dockExpiredFail;
@@ -528,26 +656,27 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     } else {
       state = DockState.ready;
     }
-    if (denyFailure != null) {
-      hint = denyFailure;
+    if (denyError != null) {
+      hint = denyErrorText(l, denyError);
       error = true;
     }
 
     return DecisionDock(
       state: state,
-      copy: withHint(hint),
+      copy: copy(hint),
       hintIsError: error,
       arming: d.arming,
-      approveGlyph: asks ? kind.glyph : null,
+      approveGlyph: setting ? kind.glyph : null,
       onDeny: () async {
-        final ok = await d.deny(id, (e) => l.denyFailedMessage(formatError(e, l)));
+        final ok = await d.deny(id);
         if (ok && mounted) ctx.onDenied(live);
       },
       onApprove: () => d.approve(
         id,
         ApprovePromptCopy(
           reason: l.approveBiometricReason,
-          alerts: BiometricAlerts(lockedOut: l.biometricLockedOutAlert, ok: l.ok),
+          alerts: BiometricAlerts(
+              lockedOut: l.biometricLockedOutAlertFor(methodStart), ok: l.ok),
         ),
       ),
     );

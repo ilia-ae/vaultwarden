@@ -4,11 +4,14 @@
 // the version line (5-tap demo gesture) is on Welcome when the keyboard is
 // down; text ×2 lays out without overflow.
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/client_cert_service.dart';
+import 'package:vault_approver/theme/app_theme.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
 import '../providers/provider_fakes.dart';
@@ -137,7 +140,8 @@ void main() {
     await _finish(tester, h);
   });
 
-  testWidgets('keyboard up: the primary rides 12 above it, the version '
+  testWidgets(
+      'keyboard up: the primary rides 12 above it, the version '
       'steps aside', (tester) async {
     final (h, _) = await _pump(tester);
     await _tapId(tester, 'btn_continue');
@@ -189,8 +193,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     final error = tester.getRect(find.text(_l.emailRequired));
-    expect(error.bottom,
-        lessThan(tester.getRect(byId('btn_submit_setup')).top));
+    expect(
+        error.bottom, lessThan(tester.getRect(byId('btn_submit_setup')).top));
     expect(error.top, greaterThan(0));
     expect(h.api.preloginUrls, isEmpty, reason: 'nothing was sent');
     tester.view.viewInsets = FakeViewPadding.zero;
@@ -220,4 +224,56 @@ void main() {
       await _finish(tester, h);
     });
   }
+
+  // §5.17: the kit's field draws the only box and focus ring. The app
+  // theme's field decoration is borderless, so Setup needs no local
+  // override (the former "plainFields" workaround) to avoid a second,
+  // Material outline around a focused field.
+  testWidgets('under the app theme a focused field has only the kit ring',
+      (tester) async {
+    tester.view.physicalSize = const Size(402 * 3, _screenH * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final h = await Harness.create(overrides: [
+      biometricServiceProvider.overrideWithValue(FakeBiometrics()),
+      clientCertServiceProvider.overrideWithValue(FakeClientCertService()),
+      certificateFilePickerProvider.overrideWithValue(FakePicker(null).call),
+    ]);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: h.container,
+      child: MaterialApp(
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
+        themeMode: ThemeMode.dark,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const SetupScreen(),
+      ),
+    ));
+    await tester.pump();
+    await _tapId(tester, 'btn_continue');
+    await tester.enterText(fieldById('input_server_url'), kServer);
+    await tester.pump(const Duration(milliseconds: 500));
+    await _tapId(tester, 'btn_continue');
+    await tester.tap(fieldById('input_master_password'));
+    await tester.pump();
+    final decorators =
+        tester.widgetList<InputDecorator>(find.byType(InputDecorator));
+    expect(decorators, isNotEmpty);
+    for (final d in decorators) {
+      final deco = d.decoration;
+      for (final border in [
+        deco.border,
+        deco.enabledBorder,
+        deco.focusedBorder,
+        deco.errorBorder,
+        deco.focusedErrorBorder,
+      ]) {
+        expect(border == null || border == InputBorder.none, isTrue,
+            reason: 'no Material outline or underline: $border');
+      }
+      expect(deco.filled ?? false, isFalse);
+    }
+    await _finish(tester, h);
+  });
 }

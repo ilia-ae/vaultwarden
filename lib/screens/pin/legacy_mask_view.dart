@@ -1,30 +1,37 @@
-import 'dart:math' as math;
-
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/mask_pin.dart';
 import '../../pin_tools/pin_shift.dart' show normalizeInputDigits;
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate, pythonStrip;
+import '../../theme/ds.dart';
+import '../../ui/frame.dart' show UiFrame;
+import '../../ui/kit/controls.dart' show DsButton;
+import '../../ui/kit/rows.dart' show DestructiveRow, SwitchRow;
+import '../../ui/kit/signal.dart' show BannerKind, DsBanner;
+import '../../ui/pin/pin_kit.dart';
+import 'legacy_walk.dart';
 import 'pin_session.dart';
-import 'pin_columns.dart';
-import 'pin_viewport.dart';
 import 'pin_widgets.dart';
-import '../../theme/app_tokens.dart';
 
-/// Legacy mask (`pass_pin`): an 8-digit mask walked over a 20-character
-/// string (core in `lib/pin_tools/mask_pin.dart`). Shown only with "Show
-/// legacy tools" on.
+/// Legacy mask (`pass_pin`, DESIGN.md §9 B15): an 8-digit mask walked over
+/// a 20-character string (core in `lib/pin_tools/mask_pin.dart`). Shown only
+/// with "Show legacy tools" on.
 ///
 /// Superseded by PIN Shift (personal-crypto-tools `pin/README.md`); kept to
-/// recover PINs made with the archived script. Generate-only. The mask
-/// accepts ASCII `0`–`9` only, on purpose (the Python `int()` also took
-/// other digit scripts). Both inputs live only in this widget and are
-/// cleared by every section wipe, by Clear and when the widget goes away.
-/// Errors come from [MaskPinException.code] as fixed localized strings and
-/// never quote the input.
+/// recover PINs made with the archived script. Generate-only. The page: an
+/// info banner, the output plate (hidden until Show), "1 · Mask" and
+/// "2 · Input string" (secure fields with an eye and an n / 8, n / 20
+/// counter), "Show the walk", Learn pages, and "Wipe everything".
+///
+/// The mask accepts ASCII `0`–`9` only, on purpose (the Python `int()` also
+/// took other digit scripts). Both inputs live only in this widget and are
+/// cleared by every section wipe, by "Wipe everything" and when the widget
+/// goes away; every reveal (the plate, the two eyes, the walk) is off on
+/// each visit and after each wipe. Errors come from [MaskPinException.code]
+/// as fixed localized strings and never quote the input.
 class LegacyMaskView extends ConsumerStatefulWidget {
   const LegacyMaskView({super.key});
 
@@ -43,13 +50,15 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
   final _maskCtrl = TextEditingController();
   final _inputCtrl = TextEditingController();
 
-  // Reveal toggles: off on every visit, after every wipe and on Clear.
+  // Reveal toggles: off on every visit, after every wipe and on Wipe
+  // everything.
   bool _showMask = false;
   bool _showInput = false;
+  bool _showOutput = false;
   bool _reveal = false;
 
-  /// Bumped by every wipe and Clear: the fields are rebuilt with an empty
-  /// undo history.
+  /// Bumped by every wipe and Wipe everything: the fields are rebuilt with
+  /// an empty undo history.
   int _fieldGen = 0;
 
   @override
@@ -92,10 +101,13 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       _fieldGen++;
       _showMask = false;
       _showInput = false;
+      _showOutput = false;
       _reveal = false;
     });
   }
 
+  /// "Wipe everything": both fields of this tool, at once (as the old
+  /// Clear: nothing here exists only in this tool, so it does not ask).
   void _onClearPressed() {
     _session.touch();
     HapticFeedback.mediumImpact();
@@ -156,6 +168,7 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       inputError = l.pinLegacyErrInputLength;
     }
     final inputReady = !broken && inputCount == kMaskInputLength;
+    final hasErrors = maskError != null || inputError != null;
 
     String? output;
     String? outputError;
@@ -167,110 +180,207 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
       }
     }
 
-    return Semantics(
-      identifier: 'legacy_mask_view',
-      container: true,
-      explicitChildNodes: true,
-      child: PinColumns(
-        children: [
-          _introCard(l),
-          _maskCard(l, maskLength, maskError, otherScriptDigits, maskHasZero),
-          _inputCard(l, inputCount, inputError),
-          PinResultSlot(
-            child: _outputCard(
-              l,
-              hasErrors: maskError != null || inputError != null,
-              output: output,
-              outputError: outputError,
-              mask: maskState == _MaskState.ok ? mask : null,
-              positions: positions,
-              input: input,
-            ),
-          ),
-          PinSideSlot(child: _aboutCard(l)),
-        ],
-      ),
-    );
-  }
+    // Revisits force '0' — a property of the mask alone, so it is warned
+    // about as soon as the mask is valid (the steps only with the walk).
+    final validMask = maskState == _MaskState.ok && !hasErrors;
+    final revisits =
+        validMask ? maskPinRevisitSteps(mask) : const <int>[];
 
-  Widget _introCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    return PinCard(
-      children: [
-        // Wrap, not Row: at large text the badge moves under the title
-        // instead of squeezing it letter by letter.
-        Wrap(
-          spacing: 10,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Icon(Icons.history_toggle_off,
-                color: theme.colorScheme.onSurfaceVariant),
-            Text(l.pinToolLegacy, style: theme.textTheme.titleLarge),
-            Semantics(
-              identifier: 'legacy_mask_badge',
-              child: PinWarningChip(l.pinLegacyBadge),
-            ),
-          ],
+    // A2: on the phone and the cover, the plate and the focused field stay
+    // above the keyboard; the banner steps aside while typing.
+    final frame = PinPlace.frameOf(context);
+    final typing = pinKeyboardUp(context) &&
+        (frame == UiFrame.phone || frame == UiFrame.cover);
+    return PinToolLayout(
+      identifier: 'legacy_mask_view',
+      banners: [
+        if (!typing)
+          Semantics(
+            identifier: 'legacy_mask_banner',
+            container: true,
+            child:
+                DsBanner(kind: BannerKind.info, text: l.pinLegacyBannerShort),
+          ),
+      ],
+      plate: _plate(l,
+          hasErrors: hasErrors, output: output, outputError: outputError),
+      fields: [
+        _maskBlock(l, maskLength, maskError, otherScriptDigits, maskHasZero,
+            revisits.length),
+        _inputBlock(l, inputCount, inputError,
+            output != null && !output.runes.every(_isAsciiDigitRune)),
+      ],
+      rest: [
+        _walkBlock(l,
+            mask: validMask ? mask : null,
+            positions: positions,
+            revisits: revisits,
+            input: input,
+            output: output),
+      ],
+      learn: [
+        PinLearnRow(
+          label: l.pinLegacyAboutTitle,
+          identifier: 'legacy_mask_about',
+          onTap: () => showPinLearn(
+            context: context,
+            session: _session,
+            title: l.pinLegacyAboutTitle,
+            identifier: 'legacy_mask_about_page',
+            children: (context) => [PinLearnText(l.pinLegacyAboutBody)],
+          ),
         ),
-        const SizedBox(height: 12),
-        Semantics(
-          identifier: 'legacy_mask_banner',
-          child: PinBanner(child: Text(l.pinLegacyBanner)),
+        PinLearnRow(
+          label: l.pinLegacyHowTitle,
+          identifier: 'legacy_mask_how',
+          onTap: () => showPinLearn(
+            context: context,
+            session: _session,
+            title: l.pinLegacyHowTitle,
+            identifier: 'legacy_mask_how_page',
+            children: (context) => [
+              PinLearnText(l.pinLegacyBanner),
+              PinLearnText(l.pinLegacyHow),
+              PinLearnText(l.pinLegacyMaskHelp),
+              PinLearnText(l.pinLegacyInputHelp),
+              PinLearnText(l.pinLegacyOutputCaption),
+              PinLearnText(l.pinLegacyRevealHelp),
+              PinLearnText(l.pinLegacyNotPorted, muted: true),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        Text(l.pinLegacyHow, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
-        PinCaption(l.pinLegacyNotPorted),
+      ],
+      footer: [
+        PinGroup(children: [
+          _Padded((pad) => DestructiveRow(
+                label: l.pinLegacyWipeAll,
+                identifier: 'legacy_mask_clear',
+                padding: pad,
+                onTap: _onClearPressed,
+              )),
+        ]),
       ],
     );
   }
 
-  Widget _eye({
+  /// B15 plate: "OUTPUT" · "Hidden"; the 8 characters (dots until Show);
+  /// "8 characters". Before there is one: what to enter, or what to fix.
+  Widget _plate(
+    AppLocalizations l, {
+    required bool hasErrors,
+    required String? output,
+    required String? outputError,
+  }) {
+    final ds = Ds.of(context);
+    // The plate lays its value out left-to-right; a sentence keeps the
+    // page's direction.
+    final direction = Directionality.of(context);
+    Widget sentence(String text, String identifier) => Semantics(
+          identifier: identifier,
+          container: true,
+          child: Directionality(
+            textDirection: direction,
+            child: Text(text,
+                style: ds.text.body.copyWith(color: ds.colors.label2)),
+          ),
+        );
+    if (output == null) {
+      return PinPlate(
+        caption: l.pinLegacyPlateCaption,
+        value: hasErrors
+            ? sentence(l.pinLegacyPlateFix, 'legacy_mask_fix_errors')
+            : outputError != null
+                ? Directionality(
+                    textDirection: direction,
+                    child: PinNotice(outputError, kind: PinNoticeKind.error),
+                  )
+                : sentence(l.pinLegacyPlateEmpty, 'legacy_mask_incomplete'),
+      );
+    }
+    final chars = [for (final r in output.runes) String.fromCharCode(r)];
+    final shown = _showOutput;
+    final plate = PinPlate(
+      caption: l.pinLegacyPlateCaption,
+      status: shown ? null : PinPlate.hiddenStatus(context),
+      value: LegacyOutputValue(chars: chars, shown: shown),
+      hidden: !shown,
+      identifier: 'legacy_mask_output',
+      // Read aloud only while shown (one rule for every PIN tool).
+      semanticLabel: shown
+          ? l.pinLegacyOutputSemantics(chars.join(' '))
+          : l.pinSecretHiddenSemantics(l.pinLegacyPlateCaption, chars.length),
+      meta: l.pinLegacyOutputLength(chars.length),
+      actions: [
+        DsButton.inline(
+          label: shown ? l.pinHide : l.pinShow,
+          glyph: shown ? AppGlyph.eyeSlash : AppGlyph.eye,
+          semanticsIdentifier: 'pin_result_show',
+          onPressed: () {
+            _session.touch();
+            setState(() => _showOutput = !_showOutput);
+          },
+        ),
+      ],
+    );
+    return plate;
+  }
+
+  static bool _isAsciiDigitRune(int r) => r >= 0x30 && r <= 0x39;
+
+  /// "7 / 8" in the block header: `success` with a checkmark when complete,
+  /// `danger` when over, `label2` while typing.
+  Widget _counter(String identifier, int count, int target) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final color = count == target
+        ? c.success
+        : (count > target ? c.danger : c.label2);
+    return Semantics(
+      identifier: identifier,
+      container: true,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Text('$count / $target',
+              style: ds.text.footnoteStrong.copyWith(color: color)),
+        ),
+        if (count == target) ...[
+          const SizedBox(width: DsSize.s4),
+          Glyph(AppGlyph.checkmark, size: 14, color: color, strokeWidth: 2),
+        ],
+      ]),
+    );
+  }
+
+  PinEyeToggle _eye({
     required AppLocalizations l,
     required String identifier,
     required String field,
     required bool shown,
     required VoidCallback onPressed,
-  }) {
-    return Semantics(
-      identifier: identifier,
-      child: IconButton(
-        tooltip: shown ? l.pinHideField(field) : l.pinShowField(field),
-        icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility),
+  }) =>
+      PinEyeToggle(
+        shown: shown,
+        identifier: identifier,
+        showLabel: l.pinShowField(field),
+        hideLabel: l.pinHideField(field),
         onPressed: () {
           _session.touch();
           onPressed();
         },
-      ),
-    );
-  }
+      );
 
-  Widget _counter(String id, int count, int target) {
-    final theme = Theme.of(context);
-    final color = count == target
-        ? AppTokens.of(context).palette.pinOkText
-        : (count > target
-            ? theme.colorScheme.error
-            : theme.colorScheme.onSurfaceVariant);
-    return Semantics(
-      identifier: id,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Text('$count / $target', style: pinMono(context, color: color)),
-      ),
-    );
-  }
-
-  Widget _maskCard(
+  Widget _maskBlock(
     AppLocalizations l,
     int maskLength,
     String? error,
     bool otherScriptDigits,
     bool hasZero,
+    int revisits,
   ) {
-    return PinCard(
+    return PinBlock(
       title: l.pinLegacySectionMask,
+      trailing: _counter('legacy_mask_mask_count', maskLength, kMaskLength),
       children: [
         PinSecretField(
           controller: _maskCtrl,
@@ -282,7 +392,8 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
           textDirection: TextDirection.ltr,
           keyboardType: TextInputType.number,
           labelText: l.pinLegacyMaskLabel,
-          helperText: l.pinLegacyMaskHelp,
+          helperText: l.pinLegacyMaskFooter,
+          errorText: error,
           onChanged: _edited,
           suffixIcon: _eye(
             l: l,
@@ -292,36 +403,28 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
             onPressed: () => setState(() => _showMask = !_showMask),
           ),
         ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: _counter('legacy_mask_mask_count', maskLength, kMaskLength),
-        ),
-        if (error != null)
-          Semantics(
-            identifier: 'legacy_mask_mask_error',
-            child: PinNotice(error, kind: PinNoticeKind.error),
-          ),
         // The script's message names a 1–20 range nobody can type in a
         // one-digit mask; say what to change.
         if (hasZero)
-          Semantics(
-            identifier: 'legacy_mask_zero_hint',
-            child: PinNotice(l.pinLegacyMaskZeroHint),
-          ),
+          _Notice(l.pinLegacyMaskZeroHint, identifier: 'legacy_mask_zero_hint'),
         if (otherScriptDigits)
-          Semantics(
-            identifier: 'legacy_mask_mask_ascii_hint',
-            child: PinNotice(l.pinLegacyMaskAsciiOnly,
-                kind: PinNoticeKind.warning),
-          ),
+          _Notice(l.pinLegacyMaskAsciiOnly,
+              kind: PinNoticeKind.warning,
+              identifier: 'legacy_mask_mask_ascii_hint'),
+        if (revisits > 0)
+          _Notice(l.pinLegacyRevisitWarning(revisits),
+              kind: PinNoticeKind.warning,
+              identifier: 'legacy_mask_revisit_warning'),
       ],
     );
   }
 
-  Widget _inputCard(AppLocalizations l, int count, String? error) {
-    return PinCard(
+  Widget _inputBlock(
+      AppLocalizations l, int count, String? error, bool notNumeric) {
+    return PinBlock(
       title: l.pinLegacySectionInput,
+      trailing:
+          _counter('legacy_mask_input_count', count, kMaskInputLength),
       children: [
         PinSecretField(
           controller: _inputCtrl,
@@ -332,7 +435,8 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
           monospace: true,
           textDirection: TextDirection.ltr,
           labelText: l.pinLegacyInputLabel,
-          helperText: l.pinLegacyInputHelp,
+          helperText: l.pinLegacyInputFooter,
+          errorText: error,
           onChanged: _edited,
           suffixIcon: _eye(
             l: l,
@@ -342,315 +446,108 @@ class _LegacyMaskViewState extends ConsumerState<LegacyMaskView> {
             onPressed: () => setState(() => _showInput = !_showInput),
           ),
         ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: _counter('legacy_mask_input_count', count, kMaskInputLength),
-        ),
-        if (error != null)
-          Semantics(
-            identifier: 'legacy_mask_input_error',
-            child: PinNotice(error, kind: PinNoticeKind.error),
-          ),
+        // The string decides what the output is made of.
+        if (notNumeric)
+          _Notice(l.pinLegacyNotNumeric,
+              identifier: 'legacy_mask_not_numeric'),
       ],
     );
   }
 
-  Widget _outputCard(
+  /// "Show the walk": the visited positions in order, the forced zeros and
+  /// the string with the walk drawn over it — this reveals the mask and the
+  /// string, so it is off on every visit.
+  Widget _walkBlock(
     AppLocalizations l, {
-    required bool hasErrors,
-    required String? output,
-    required String? outputError,
     required String? mask,
     required List<int> positions,
+    required List<int> revisits,
     required String input,
+    required String? output,
   }) {
-    final body = <Widget>[
-      PinSwitchRow(
-        identifier: 'legacy_mask_reveal',
-        icon: Icons.visibility_outlined,
-        label: l.pinLegacyReveal,
-        caption: l.pinLegacyRevealHelp,
-        value: _reveal,
-        onChanged: (v) {
-          _session.touch();
-          setState(() => _reveal = v);
-        },
-      ),
-      const SizedBox(height: 8),
-    ];
-
-    if (hasErrors) {
-      body.add(Semantics(
-        identifier: 'legacy_mask_fix_errors',
-        child: PinNotice(l.pinFixErrorsAbove),
-      ));
-    } else if (outputError != null) {
-      body.add(PinNotice(outputError, kind: PinNoticeKind.error));
-    } else if (output == null) {
-      body
-        ..add(_sticky(
-          l,
-          chars: List.filled(kMaskLength, '•'),
-          tone: PinTone.empty,
-          semanticLabel: l.pinLegacyOutputEmpty,
-        ))
-        ..add(const SizedBox(height: 6))
-        ..add(Semantics(
-          identifier: 'legacy_mask_incomplete',
-          child: PinCaption(l.pinLegacyIncomplete),
-        ));
-    } else {
-      final chars = [for (final r in output.runes) String.fromCharCode(r)];
-      body
-        ..add(_sticky(
-          l,
-          chars: chars,
-          tone: PinTone.ok,
-          // Read aloud only while "Show the walk" is on (one rule for every
-          // PIN tool: secrets are spoken only when revealed).
-          semanticLabel: _reveal
-              ? l.pinLegacyOutputSemantics(chars.join(' '))
-              : l.pinSecretHiddenSemantics(
-                  l.pinLegacySectionOutput, chars.length),
-        ))
-        ..add(const SizedBox(height: 8))
-        ..add(PinCaption(l.pinLegacyOutputCaption));
-      if (chars.any((c) => !_isAsciiDigit(c))) {
-        body.add(Semantics(
-          identifier: 'legacy_mask_not_numeric',
-          child: PinNotice(l.pinLegacyNotNumeric, kind: PinNoticeKind.info),
-        ));
-      }
-    }
-
-    // Revisits force '0' — a property of the mask alone, so it is shown as
-    // soon as the mask is valid (the steps themselves only with 👁).
-    if (mask != null && !hasErrors) {
-      final revisits = maskPinRevisitSteps(mask);
-      if (revisits.isNotEmpty) {
-        body.add(Semantics(
-          identifier: 'legacy_mask_revisit_warning',
-          child: PinNotice(
-            l.pinLegacyRevisitWarning(revisits.length),
-            kind: PinNoticeKind.warning,
-          ),
-        ));
-        if (_reveal) {
-          body.add(Semantics(
-            identifier: 'legacy_mask_revisit_steps',
-            child: PinCaption(l.pinLegacyRevisitSteps(
-                ltrIsolate(revisits.map((i) => '${i + 1}').join(', ')))),
-          ));
-        }
-      }
-      if (_reveal) {
-        body
-          ..add(const SizedBox(height: 8))
-          ..add(Semantics(
-            identifier: 'legacy_mask_positions',
-            child: PinCaption(l.pinLegacyVisited(
-                ltrIsolate(positions.map((p) => '${p + 1}').join(', ')))),
-          ));
-        if (output != null) {
-          body
-            ..add(const SizedBox(height: 8))
-            ..add(_WalkGrid(input: input, positions: positions));
-        }
-      }
-    }
-
-    body.addAll([
-      const SizedBox(height: 12),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Semantics(
-          identifier: 'legacy_mask_clear',
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: _onClearPressed,
-            icon: const Icon(Icons.backspace_outlined, size: 18),
-            label: Text(l.clear),
-          ),
-        ),
-      ),
-    ]);
-    return PinCard(
-        title: l.pinLegacySectionOutput, result: true, children: body);
-  }
-
-  /// The output cells, pinned as a compact strip while out of view
-  /// ([PinStickyResult]).
-  Widget _sticky(
-    AppLocalizations l, {
-    required List<String> chars,
-    required PinTone tone,
-    required String semanticLabel,
-  }) {
-    return PinStickyResult(
-      strip: PinResultStrip(
-        label: l.pinLegacySectionOutput,
-        semanticsLabel: semanticLabel,
-        child: PinDigitCells.chars(
-          chars: chars,
-          tone: tone,
-          cellWidth: 34,
-          cellHeight: 40,
-          fontSize: pinType(context).title2,
-        ),
-      ),
-      child: _CharCells(
-        chars: chars,
-        tone: tone,
-        identifier: 'legacy_mask_output',
-        semanticLabel: semanticLabel,
-      ),
-    );
-  }
-
-  static bool _isAsciiDigit(String c) =>
-      c.length == 1 && c.codeUnitAt(0) >= 0x30 && c.codeUnitAt(0) <= 0x39;
-
-  Widget _aboutCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    return PinCard(
+    final details = _reveal && mask != null;
+    return PinBlock(
+      identifier: 'legacy_mask_walk_block',
       children: [
-        PinDisclosure(
-          title: l.pinLegacyAboutTitle,
-          identifier: 'legacy_mask_about',
-          children: [
-            Text(
-              l.pinLegacyAboutBody,
-              style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
-            ),
-          ],
-        ),
+        PinGroup(children: [
+          _Padded((pad) => SwitchRow(
+                label: l.pinLegacyReveal,
+                value: _reveal,
+                identifier: 'legacy_mask_reveal',
+                padding: pad,
+                onChanged: (v) {
+                  _session.touch();
+                  setState(() => _reveal = v);
+                },
+              )),
+        ]),
+        _Footnote(l.pinLegacyWalkFooter),
+        if (details && revisits.isNotEmpty)
+          _Footnote(
+            l.pinLegacyRevisitSteps(
+                ltrIsolate(revisits.map((i) => '${i + 1}').join(', '))),
+            identifier: 'legacy_mask_revisit_steps',
+          ),
+        if (details)
+          _Footnote(
+            l.pinLegacyVisited(
+                ltrIsolate(positions.map((p) => '${p + 1}').join(', '))),
+            identifier: 'legacy_mask_positions',
+          ),
+        if (details && output != null)
+          LegacyWalkGrid(input: input, positions: positions),
       ],
     );
   }
 }
 
-/// Up to eight output characters in cells, left-to-right. Works on code
-/// points, so an emoji is one cell.
-class _CharCells extends StatelessWidget {
-  const _CharCells({
-    required this.chars,
-    required this.tone,
-    required this.identifier,
-    required this.semanticLabel,
-  });
+/// [row] built with the row padding of the group it sits in (box on
+/// ground, ruled on page), which only the context under the page knows.
+class _Padded extends StatelessWidget {
+  const _Padded(this.row);
 
-  final List<String> chars;
-  final PinTone tone;
-  final String identifier;
-  final String semanticLabel;
+  final Widget Function(EdgeInsetsDirectional padding) row;
+
+  @override
+  Widget build(BuildContext context) => row(PinGroup.rowPadding(context));
+}
+
+/// A footnote 16 in, like a section footer (`footnote` `label2`).
+class _Footnote extends StatelessWidget {
+  const _Footnote(this.text, {this.identifier});
+
+  final String text;
+  final String? identifier;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      identifier: identifier,
-      container: true,
-      label: semanticLabel,
-      child: ExcludeSemantics(
-        child: PinDigitCells.chars(
-          chars: chars,
-          tone: tone,
-          fontSize: pinType(context).heroDigit,
-        ),
-      ),
+    final ds = Ds.of(context);
+    final note = Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s16),
+      child: Text(text, style: ds.text.footnote.copyWith(color: ds.colors.label2)),
     );
+    if (identifier == null) return note;
+    return Semantics(identifier: identifier, container: true, child: note);
   }
 }
 
-/// The 20 characters of the string with the walk drawn over them (shown
-/// only with 👁, since it reveals both the string and the mask).
-class _WalkGrid extends StatelessWidget {
-  const _WalkGrid({required this.input, required this.positions});
+/// A [PinNotice] lined up with the footnotes (16 in).
+class _Notice extends StatelessWidget {
+  const _Notice(this.text,
+      {this.kind = PinNoticeKind.info, required this.identifier});
 
-  final String input;
-  final List<int> positions;
+  final String text;
+  final PinNoticeKind kind;
+  final String identifier;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final elements = [
-      for (final r in normalizeMaskInput(input).runes) String.fromCharCode(r),
-    ];
-    final steps = <int, List<int>>{};
-    for (var i = 0; i < positions.length; i++) {
-      steps.putIfAbsent(positions[i], () => []).add(i + 1);
-    }
-    return Semantics(
-      identifier: 'legacy_mask_walk',
-      container: true,
-      child: ExcludeSemantics(
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (var p = 0; p < elements.length; p++)
-                _walkCell(context, theme, p, elements[p], steps[p]),
-            ],
-          ),
+  Widget build(BuildContext context) => Semantics(
+        identifier: identifier,
+        container: true,
+        child: Padding(
+          padding:
+              const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s16),
+          child: PinNotice(text, kind: kind),
         ),
-      ),
-    );
-  }
-
-  Widget _walkCell(BuildContext context, ThemeData theme, int position,
-      String char, List<int>? visits) {
-    final revisited = visits != null && visits.length > 1;
-    final t = AppTokens.of(context);
-    final tone = revisited ? PinTone.warning : PinTone.ok;
-    final color = visits == null
-        ? theme.colorScheme.outlineVariant
-        : t.palette.pinSource(tone);
-    final labelColor = visits == null
-        ? theme.colorScheme.onSurfaceVariant
-        : t.palette.pinText(tone);
-    final scaler = MediaQuery.textScalerOf(context);
-    final labelSize = scaler.scale(t.text.caption2);
-    final charSize = scaler.scale(t.text.callout);
-    // Position, visits and character each on their own line, so nothing
-    // overlaps at any text size.
-    return Container(
-      constraints: BoxConstraints(
-        minWidth: math.max(44, labelSize * 4.5),
-        minHeight: math.max(50, labelSize * 2.6 + charSize * 1.4 + 6),
-      ),
-      padding: const EdgeInsets.fromLTRB(4, 2, 4, 3),
-      decoration: ShapeDecoration(
-        color: visits == null
-            ? Colors.transparent
-            : color.withValues(alpha: t.palette.statusTintAlpha),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.shapes.cellSmall),
-          side: BorderSide(color: color, width: visits == null ? 1 : 1.5),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${position + 1}',
-              style: TextStyle(
-                  fontSize: t.text.caption2,
-                  height: 1.2,
-                  color: theme.colorScheme.outline)),
-          Text(
-            visits == null ? ' ' : '→${visits.join(',')}',
-            style: TextStyle(
-              fontSize: t.text.caption2,
-              height: 1.2,
-              color: labelColor,
-              fontWeight: t.text.bold,
-            ),
-          ),
-          Text(char, style: pinMono(context, size: pinType(context).callout)),
-        ],
-      ),
-    );
-  }
+      );
 }

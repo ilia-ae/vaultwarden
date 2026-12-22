@@ -376,7 +376,6 @@ void main() {
       expect(g.fold, const Rect.fromLTRB(455.5, 0, 495.5, 669));
     });
 
-    // GAP-T4-1: FrameGeometry.fold is always centre ± 20 (± 32); a measured fold frame wider than that (UIKit's frame includes its margins) is cut down, so page content reaches into the reserved region.
     test(
         'a measured fold frame wider than the clearance is the band exactly '
         '(§8.2: the fold comes from the bridge, never hand-computed)', () {
@@ -400,7 +399,7 @@ void main() {
             stand.size, stand.padding, DuoGeometry(fold: tall, hinge: hinge)));
         expect(g.fold, tall, reason: '$hinge');
       }
-    }, skip: true);
+    });
   });
 
   group('the Duo bar on the trailing and on the leading system edge', () {
@@ -463,7 +462,6 @@ void main() {
       expect(g.left!.left, 0);
     });
 
-    // GAP-T4-2: FrameGeometry.of(spread) assumes the bar on the right: with the bar on the left edge (the other landscape orientation, a right-to-left system) content and the right page get negative widths.
     test(
         'spread: the bar on the leading edge (the other landscape '
         'orientation): strip left, both pages clear of it', () {
@@ -489,7 +487,7 @@ void main() {
         expect(g.right, const Rect.fromLTRB(475.5, 0, 951, 669));
         expect(g.fold, const Rect.fromLTRB(455.5, 0, 495.5, 669));
       }
-    }, skip: true);
+    });
   });
 
   group('Dynamic Island growth moves the strip\'s lanes (DUO-68)', () {

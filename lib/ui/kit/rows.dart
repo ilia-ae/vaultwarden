@@ -194,6 +194,7 @@ class RequestRow extends StatefulWidget {
     this.identifier,
     this.selected = false,
     this.highlight = false,
+    this.growIn = false,
     this.alsoWaiting = false,
     this.onTap,
   });
@@ -225,6 +226,11 @@ class RequestRow extends StatefulWidget {
   /// Motion). Plays on first build and whenever it turns true.
   final bool highlight;
 
+  /// A new arrival at the top of a list that is not scrolled: the row grows
+  /// in over 250 ms (§3.8 row insert; none under Reduce Motion). Plays on
+  /// first build only.
+  final bool growIn;
+
   /// Stand "Also waiting": 60 tall, tile 28.
   final bool alsoWaiting;
   final VoidCallback? onTap;
@@ -237,10 +243,11 @@ class RequestRow extends StatefulWidget {
   State<RequestRow> createState() => _RequestRowState();
 }
 
-class _RequestRowState extends State<RequestRow>
-    with SingleTickerProviderStateMixin {
+class _RequestRowState extends State<RequestRow> with TickerProviderStateMixin {
   late final AnimationController _flash =
       AnimationController(vsync: this, duration: DsMotion.rowHighlight);
+  late final AnimationController _grow =
+      AnimationController(vsync: this, duration: DsMotion.rowInsert, value: 1);
   bool _started = false;
 
   @override
@@ -249,6 +256,8 @@ class _RequestRowState extends State<RequestRow>
     if (!_started) {
       _started = true;
       if (widget.highlight) _play();
+      final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (widget.growIn && !reduce) _grow.forward(from: 0);
     }
   }
 
@@ -269,6 +278,7 @@ class _RequestRowState extends State<RequestRow>
   @override
   void dispose() {
     _flash.dispose();
+    _grow.dispose();
     super.dispose();
   }
 
@@ -345,13 +355,27 @@ class _RequestRowState extends State<RequestRow>
     } else if (widget.highlight || _flash.isAnimating) {
       wash = FadeTransition(opacity: _flash, child: const _Wash());
     }
+    // The row insert (§3.8): the content grows in; the row's one
+    // semantics node stays its outermost box.
+    final growing = AnimatedBuilder(
+      animation: _grow,
+      builder: (context, child) => ClipRect(
+        clipBehavior: _grow.value >= 1 ? Clip.none : Clip.hardEdge,
+        child: Align(
+          alignment: AlignmentDirectional.topStart,
+          heightFactor: Curves.easeOut.transform(_grow.value),
+          child: child,
+        ),
+      ),
+      child: content,
+    );
     return _RowShell(
       onTap: widget.onTap,
       semanticLabel: widget.semanticLabel,
       identifier: widget.identifier,
       selected: widget.selected ? true : null,
       wash: wash,
-      child: content,
+      child: growing,
     );
   }
 }
@@ -424,19 +448,31 @@ class HistoryRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Expanded(
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ds.text.headline
-                            .copyWith(color: selected ? c.tint : c.label)),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(time, style: ds.text.subhead.copyWith(color: c.label2)),
-                  const SizedBox(width: 8),
-                  const RowChevron(),
-                ]),
+                // The time keeps at most half the line: a long date at
+                // large text ("١٤ ديسمبر" at ×2) never pushes the row past
+                // its page.
+                LayoutBuilder(
+                  builder: (context, box) => Row(children: [
+                    Expanded(
+                      child: Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ds.text.headline
+                              .copyWith(color: selected ? c.tint : c.label)),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
+                      child: Text(time,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: ds.text.subhead.copyWith(color: c.label2)),
+                    ),
+                    const SizedBox(width: 8),
+                    const RowChevron(),
+                  ]),
+                ),
                 const SizedBox(height: 2),
                 // Separate runs, so the IP keeps its own LTR paragraph in
                 // every locale (no bidi isolates needed).
@@ -640,7 +676,6 @@ class _DemoPill extends StatelessWidget {
     );
   }
 }
-
 
 // ─────────────────────────── §5.16 settings rows ────────────────────────────
 
@@ -947,6 +982,8 @@ class OptionRow extends StatelessWidget {
     required this.chosen,
     this.onTap,
     this.identifier,
+    this.weakened = false,
+    this.weakenedLabel,
     this.padding = _rowPad,
   });
 
@@ -954,7 +991,15 @@ class OptionRow extends StatelessWidget {
   final bool chosen;
   final VoidCallback? onTap;
   final String? identifier;
+
+  /// The choice weakens a protection (§8.3 Auto-lock "Never ▲"): a
+  /// `triangle.exclamation` 14 `caution` before the checkmark slot, whether
+  /// or not the row is chosen (it warns about the choice).
+  final bool weakened;
+  final String? weakenedLabel;
   final EdgeInsetsDirectional padding;
+
+  static const double _checkSize = 17;
 
   @override
   Widget build(BuildContext context) {
@@ -968,15 +1013,22 @@ class OptionRow extends StatelessWidget {
             },
       identifier: identifier,
       selected: chosen,
-      semanticLabel: label,
+      semanticLabel: [
+        label,
+        if (weakened && weakenedLabel != null) weakenedLabel!
+      ].join(', '),
       child: _SettingsLine(
         padding: padding,
         label:
             Text(label, style: ds.text.body.copyWith(color: ds.colors.label)),
         trailing: [
+          if (weakened) _weakenedMark(context),
           if (chosen)
             Glyph(AppGlyph.checkmark,
-                size: 17, color: ds.colors.tint, strokeWidth: 2),
+                size: _checkSize, color: ds.colors.tint, strokeWidth: 2)
+          // The mark keeps its place when the row is chosen.
+          else if (weakened)
+            const SizedBox(width: _checkSize),
         ],
       ),
     );

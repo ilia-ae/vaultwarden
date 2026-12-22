@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -10,24 +10,25 @@ import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../pin_tools/yubikey_ledger.dart';
 import '../../pin_tools/yubikey_secrets.dart';
 import '../../services/privacy_service.dart';
-import '../../theme/app_tokens.dart';
-import '../../widgets/control_id.dart';
-import '../../widgets/option_pills.dart';
+import '../../theme/ds.dart';
+import '../../theme/ds_pin.dart';
+import '../../ui/frame.dart' show UiFrame;
+import '../../ui/kit/controls.dart';
+import '../../ui/kit/rows.dart'
+    show DsSwitchVisual, NavRow, OptionRow, SwitchRow, ValueRow;
+import '../../ui/pin/pin_kit.dart';
 import 'pin24_engine.dart';
 import 'pin_session.dart';
-import 'pin_columns.dart';
-import 'pin_viewport.dart';
 import 'pin_widgets.dart';
 import 'yubikey_engine.dart';
+import 'yubikey_learn.dart';
+import 'yubikey_parts.dart';
 
 /// Computation waits this long after the last edit.
 const _debounceDelay = Duration(milliseconds: 250);
 
 /// Copied values and CSVs leave the clipboard after this long.
 const _copyTtl = Duration(seconds: 60);
-
-/// Fixed-width mask for a hidden value (no length leak).
-const _hiddenValue = '••••••••';
 
 /// Why nothing is computed yet, checked in this order.
 enum _Gate {
@@ -41,18 +42,27 @@ enum _Gate {
   masterShort,
 }
 
-/// YubiKey secrets for one or more keys: from Ledger Passwords entries
-/// (`yk-<serial>-pins/-puk/-admin`, yubikey-fleet `docs/BITWARDEN.md`), from a
-/// master key (the fleet script's derived mode) or at random.
+/// YubiKey secrets for one or more keys (DESIGN.md §9 B14): from Ledger
+/// Passwords entries (`yk-<serial>-pins/-puk/-admin`, yubikey-fleet
+/// `docs/BITWARDEN.md`), from a master key (the fleet script's derived mode)
+/// or at random.
+///
+/// The page: a context box ("2 keys · Ledger seed", the serials, why nothing
+/// is computed yet) heads it; then the serial list, "1 · Source" (Ledger
+/// seed · Master key · Random, the master key field when needed), the
+/// Ledger options, "2 · Applets", one "3 · Values · `serial`" box per key
+/// and "Copy all as CSV…"; Learn pages hold the long notes. On the spread
+/// the values sit on the right page under the context box.
 ///
 /// Values are computed off the UI isolate ([pinComputeRunnerProvider]) and
 /// live only in this widget: the master key in its text controller, results
 /// and random values in state. Every section wipe clears them (a seed-only
-/// wipe clears Ledger results), as does Clear and leaving the tool; Clear and
-/// leaving the tool ask first while random values exist. The non-secret
-/// settings (source, serials, applets, charsets, toggles) live in the
-/// session ([PinSession.yk]) and survive a trip to PIN 24. Values are hidden
-/// by default, revealed per row, and copied only through
+/// wipe clears Ledger results), as does Clear and leaving the tool; Clear
+/// asks first while random values exist, and so do the area's Wipe and tool
+/// switch ([PinSession.registerUnsavedProbe]). The non-secret settings
+/// (source, serials, applets, charsets, toggles) live in the session
+/// ([PinSession.yk]) and survive a trip to PIN 24. Values are hidden by
+/// default and shown one at a time (R11), and copied only through
 /// [PrivacyService.copySensitive] (60 s, sensitive; local only on iOS). YAML
 /// manifests and ykman provisioning stay desktop-only.
 class YubikeyView extends ConsumerStatefulWidget {
@@ -81,8 +91,17 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
   /// they stay put until Regenerate, Clear or a wipe.
   final Map<String, Map<String, String>> _randomValues = {};
 
-  /// Revealed rows, as `serial/field`.
-  final Set<String> _revealed = {};
+  /// The one shown value, as `serial/field` (R11: one at a time).
+  String? _revealed;
+
+  /// What was copied last (`serial/field`, or [_csvKey]): its "Copied ·
+  /// clears in 60 s" line stays for as long as the clipboard holds it.
+  String? _copied;
+  Timer? _copiedTimer;
+  static const _csvKey = 'csv';
+
+  /// Why the last "Copy all as CSV…" was refused (shown under it).
+  String? _csvRefusal;
 
   /// Bumped by every wipe and Clear: the fields are rebuilt with an empty
   /// undo history.
@@ -127,6 +146,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _copiedTimer?.cancel();
     _generation++;
     _seed.removeListener(_onSeedChanged);
     _session.wipes.removeListener(_onWipe);
@@ -158,15 +178,22 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     if (event == null || !mounted) return;
     if (event.scope == PinWipeScope.seed) {
       // Only what came from the seed: the Ledger results. Master-key and
-      // random values stay (and a computation in flight for them runs on).
-      if (_s.source != YkSource.ledger) return;
+      // random values stay (and a computation in flight for them runs on),
+      // hidden again like after every wipe.
+      if (_s.source != YkSource.ledger) {
+        if (_revealed != null) setState(() => _revealed = null);
+        return;
+      }
       _debounce?.cancel();
       _generation++;
       _wipeEpoch++;
+      _copiedTimer?.cancel();
       setState(() {
         _result = null;
         _busy = false;
-        _revealed.clear();
+        _revealed = null;
+        _copied = null;
+        _csvRefusal = null;
       });
       return;
     }
@@ -175,6 +202,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
 
   void _clearAll() {
     _debounce?.cancel();
+    _copiedTimer?.cancel();
     _generation++;
     _wipeEpoch++;
     _serialsCtrl.clear();
@@ -188,10 +216,15 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       _fieldGen++;
       _result = null;
       _busy = false;
-      _revealed.clear();
+      _revealed = null;
+      _copied = null;
+      _csvRefusal = null;
     });
   }
 
+  /// Clear: the serials, the master key and every value of this tool (the
+  /// settings and the seed in memory stay). Asks first while random values
+  /// exist, which nothing could bring back.
   Future<void> _onClearPressed() async {
     _session.touch();
     if (_randomValues.isNotEmpty) {
@@ -208,7 +241,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       );
       if (!ok || !mounted) return;
     }
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     FocusManager.instance.primaryFocus?.unfocus();
     _clearAll();
     _session.userCleared();
@@ -276,7 +309,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
   void _setSource(YkSource source) {
     _session.touch();
     _s.source = source;
-    _revealed.clear();
+    _revealed = null;
     _inputsChanged();
   }
 
@@ -301,30 +334,107 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     } else {
       _s.handSet.remove(field);
     }
-    _revealed.removeWhere((r) => r.endsWith('/$field'));
+    if (_revealed?.endsWith('/$field') ?? false) _revealed = null;
     _inputsChanged();
   }
 
-  Future<void> _openPin24() async {
+  /// The seed is entered in PIN 24 (no seed input here): PIN 24 scrolls to
+  /// its seed field and offers the way back. The area asks first while
+  /// random values exist ("Switch to PIN 24? Values in YubiKey will be
+  /// wiped.").
+  void _openPin24() {
     _session.touch();
-    if (_randomValues.isNotEmpty) {
-      final l = AppLocalizations.of(context)!;
-      final ok = await confirmPinAction(
-        context: context,
-        session: _session,
-        tone: PinDialogTone.destructive,
-        title: l.pinYkRandomLoseTitle,
-        body: l.pinYkRandomLoseBody,
-        confirmLabel: l.pinYkRandomLoseConfirm,
-        confirmId: 'pin_tool_switch_confirm',
-        cancelId: 'pin_tool_switch_cancel',
-      );
-      if (!ok || !mounted) return;
-    }
-    HapticFeedback.selectionClick();
-    // PIN 24 scrolls to its seed field and offers the way back.
+    unawaited(HapticFeedback.selectionClick());
     _session.returnTo = PinTool.yubikey;
-    ref.read(pinToolProvider.notifier).state = PinTool.pin24;
+    final place = PinPlace.maybeOf(context);
+    if (place != null) {
+      place.openTool(PinTool.pin24, confirm: false);
+    } else {
+      ref.read(pinToolProvider.notifier).state = PinTool.pin24;
+    }
+  }
+
+  Future<void> _pickLedgerRest() async {
+    final l = AppLocalizations.of(context)!;
+    _session.touch();
+    final chosen = await showPinPicker<YkMode>(
+      context: context,
+      session: _session,
+      title: l.pinYkLedgerRest,
+      footer: l.pinYkLedgerRestFooter,
+      selected: _s.ledgerRest,
+      choices: [
+        PinChoice(YkMode.derived, l.pinYkSourceMaster,
+            identifier: 'yk_rest_master'),
+        PinChoice(YkMode.random, l.pinYkSourceRandom,
+            identifier: 'yk_rest_random'),
+      ],
+    );
+    if (chosen == null || !mounted || chosen == _s.ledgerRest) return;
+    _session.touch();
+    _s.ledgerRest = chosen;
+    _inputsChanged();
+  }
+
+  /// The charsets the `yk-<serial>-*` entries were created with: a sheet
+  /// of checkmark rows (several may be on), live as they change.
+  Future<void> _openCharsets() async {
+    final l = AppLocalizations.of(context)!;
+    _session.touch();
+    await showPinSheet<void>(
+      context: context,
+      session: _session,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final ds = Ds.of(context);
+          final nonDefault = pin24MaskOf(_s.mask) != ykLedgerDefaultMask;
+          return PinSurface(
+            onPage: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text(l.pinYkLedgerMask, style: ds.text.title3),
+                ),
+                const SizedBox(height: DsSize.s12),
+                PinGroup(children: [
+                  for (final c in Pin24Charset.values)
+                    YkPadded((pad) => OptionRow(
+                          label: _charsetLabel(l, c),
+                          chosen: _s.mask.contains(c),
+                          identifier: 'yk_mask_${c.name}',
+                          padding: pad,
+                          onTap: () {
+                            _toggleMask(c);
+                            setSheet(() {});
+                          },
+                        )),
+                ]),
+                if (_s.mask.isEmpty || nonDefault) ...[
+                  const SizedBox(height: DsSize.s8),
+                  PinNotice(
+                    _s.mask.isEmpty
+                        ? l.pin24CharsetNone
+                        : l.pinYkLedgerMaskNonDefault,
+                    kind: PinNoticeKind.warning,
+                  ),
+                ],
+                const SizedBox(height: DsSize.s20),
+                DsButton.neutral(
+                  label: l.done,
+                  maxWidth: DsButton.primaryMaxWidth,
+                  semanticsIdentifier: 'yk_mask_done',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   // ── Computation ──
@@ -333,9 +443,12 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     _debounce?.cancel();
     _generation++;
     final ready = _gate(ykParseSerials(_serialsCtrl.text)) == _Gate.none;
+    _copiedTimer?.cancel();
     setState(() {
       _result = null;
       _busy = ready;
+      _copied = null;
+      _csvRefusal = null;
     });
     if (!ready) return;
     final generation = _generation;
@@ -395,7 +508,6 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       context: context,
       session: _session,
       tone: PinDialogTone.destructive,
-      icon: Icons.casino_outlined,
       title: l.pinYkRegenerateTitle,
       body: l.pinYkRegenerateBody,
       confirmLabel: l.pinYkRegenerateConfirm,
@@ -403,23 +515,40 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       cancelId: 'yk_regenerate_cancel',
     );
     if (!confirmed || !mounted) return;
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     _randomValues.clear();
-    _revealed.clear();
+    _revealed = null;
     _inputsChanged();
   }
 
-  Future<void> _copyValue(String value) async {
+  void _toggleReveal(String key) {
+    _session.touch();
+    setState(() => _revealed = _revealed == key ? null : key);
+  }
+
+  /// Shows "Copied · clears in 60 s" at [key] for as long as the clipboard
+  /// keeps the copy (null: nothing).
+  void _markCopied(String? key) {
+    _copiedTimer?.cancel();
+    setState(() => _copied = key);
+    if (key == null) return;
+    _copiedTimer = Timer(_copyTtl, () {
+      if (mounted) setState(() => _copied = null);
+    });
+  }
+
+  Future<void> _copyValue(String key, String value) async {
     _session.touch();
     final ok = await _privacy.copySensitive(value, ttl: _copyTtl);
     if (!mounted) return;
+    _markCopied(ok ? key : null);
     await showPinCopyResult(context, _privacy, ok: ok);
   }
 
   /// Why the current result cannot be exported, or `null` if it can. Builds
   /// the CSV only to validate it and drops it at once: the CSV that is
   /// copied is built after the confirmation, from the result shown then.
-  String? _csvRefusal(AppLocalizations l, List<YkKeyResult> keys) {
+  String? _csvRefusalFor(AppLocalizations l, List<YkKeyResult> keys) {
     if (keys.isEmpty) return l.pinYkCsvRefusedGeneric;
     if (keys.any((k) => k.errorCode != null)) return l.pinYkCsvRefusedKeys;
     try {
@@ -447,42 +576,25 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     _session.touch();
     final l = AppLocalizations.of(context)!;
     final keys = _result?.keys ?? const <YkKeyResult>[];
-    final refusal = _csvRefusal(l, keys);
+    final refusal = _csvRefusalFor(l, keys);
     if (refusal != null) {
-      HapticFeedback.heavyImpact();
-      await showPinDialog<void>(
-        context: context,
-        session: _session,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          icon: Icon(Icons.block, color: Theme.of(context).colorScheme.error),
-          title: Text(l.pinYkCsvRefusedTitle),
-          content: Semantics(
-            identifier: 'yk_csv_refused',
-            child: Text(refusal),
-          ),
-          actions: [
-            ControlId(
-              'yk_csv_refused_ok',
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(MaterialLocalizations.of(context).okButtonLabel),
-              ),
-            ),
-          ],
-        ),
-      );
+      // Said where it was asked for, in place of a dialog.
+      unawaited(HapticFeedback.heavyImpact());
+      _copiedTimer?.cancel();
+      setState(() {
+        _csvRefusal = refusal;
+        _copied = null;
+      });
       return;
     }
+    if (_csvRefusal != null) setState(() => _csvRefusal = null);
     final count = keys.fold<int>(0, (n, k) => n + k.values.length);
     final epoch = _wipeEpoch;
     final generation = _generation;
-    if (!mounted) return;
     final confirmed = await confirmPinAction(
       context: context,
       session: _session,
       tone: PinDialogTone.sensitive,
-      icon: Icons.table_chart_outlined,
       title: l.pinYkCsvConfirmTitle,
       body: '${l.pinYkCsvConfirmBody(count)}\n\n${pinClipboardPrivacyNote(l)}',
       confirmLabel: l.pinYkCsvConfirm,
@@ -507,6 +619,7 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     }
     final ok = await _privacy.copySensitive(csv, ttl: _copyTtl);
     if (!mounted) return;
+    _markCopied(ok ? _csvKey : null);
     await showPinCopyResult(context, _privacy, ok: ok);
   }
 
@@ -517,100 +630,132 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     final l = AppLocalizations.of(context)!;
     final serials = ykParseSerials(_serialsCtrl.text);
     final gate = _gate(serials);
-    return Semantics(
+    final result = gate == _Gate.none && !_busy ? _result : null;
+    final values = result != null && result.errorCode == null
+        ? _valueBlocks(l, result)
+        : const <Widget>[];
+    final anyRandom = values.isNotEmpty &&
+        result!.keys
+            .any((k) => k.origins.values.any((o) => o == YkOrigin.random));
+    final box = _contextBox(l, serials, gate, result);
+    // On the spread the values are what the right page is for (§1: what
+    // you read sits on page); elsewhere they follow the options.
+    final frame = PinPlace.frameOf(context);
+    final spread = frame == UiFrame.spread;
+    // A2: on the phone and the cover the field being typed stays above the
+    // keyboard; the random-values banner steps aside while typing.
+    final typing = pinKeyboardUp(context) &&
+        (frame == UiFrame.phone || frame == UiFrame.cover);
+    return PinToolLayout(
       identifier: 'yk_view',
-      container: true,
-      explicitChildNodes: true,
-      child: PinColumns(
-        children: [
-          _introCard(l),
-          _sourceCard(l),
-          _serialsCard(l, serials),
-          _phasesCard(l),
-          if (_s.source == YkSource.ledger) _ledgerCard(l),
-          if (_needsMaster) _masterCard(l),
-          PinResultSlot(child: _resultCard(l, gate)),
-          PinSideSlot(child: _notesCard(l)),
-        ],
-      ),
-    );
-  }
-
-  Widget _introCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    final about = [
-      Text(l.pinYkSummary, style: theme.textTheme.bodyMedium),
-      const SizedBox(height: 8),
-      PinCaption(l.pinYkDesktopOnlyNote),
-    ];
-    return PinCard(
-      children: [
-        Row(
-          children: [
-            Icon(Icons.vpn_key_outlined,
-                color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(l.pinToolYubikey, style: theme.textTheme.titleLarge),
-            ),
-          ],
-        ),
-        // Dense (short screens): the description folds away, so the inputs
-        // and the result are closer to the top.
-        if (PinViewport.denseOf(context))
-          PinDisclosure(
-            title: l.pinYkAboutTitle,
-            identifier: 'yk_about',
-            children: about,
-          )
-        else ...[
-          const SizedBox(height: 8),
-          ...about,
-        ],
+      banners: [if (anyRandom && !typing) _randomBanner(l)],
+      plate: spread && values.isNotEmpty
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: pinSpaced([box, ...values], DsPinSize.blockGap),
+            )
+          : box,
+      fields: [
+        _serialsBlock(l, serials),
+        _sourceBlock(l),
       ],
-    );
-  }
-
-  Widget _sourceCard(AppLocalizations l) {
-    return PinCard(
-      title: l.pinYkSectionSource,
-      children: [
-        OptionPills<YkSource>(
-          padding: EdgeInsets.zero,
-          options: [
-            (value: YkSource.ledger, label: l.pinYkSourceLedger),
-            (value: YkSource.master, label: l.pinYkSourceMaster),
-            (value: YkSource.random, label: l.pinYkSourceRandom),
-          ],
-          identifiers: const [
-            'yk_source_ledger',
-            'yk_source_master',
-            'yk_source_random',
-          ],
-          selected: _s.source,
-          onSelected: _setSource,
-        ),
-        const SizedBox(height: 8),
-        PinCaption(switch (_s.source) {
-          YkSource.ledger => l.pinYkSourceLedgerHelp,
-          YkSource.master => l.pinYkSourceMasterHelp,
-          YkSource.random => l.pinYkSourceRandomHelp,
-        }),
-        // A master key pasted earlier: the reminder stays reachable even when
-        // the master-key card is hidden.
-        if (!_needsMaster)
-          PinClipboardReminder(
-            session: _session,
-            identifier: 'yk_clear_clipboard',
-          ),
+      rest: [
+        if (_s.source == YkSource.ledger) ..._ledgerBlocks(l),
+        _appletsBlock(l),
+        if (!spread) ...values,
       ],
+      learn: [
+        PinLearnRow(
+          label: l.pinYkNotesTitle,
+          identifier: 'yk_notes',
+          onTap: () => showYkNotes(context, _session),
+        ),
+        PinLearnRow(
+          label: l.pinYkAboutTitle,
+          identifier: 'yk_about',
+          onTap: () => showYkAbout(context, _session),
+        ),
+        PinLearnRow(
+          label: l.pinYkLedgerLearnTitle,
+          identifier: 'yk_ledger_learn',
+          onTap: () => showYkLedgerLearn(context, _session),
+        ),
+      ],
+      footer: [YkFootnote(l.pinYkDesktopFooter, identifier: 'yk_desktop')],
     );
   }
 
-  Widget _serialsCard(AppLocalizations l, YkSerialList serials) {
+  String _sourceLabel(AppLocalizations l, YkSource source) => switch (source) {
+        YkSource.ledger => l.pinYkSourceLedger,
+        YkSource.master => l.pinYkSourceMaster,
+        YkSource.random => l.pinYkSourceRandom,
+      };
+
+  /// B14 context box: how many keys, from which source, which serials, and
+  /// why there are no values yet.
+  Widget _contextBox(AppLocalizations l, YkSerialList serials, _Gate gate,
+      YkResponse? result) {
+    final n = serials.serials.length;
+    final source = _sourceLabel(l, _s.source);
+    Widget? status;
+    final gateText = switch (gate) {
+      _Gate.none || _Gate.noSerials => null,
+      _Gate.badSerials => l.pinYkGateFixSerials,
+      _Gate.noSeed => l.pinYkGateNoSeed,
+      _Gate.noMask => l.pin24CharsetNone,
+      _Gate.masterMissing => l.pinYkMasterMissing,
+      _Gate.masterBroken => l.pinYkMasterBroken,
+      _Gate.masterShort => l.pinYkMasterShort(ykMinMasterKeyLength),
+    };
+    if (gateText != null) {
+      status = Semantics(
+        identifier: 'yk_gate',
+        container: true,
+        child: PinNotice(gateText),
+      );
+    } else if (result?.errorCode != null) {
+      status = Semantics(
+        identifier: 'yk_error',
+        container: true,
+        child: PinNotice(
+          switch (result!.errorCode) {
+            YkComputeError.noSeed => l.pinYkGateNoSeed,
+            YkComputeError.masterMissing => l.pinYkMasterMissing,
+            YkComputeError.masterTooShort =>
+              l.pinYkMasterShort(ykMinMasterKeyLength),
+            _ => l.pinYkComputeFailed,
+          },
+          kind: PinNoticeKind.error,
+        ),
+      );
+    }
+    return YkContextBox(
+      headline: n == 0 ? source : '${l.pinYkContextKeys(n)} · $source',
+      serials: n == 0 ? null : serials.serials.join(' · '),
+      prompt: gate == _Gate.badSerials ? null : l.pinYkNoSerials,
+      status: status,
+      busy: gate == _Gate.none && (_busy || _result == null),
+      busyLabel: l.pinYkComputing,
+    );
+  }
+
+  /// The serial list (not drawn on B14): a visible multi-line field; what
+  /// is wrong with it shows as its error line and notices under it.
+  Widget _serialsBlock(AppLocalizations l, YkSerialList serials) {
     final otpOn = _s.phases.contains(YkPhase.otp) && _effectiveOtpFromSerial;
-    return PinCard(
-      title: l.pinYkSectionSerials,
+    final canClear = _hasContent();
+    return PinBlock(
+      title: l.pinYkSerialsLabel,
+      identifier: 'yk_serials_block',
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 160),
+        child: DsButton.text(
+          label: l.clear,
+          semanticsIdentifier: 'yk_clear',
+          onPressed: canClear ? _onClearPressed : null,
+        ),
+      ),
       children: [
         PinSecretField(
           controller: _serialsCtrl,
@@ -621,53 +766,37 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
           monospace: true,
           textDirection: TextDirection.ltr,
           labelText: l.pinYkSerialsLabel,
-          hintText: '38715242, 17684504',
+          hintText: '31415926, 27182818',
           helperText: l.pinYkSerialsHelp,
+          errorText: serials.invalid.isEmpty
+              ? null
+              : l.pinYkSerialsInvalid(ltrIsolate(_quoteList(serials.invalid))),
           onChanged: _onSerialsChanged,
         ),
-        const SizedBox(height: 6),
-        if (serials.serials.isNotEmpty)
-          Semantics(
-            identifier: 'yk_serials_count',
-            child: PinCaption(l.pinYkSerialsCount(serials.serials.length)),
-          ),
-        if (serials.invalid.isNotEmpty)
-          Semantics(
-            identifier: 'yk_serials_invalid',
-            child: PinNotice(
-              l.pinYkSerialsInvalid(ltrIsolate(_quoteList(serials.invalid))),
-              kind: PinNoticeKind.error,
-            ),
-          ),
         if (serials.duplicates.isNotEmpty)
-          Semantics(
+          YkNotice(
+            l.pinYkSerialsDuplicates(ltrIsolate(serials.duplicates.join(', '))),
             identifier: 'yk_serials_duplicates',
-            child: PinNotice(l.pinYkSerialsDuplicates(
-                ltrIsolate(serials.duplicates.join(', ')))),
           ),
         if (serials.leadingZero.isNotEmpty)
-          Semantics(
+          YkNotice(
+            l.pinYkSerialsLeadingZero(
+                ltrIsolate(serials.leadingZero.join(', '))),
+            kind: PinNoticeKind.warning,
             identifier: 'yk_serials_leading_zero',
-            child: PinNotice(
-              l.pinYkSerialsLeadingZero(
-                  ltrIsolate(serials.leadingZero.join(', '))),
-              kind: PinNoticeKind.warning,
-            ),
           ),
         if (serials.tooMany)
-          Semantics(
+          YkNotice(
+            l.pinYkSerialsTooMany(kYkMaxSerials),
+            kind: PinNoticeKind.warning,
             identifier: 'yk_serials_too_many',
-            child: PinNotice(l.pinYkSerialsTooMany(kYkMaxSerials),
-                kind: PinNoticeKind.warning),
           ),
         if (otpOn && serials.tooLongForOtp.isNotEmpty)
-          Semantics(
+          YkNotice(
+            l.pinYkSerialsOtpTooLong(
+                ltrIsolate(serials.tooLongForOtp.join(', '))),
+            kind: PinNoticeKind.warning,
             identifier: 'yk_serials_otp_too_long',
-            child: PinNotice(
-              l.pinYkSerialsOtpTooLong(
-                  ltrIsolate(serials.tooLongForOtp.join(', '))),
-              kind: PinNoticeKind.warning,
-            ),
           ),
       ],
     );
@@ -679,168 +808,92 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
       .map((t) => '“${t.length > 16 ? '${t.substring(0, 16)}…' : t}”')
       .join(', ');
 
-  Widget _phasesCard(AppLocalizations l) {
-    const phases = [
-      (YkPhase.openpgp, 'OpenPGP'),
-      (YkPhase.fido2, 'FIDO2'),
-      (YkPhase.oath, 'OATH'),
-      (YkPhase.otp, 'OTP'),
-    ];
+  /// "1 · Source": Ledger seed · Master key · Random, one line on what it
+  /// means; for Ledger the seed (or the way to PIN 24), and the master key
+  /// whenever the values need one.
+  Widget _sourceBlock(AppLocalizations l) {
     final ledger = _s.source == YkSource.ledger;
-    return PinCard(
-      title: l.pinYkSectionPhases,
+    return PinBlock(
+      title: l.pinYkSectionSource,
+      identifier: 'yk_source',
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            // PIV (00, 14) is always part of the set.
-            OptionPill(
-              label: 'PIV',
-              selected: true,
-              identifier: 'yk_phase_piv',
-              onTap: _session.touch,
-            ),
-            for (final (phase, label) in phases)
-              OptionPill(
-                label: label,
-                selected: _s.phases.contains(phase),
-                identifier: 'yk_phase_${phase.name}',
-                onTap: () => _togglePhase(phase),
-              ),
+        DsSegmented<YkSource>(
+          segments: [
+            DsSegment(YkSource.ledger, l.pinYkSourceLedger,
+                semanticsIdentifier: 'yk_source_ledger'),
+            DsSegment(YkSource.master, l.pinYkSourceMaster,
+                semanticsIdentifier: 'yk_source_master'),
+            DsSegment(YkSource.random, l.pinYkSourceRandom,
+                semanticsIdentifier: 'yk_source_random'),
           ],
+          selected: _s.source,
+          onChanged: _setSource,
         ),
-        const SizedBox(height: 8),
-        PinCaption(l.pinYkPhasesHelp),
-        if (_s.phases.contains(YkPhase.otp)) ...[
-          const SizedBox(height: 6),
-          PinSwitchRow(
-            identifier: 'yk_otp_from_serial',
-            label: l.pinYkOtpFromSerial,
-            caption:
-                ledger ? l.pinYkOtpFromSerialLedger : l.pinYkOtpFromSerialHelp,
-            value: _effectiveOtpFromSerial,
-            onChanged: ledger
-                ? null
-                : (v) {
-                    _session.touch();
-                    _s.otpFromSerial = v;
-                    _inputsChanged();
-                  },
+        YkFootnote(switch (_s.source) {
+          YkSource.ledger => l.pinYkSourceLedgerFooter,
+          YkSource.master => l.pinYkSourceMasterFooter,
+          YkSource.random => l.pinYkSourceRandomFooter,
+        }),
+        if (ledger && _seed.hasSeed)
+          YkNotice(
+            l.pinYkUsingSeed(_seed.wordCount),
+            kind: PinNoticeKind.ok,
+            identifier: 'yk_seed_status',
           ),
-        ],
+        if (ledger && !_seed.hasSeed)
+          PinGroup(children: [
+            YkPadded((pad) => NavRow(
+                  label: l.pinYkGoToPin24,
+                  link: true,
+                  identifier: 'yk_go_pin24',
+                  padding: pad,
+                  onTap: _openPin24,
+                )),
+          ]),
+        if (_needsMaster) ..._masterField(l),
       ],
     );
   }
 
-  Widget _ledgerCard(AppLocalizations l) {
-    final needsRest = ykLedgerNeedsRest(_s.phases, otpFromSerial: true);
-    final nonDefault = pin24MaskOf(_s.mask) != ykLedgerDefaultMask;
-    final needed = ykNeededFields(_s.phases);
-    return PinCard(
-      title: l.pinYkSectionLedger,
-      children: [
-        if (_seed.hasSeed)
-          Semantics(
-            identifier: 'yk_seed_status',
-            child: PinNotice(l.pinYkUsingSeed(_seed.wordCount),
-                kind: PinNoticeKind.ok),
-          )
-        else ...[
-          Semantics(
-            identifier: 'yk_seed_status',
-            child: PinNotice(l.pinYkNeedSeed, kind: PinNoticeKind.warning),
+  /// The master key: pasted, masked, never shown; only whether it is long
+  /// enough is said (no exact length while masked).
+  List<Widget> _masterField(AppLocalizations l) {
+    final text = _masterCtrl.text;
+    Widget? status;
+    if (text.isNotEmpty) {
+      if (hasLoneSurrogate(text)) {
+        status = PinNotice(l.pinYkMasterBroken, kind: PinNoticeKind.error);
+      } else if (_masterBytes < ykMinMasterKeyLength) {
+        status = PinNotice(l.pinYkMasterShort(ykMinMasterKeyLength),
+            kind: PinNoticeKind.error);
+      } else {
+        status = PinNotice(l.pinYkMasterOk(ykMinMasterKeyLength),
+            kind: PinNoticeKind.ok);
+      }
+    }
+    return [
+      PinSecretField(
+        controller: _masterCtrl,
+        identifier: 'yk_master_key',
+        wipeGeneration: _fieldGen,
+        textDirection: TextDirection.ltr,
+        labelText: l.pinYkMasterLabel,
+        hintText: l.pinYkMasterLabel,
+        helperText: l.pinYkMasterFooter,
+        onChanged: _onMasterChanged,
+        onPasted: _onMenuPaste,
+      ),
+      if (status != null)
+        Semantics(
+          identifier: 'yk_master_bytes',
+          container: true,
+          child: Padding(
+            padding:
+                const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s16),
+            child: status,
           ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              identifier: 'yk_go_pin24',
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _openPin24,
-                icon: const Icon(Icons.grid_view_rounded, size: 18),
-                label: Text(l.pinYkGoToPin24),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 10),
-        PinCaption(l.pinYkLedgerRule),
-        const SizedBox(height: 12),
-        SectionHeader(l.pinYkLedgerMask, padding: EdgeInsets.zero),
-        const SizedBox(height: 6),
-        MultiOptionPills<Pin24Charset>(
-          padding: EdgeInsets.zero,
-          options: [
-            for (final c in Pin24Charset.values)
-              (value: c, label: _charsetLabel(l, c)),
-          ],
-          identifiers: [
-            for (final c in Pin24Charset.values) 'yk_mask_${c.name}',
-          ],
-          selected: _s.mask,
-          onToggled: _toggleMask,
         ),
-        if (_s.mask.isEmpty) ...[
-          const SizedBox(height: 8),
-          PinNotice(l.pin24CharsetNone, kind: PinNoticeKind.warning),
-        ] else if (nonDefault) ...[
-          const SizedBox(height: 8),
-          Semantics(
-            identifier: 'yk_mask_nondefault',
-            child: PinNotice(l.pinYkLedgerMaskNonDefault,
-                kind: PinNoticeKind.warning),
-          ),
-        ],
-        const SizedBox(height: 6),
-        PinSwitchRow(
-          identifier: 'yk_separate_admin',
-          label: l.pinYkSeparateAdmin,
-          caption: l.pinYkSeparateAdminHelp,
-          value: _s.separateAdmin,
-          onChanged: (v) {
-            _session.touch();
-            _s.separateAdmin = v;
-            _inputsChanged();
-          },
-        ),
-        // docs/BITWARDEN.md transition: 00/23/34 may still be set by hand.
-        const SizedBox(height: 10),
-        SectionHeader(l.pinYkHandSetTitle, padding: EdgeInsets.zero),
-        const SizedBox(height: 2),
-        PinCaption(l.pinYkHandSetHelp),
-        for (final f in kYkHandSettableFields)
-          if (needed.contains(f))
-            PinSwitchRow(
-              identifier: 'yk_hand_$f',
-              label: ltrIsolate('$f ${ykFields[f]!.name}'),
-              value: _s.handSet.contains(f),
-              onChanged: (v) => _toggleHandSet(f, v),
-            ),
-        if (needsRest) ...[
-          const SizedBox(height: 10),
-          SectionHeader(l.pinYkLedgerRest, padding: EdgeInsets.zero),
-          const SizedBox(height: 6),
-          OptionPills<YkMode>(
-            padding: EdgeInsets.zero,
-            options: [
-              (value: YkMode.derived, label: l.pinYkSourceMaster),
-              (value: YkMode.random, label: l.pinYkSourceRandom),
-            ],
-            identifiers: const ['yk_rest_master', 'yk_rest_random'],
-            selected: _s.ledgerRest,
-            onSelected: (mode) {
-              _session.touch();
-              _s.ledgerRest = mode;
-              _inputsChanged();
-            },
-          ),
-          const SizedBox(height: 6),
-          PinCaption(l.pinYkLedgerRestHelp),
-        ],
-      ],
-    );
+    ];
   }
 
   String _charsetLabel(AppLocalizations l, Pin24Charset c) => switch (c) {
@@ -851,227 +904,221 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
         Pin24Charset.specials => '#\$%@.[]{}',
       };
 
-  Widget _masterCard(AppLocalizations l) {
-    final text = _masterCtrl.text;
-    // The key is masked, so its exact length is never shown: only whether
-    // it is long enough.
-    Widget? status;
-    if (text.isNotEmpty) {
-      if (hasLoneSurrogate(text)) {
-        status = PinNotice(l.pinYkMasterBroken, kind: PinNoticeKind.error);
-      } else if (_masterBytes < ykMinMasterKeyLength) {
-        status = PinNotice(
-          l.pinYkMasterShort(ykMinMasterKeyLength),
-          kind: PinNoticeKind.error,
-        );
-      } else {
-        status = PinNotice(l.pinYkMasterOk(ykMinMasterKeyLength),
-            kind: PinNoticeKind.ok);
-      }
-    }
-    return PinCard(
-      title: l.pinYkSectionMaster,
-      children: [
-        PinSecretField(
-          controller: _masterCtrl,
-          identifier: 'yk_master_key',
-          wipeGeneration: _fieldGen,
-          textDirection: TextDirection.ltr,
-          labelText: l.pinYkMasterLabel,
-          helperText: l.pinYkMasterHint,
-          onChanged: _onMasterChanged,
-          onPasted: _onMenuPaste,
-        ),
-        if (status != null) ...[
-          const SizedBox(height: 6),
-          Semantics(identifier: 'yk_master_bytes', child: status),
+  /// The Ledger options: charsets (a sheet), the separate admin entry,
+  /// where 25 and 41 come from (a picker), and the PINs still set by hand.
+  List<Widget> _ledgerBlocks(AppLocalizations l) {
+    final needsRest = ykLedgerNeedsRest(_s.phases, otpFromSerial: true);
+    final nonDefault = pin24MaskOf(_s.mask) != ykLedgerDefaultMask;
+    final needed = ykNeededFields(_s.phases);
+    final charsets = _s.mask.isEmpty
+        ? l.pinYkCharsetsNone
+        : ltrIsolate([
+            for (final c in Pin24Charset.values)
+              if (_s.mask.contains(c)) _charsetLabel(l, c),
+          ].join(' · '));
+    final handSettable = [
+      for (final f in kYkHandSettableFields)
+        if (needed.contains(f)) f,
+    ];
+    return [
+      PinBlock(
+        title: l.pinYkSectionLedger,
+        identifier: 'yk_ledger',
+        children: [
+          PinGroup(children: [
+            YkPadded((pad) => ValueRow(
+                  label: l.pinYkCharsets,
+                  value: charsets,
+                  weakened: _s.mask.isEmpty || nonDefault,
+                  identifier: 'yk_mask',
+                  padding: pad,
+                  onTap: _openCharsets,
+                )),
+            YkPadded((pad) => SwitchRow(
+                  label: l.pinYkSeparateAdmin,
+                  value: _s.separateAdmin,
+                  identifier: 'yk_separate_admin',
+                  padding: pad,
+                  onChanged: (v) {
+                    _session.touch();
+                    _s.separateAdmin = v;
+                    _inputsChanged();
+                  },
+                )),
+            if (needsRest)
+              YkPadded((pad) => ValueRow(
+                    label: l.pinYkLedgerRestRow,
+                    value: _s.ledgerRest == YkMode.derived
+                        ? l.pinYkSourceMaster
+                        : l.pinYkSourceRandom,
+                    identifier: 'yk_rest',
+                    padding: pad,
+                    onTap: _pickLedgerRest,
+                  )),
+          ]),
+          if (_s.mask.isEmpty)
+            YkNotice(l.pin24CharsetNone, kind: PinNoticeKind.warning)
+          else if (nonDefault)
+            YkNotice(
+              l.pinYkLedgerMaskNonDefault,
+              kind: PinNoticeKind.warning,
+              identifier: 'yk_mask_nondefault',
+            ),
+          YkFootnote(l.pinYkSeparateAdminHelp),
         ],
-        PinClipboardReminder(
-          session: _session,
-          identifier: 'yk_clear_clipboard',
+      ),
+      if (handSettable.isNotEmpty)
+        PinBlock(
+          title: l.pinYkHandSetTitle,
+          identifier: 'yk_hand_set',
+          footer: l.pinYkHandSetFooter,
+          children: [
+            PinGroup(children: [
+              for (final f in handSettable)
+                YkPadded((pad) => SwitchRow(
+                      label: _fieldName(l, f),
+                      value: _s.handSet.contains(f),
+                      identifier: 'yk_hand_$f',
+                      padding: pad,
+                      onChanged: (v) => _toggleHandSet(f, v),
+                    )),
+            ]),
+          ],
         ),
-        const SizedBox(height: 6),
-        Semantics(
-          identifier: 'yk_master_note',
-          child: PinCaption(l.pinYkMasterNeverStored),
-        ),
+    ];
+  }
+
+  /// "2 · Applets": PIV always; OpenPGP, FIDO2, OATH and OTP switches; the
+  /// OTP access code from the serial (fixed on with a Ledger seed).
+  Widget _appletsBlock(AppLocalizations l) {
+    const phases = [
+      (YkPhase.openpgp, 'OpenPGP'),
+      (YkPhase.fido2, 'FIDO2'),
+      (YkPhase.oath, 'OATH'),
+      (YkPhase.otp, 'OTP'),
+    ];
+    final ledger = _s.source == YkSource.ledger;
+    final otp = _s.phases.contains(YkPhase.otp);
+    return PinBlock(
+      title: l.pinYkSectionApplets,
+      identifier: 'yk_applets',
+      children: [
+        PinGroup(children: [
+          YkStaticRow(
+            label: 'PIV (PIN, PUK)',
+            value: l.pinYkAlways,
+            identifier: 'yk_phase_piv',
+          ),
+          for (final (phase, label) in phases)
+            YkPadded((pad) => SwitchRow(
+                  label: label,
+                  value: _s.phases.contains(phase),
+                  identifier: 'yk_phase_${phase.name}',
+                  padding: pad,
+                  onChanged: (_) => _togglePhase(phase),
+                )),
+          if (otp)
+            YkPadded((pad) => SwitchRow(
+                  label: l.pinYkOtpFromSerial,
+                  value: _effectiveOtpFromSerial,
+                  identifier: 'yk_otp_from_serial',
+                  padding: pad,
+                  // With a Ledger seed the codes always come from the serial.
+                  trailing: ledger
+                      ? Opacity(
+                          opacity: Ds.disabledOpacity,
+                          child: DsSwitchVisual(value: _effectiveOtpFromSerial),
+                        )
+                      : null,
+                  onChanged: ledger
+                      ? null
+                      : (v) {
+                          _session.touch();
+                          _s.otpFromSerial = v;
+                          _inputsChanged();
+                        },
+                )),
+        ]),
+        if (otp)
+          YkFootnote(
+              ledger ? l.pinYkOtpLedgerFooter : l.pinYkOtpFromSerialFooter),
       ],
     );
   }
 
-  // ── Result ──
-
-  Widget _resultCard(AppLocalizations l, _Gate gate) {
-    final body = <Widget>[];
-    final result = _result;
-    if (gate != _Gate.none) {
-      body.add(Semantics(
-        identifier: 'yk_gate',
-        child: PinNotice(
-          switch (gate) {
-            _Gate.badSerials => l.pinYkGateBadSerials,
-            _Gate.noSerials => l.pinYkNoSerials,
-            _Gate.noSeed => l.pinYkGateNoSeed,
-            _Gate.noMask => l.pin24CharsetNone,
-            _Gate.masterMissing => l.pinYkMasterMissing,
-            _Gate.masterBroken => l.pinYkMasterBroken,
-            _Gate.masterShort => l.pinYkMasterShort(ykMinMasterKeyLength),
-            _Gate.none => '',
-          },
-        ),
-      ));
-    } else if (_busy || result == null) {
-      body.addAll([
-        Semantics(
-          identifier: 'yk_busy',
-          child: const LinearProgressIndicator(),
-        ),
-        const SizedBox(height: 8),
-        PinCaption(l.pinYkComputing),
-      ]);
-    } else if (result.errorCode != null) {
-      body.add(Semantics(
-        identifier: 'yk_error',
-        child: PinNotice(
-          switch (result.errorCode) {
-            YkComputeError.noSeed => l.pinYkGateNoSeed,
-            YkComputeError.masterMissing => l.pinYkMasterMissing,
-            YkComputeError.masterTooShort =>
-              l.pinYkMasterShort(ykMinMasterKeyLength),
-            _ => l.pinYkComputeFailed,
-          },
-          kind: PinNoticeKind.error,
-        ),
-      ));
-    } else {
-      body.addAll(_values(l, result));
-    }
-
-    body.addAll([
-      const SizedBox(height: 12),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Semantics(
-          identifier: 'yk_clear',
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: _onClearPressed,
-            icon: const Icon(Icons.backspace_outlined, size: 18),
-            label: Text(l.clear),
-          ),
-        ),
-      ),
-    ]);
-    return PinCard(title: l.pinYkSectionResult, result: true, children: body);
-  }
-
-  List<Widget> _values(AppLocalizations l, YkResponse result) {
-    final anyRandom = result.keys
-        .any((k) => k.origins.values.any((o) => o == YkOrigin.random));
-    final handSet = {for (final k in result.keys) ...k.handSetFields}.toList()
-      ..sort();
-    final out = <Widget>[];
-    if (anyRandom) {
-      out.addAll([
-        Semantics(
-          identifier: 'yk_random_warning',
-          child: PinBanner(child: Text(l.pinYkRandomWarning)),
-        ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'yk_regenerate',
-            child: TextButton.icon(
-              onPressed: _confirmRegenerate,
-              icon: const Icon(Icons.casino_outlined, size: 18),
-              label: Text(l.pinYkRegenerate),
-            ),
-          ),
-        ),
-      ]);
-    }
-    if (handSet.isNotEmpty) {
-      out.add(Semantics(
-        identifier: 'yk_hand_set_note',
-        child: PinNotice(l.pinYkHandSetNote(ltrIsolate(handSet.join(', ')))),
-      ));
-    }
-    out.add(PinCaption(l.pinYkValuesHiddenNote));
-    for (final k in result.keys) {
-      out
-        ..add(const Divider(height: 24))
-        ..add(_keyBlock(l, k));
-    }
-    out.addAll([
-      const Divider(height: 24),
-      Semantics(
-        identifier: 'yk_copy_csv',
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-          onPressed: _copyCsv,
-          icon: const Icon(Icons.table_chart_outlined, size: 18),
-          label: Text(l.pinYkCopyCsv, textAlign: TextAlign.center),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Semantics(
-        identifier: 'yk_csv_caption',
-        child: PinCaption(l.pinYkCopyCsvCaption),
-      ),
-    ]);
-    return out;
-  }
-
-  Widget _keyBlock(AppLocalizations l, YkKeyResult k) =>
-      // Resolved where it sits: the result card may be an inverse one
-      // ([InverseResult]).
-      Builder(builder: (context) {
-        final theme = Theme.of(context);
-        return Semantics(
-          identifier: 'yk_result_${k.serial}',
-          container: true,
-          explicitChildNodes: true,
+  /// Random values exist nowhere else: say so on top, with Regenerate.
+  Widget _randomBanner(AppLocalizations l) => Semantics(
+        identifier: 'yk_random_warning',
+        container: true,
+        child: PinBanner(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.key_outlined, size: 18),
-                  const SizedBox(width: 8),
-                  // One line, never broken inside the number.
-                  Flexible(
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(k.serial,
-                            softWrap: false,
-                            style: pinMono(context,
-                                size: pinType(context).callout,
-                                weight: pinType(context).bold)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (k.entryNames.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Semantics(
-                  identifier: 'yk_entries_${k.serial}',
-                  child: PinCaption(
-                      l.pinYkEntries(ltrIsolate(k.entryNames.join(' · ')))),
+              Text(l.pinYkRandomBanner),
+              const SizedBox(height: DsSize.s8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: DsButton.inline(
+                  label: l.pinYkRegenerate,
+                  onBanner: true,
+                  semanticsIdentifier: 'yk_regenerate',
+                  onPressed: _confirmRegenerate,
                 ),
-              ],
-              if (k.errorCode != null)
-                PinNotice(l.pinYkKeyError, kind: PinNoticeKind.error)
-              else
-                for (final f in k.values.keys) _valueRow(l, theme, k, f),
+              ),
             ],
           ),
-        );
-      });
+        ),
+      );
+
+  // ── Values ──
+
+  /// A field's name on its row: "PIV PIN", "OpenPGP User PIN" … (product
+  /// terms stay as they are; the rest is translated).
+  String _fieldName(AppLocalizations l, String field) => switch (field) {
+        '00' => 'PIV PIN',
+        '14' => 'PIV PUK',
+        '23' => l.pinYkFieldUserPin,
+        '24' => l.pinYkFieldAdminPin,
+        '25' => l.pinYkFieldResetCode,
+        '34' => 'FIDO2 PIN',
+        '41' => l.pinYkFieldOath,
+        '45' => l.pinYkFieldOtp(1),
+        '46' => l.pinYkFieldOtp(2),
+        _ => '$field ${ykFields[field]?.name ?? ''}',
+      };
+
+  /// One "3 · Values · `serial`" box per key, then "Copy all as CSV…".
+  List<Widget> _valueBlocks(AppLocalizations l, YkResponse result) {
+    final handSet = {for (final k in result.keys) ...k.handSetFields}.toList()
+      ..sort();
+    final keys = result.keys;
+    return [
+      if (handSet.isNotEmpty)
+        YkNotice(
+          l.pinYkHandSetNote(ltrIsolate(handSet.join(', '))),
+          identifier: 'yk_hand_set_note',
+        ),
+      for (var i = 0; i < keys.length; i++)
+        PinBlock(
+          identifier: 'yk_result_${keys[i].serial}',
+          title: l.pinYkSectionValues(ltrIsolate(keys[i].serial)),
+          footer: keys[i].entryNames.isNotEmpty
+              ? l.pinYkEntries(ltrIsolate(keys[i].entryNames.join(' · ')))
+              : (i == keys.length - 1 && _s.source != YkSource.ledger
+                  ? l.pinYkPolicyFooter
+                  : null),
+          children: [
+            if (keys[i].errorCode != null)
+              YkNotice(l.pinYkKeyError, kind: PinNoticeKind.error)
+            else
+              PinGroup(children: [
+                for (final f in keys[i].values.keys) _valueRow(l, keys[i], f),
+              ]),
+          ],
+        ),
+      _csvBlock(l),
+    ];
+  }
 
   String _originLabel(AppLocalizations l, YkOrigin? origin) => switch (origin) {
         YkOrigin.ledger => l.pinYkOriginLedger,
@@ -1129,280 +1176,55 @@ class _YubikeyViewState extends ConsumerState<YubikeyView> {
     ];
   }
 
-  Widget _valueRow(
-          AppLocalizations l, ThemeData theme, YkKeyResult k, String field) =>
-      // Resolved where it sits: the result card may be an inverse one
-      // ([InverseResult]).
-      Builder(builder: (context) {
-        final id = '${k.serial}_$field';
-        final shown = _revealed.contains('${k.serial}/$field');
-        final value = k.values[field]!;
-        final fieldLabel = '$field ${ykFields[field]!.name}';
-        final problems = [
-          for (final p in k.valueProblems[field] ?? const <YkValueProblem>[])
-            _valueProblem(l, p),
-          for (final p in k.ledgerProblems[field] ?? const <YkLedgerProblem>[])
-            _ledgerProblem(l, p),
-        ];
-        final warnings =
-            _warnings(l, k.warnings[field] ?? const <YkLedgerWarning>[]);
-        final valueStyle = pinMono(
-          context,
-          size: pinType(context).headline,
-          color: problems.isEmpty ? null : theme.colorScheme.error,
-        );
-        return Semantics(
-          identifier: 'yk_row_$id',
-          container: true,
-          explicitChildNodes: true,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Name at the start, origin at the end, at least 8 apart (in
-                // RTL too); at large text the origin moves to its own line.
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 2,
-                  children: [
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        fieldLabel,
-                        style: pinMono(context,
-                            size: pinType(context).footnote,
-                            color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    ),
-                    Text(
-                      _originLabel(l, k.origins[field]),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        identifier: 'yk_value_$id',
-                        label: shown ? null : l.pinYkValueHidden,
-                        child: Directionality(
-                          textDirection: TextDirection.ltr,
-                          // Groups of four: long values wrap between groups,
-                          // never inside one.
-                          child: shown
-                              ? Wrap(
-                                  spacing: 8,
-                                  runSpacing: 2,
-                                  children: [
-                                    for (final chunk in chunked(value, 4))
-                                      Text(withVisibleSpaces(chunk),
-                                          softWrap: false, style: valueStyle),
-                                  ],
-                                )
-                              : Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(_hiddenValue,
-                                        softWrap: false, style: valueStyle),
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'yk_reveal_$id',
-                      child: IconButton(
-                        tooltip: shown
-                            ? l.pinHideField(fieldLabel)
-                            : l.pinShowField(fieldLabel),
-                        icon: Icon(shown
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility),
-                        onPressed: () {
-                          _session.touch();
-                          setState(() {
-                            if (!_revealed.remove('${k.serial}/$field')) {
-                              _revealed.add('${k.serial}/$field');
-                            }
-                          });
-                        },
-                      ),
-                    ),
-                    Semantics(
-                      identifier: 'yk_copy_$id',
-                      child: IconButton(
-                        tooltip: l.pinCopyField(fieldLabel),
-                        icon: const Icon(Icons.copy, size: 20),
-                        // A value with a blocking problem must not reach a card
-                        // or a password manager.
-                        onPressed:
-                            problems.isEmpty ? () => _copyValue(value) : null,
-                      ),
-                    ),
-                  ],
-                ),
-                if (shown && k.sha256Prefix[field] != null)
-                  Semantics(
-                    identifier: 'yk_sha_$id',
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        'sha256_6: ${k.sha256Prefix[field]}',
-                        style: pinMono(context,
-                            size: pinType(context).caption1,
-                            color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
-                if (problems.isNotEmpty)
-                  Semantics(
-                    identifier: 'yk_problem_$id',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final p in problems)
-                          PinNotice(p, kind: PinNoticeKind.error),
-                      ],
-                    ),
-                  ),
-                if (warnings.isNotEmpty)
-                  Semantics(
-                    identifier: 'yk_warning_$id',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final w in warnings)
-                          PinNotice(w, kind: PinNoticeKind.warning),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      });
-
-  // ── Notes ──
-
-  Widget _notesCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    Widget section(String title, String text, {String? identifier}) =>
-        Semantics(
-          identifier: identifier,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: theme.textTheme.titleSmall),
-                const SizedBox(height: 4),
-                Text(text,
-                    style: theme.textTheme.bodySmall?.copyWith(height: 1.4)),
-              ],
-            ),
-          ),
-        );
-    return PinCard(
-      children: [
-        PinDisclosure(
-          title: l.pinYkNotesTitle,
-          identifier: 'yk_notes',
-          children: [
-            Text(l.pinYkHwTitle, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 6),
-            _hardwareTable(l),
-            const SizedBox(height: 6),
-            PinCaption(l.pinYkHwFidoNote),
-            section(l.pinYkBioTitle, l.pinYkBioNote, identifier: 'yk_bio_note'),
-            section(l.pinYkPolicyTitle, l.pinYkPolicyNote,
-                identifier: 'yk_policy_note'),
-            section(l.pinYkDerivedTitle, l.pinYkDerivedNote),
-            section(l.pinYkOtpTitle, l.pinYkOtpNote),
-            section(l.pinYkMasterTitle,
-                '${l.pinYkMasterNeverStored}\n${l.pinHiddenLastCharNote}'),
-            section(l.pinYkDesktopTitle, l.pinYkDesktopOnlyNote,
-                identifier: 'yk_desktop_note'),
-          ],
-        ),
-      ],
+  Widget _valueRow(AppLocalizations l, YkKeyResult k, String field) {
+    final key = '${k.serial}/$field';
+    final value = k.values[field]!;
+    final problems = [
+      for (final p in k.valueProblems[field] ?? const <YkValueProblem>[])
+        _valueProblem(l, p),
+      for (final p in k.ledgerProblems[field] ?? const <YkLedgerProblem>[])
+        _ledgerProblem(l, p),
+    ];
+    return YkValueRow(
+      id: '${k.serial}_$field',
+      name: _fieldName(l, field),
+      fieldId: '$field ${ykFields[field]!.name}',
+      origin: _originLabel(l, k.origins[field]),
+      value: value,
+      shown: _revealed == key,
+      sha: k.sha256Prefix[field],
+      problems: problems,
+      warnings: _warnings(l, k.warnings[field] ?? const <YkLedgerWarning>[]),
+      copied: _copied == key,
+      onToggle: () => _toggleReveal(key),
+      // A value with a blocking problem must not reach a card or a
+      // password manager.
+      onCopy: problems.isEmpty ? () => _copyValue(key, value) : null,
     );
   }
 
-  Widget _hardwareTable(AppLocalizations l) {
-    final theme = Theme.of(context);
-    String alphabet(YkField f) => switch (f.alphabet.length) {
-          10 => l.pinYkAlphaDigits,
-          16 => l.pinYkAlphaHex,
-          _ => l.pinYkAlphaAlnum,
-        };
-    // Card limits (docs/BITWARDEN.md "Границы (факт)", ykman 5.9.0).
-    String card(String f) => switch (f) {
-          '00' || '14' => l.pinYkHwBytes(6, 8),
-          '25' => l.pinYkHwChars(8, 127),
-          '41' => l.pinYkHwChars(6, 128),
-          '45' || '46' => l.pinYkHwExactHex(12),
-          _ =>
-            l.pinYkHwChars(ykHardwareLimits[f]!.min, ykHardwareLimits[f]!.max),
-        };
-    String generated(String f) {
-      final spec = ykFields[f]!;
-      final derived = ykDefaultLength(f, YkMode.derived);
-      final random = ykDefaultLength(f, YkMode.random);
-      return derived == random
-          ? l.pinYkGenSame(derived, alphabet(spec))
-          : l.pinYkGenModes(derived, random, alphabet(spec));
-    }
-
-    Widget cell(String text, {bool header = false, bool mono = false}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-          child: Text(
-            text,
-            style: header
-                ? theme.textTheme.labelMedium
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-                : (mono
-                    ? pinMono(context, size: pinType(context).caption1)
-                    : theme.textTheme.bodySmall),
-          ),
-        );
-    return Semantics(
-      identifier: 'yk_hw_limits',
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Table(
-          defaultColumnWidth: const IntrinsicColumnWidth(),
-          border: TableBorder(
-            horizontalInside: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(
-                  alpha: AppTokens.of(context).palette.dividerAlpha),
+  /// "Copy all as CSV…" (asks first, with the count), why it was refused,
+  /// or that the copy clears in 60 s.
+  Widget _csvBlock(AppLocalizations l) => PinBlock(
+        identifier: 'yk_csv',
+        footer: l.pinYkCsvFooter,
+        children: [
+          PinGroup(children: [
+            YkActionRow(
+              label: l.pinYkCopyAllCsv,
+              identifier: 'yk_copy_csv',
+              onTap: _copyCsv,
             ),
-          ),
-          children: [
-            TableRow(children: [
-              cell(l.pinYkHwField, header: true),
-              cell(l.pinYkHwCard, header: true),
-              cell(l.pinYkHwApp, header: true),
-            ]),
-            for (final f in ykFields.keys)
-              TableRow(children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: cell('$f ${ykFields[f]!.name}', mono: true),
-                ),
-                cell(card(f)),
-                cell(generated(f)),
-              ]),
-          ],
-        ),
-      ),
-    );
-  }
+          ]),
+          if (_csvRefusal != null)
+            Semantics(
+              identifier: 'yk_csv_refused',
+              liveRegion: true,
+              container: true,
+              child: YkNotice(_csvRefusal!, kind: PinNoticeKind.error),
+            ),
+          if (_copied == _csvKey)
+            YkNotice(l.pinCopiedClears, kind: PinNoticeKind.ok),
+        ],
+      );
 }

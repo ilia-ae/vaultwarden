@@ -1,6 +1,7 @@
 // State of the decision surface that must outlive layout switches (DESIGN.md
 // §8.2): the selected request, the word to type per request, and what the
 // signal grammar derives from history (§3.2).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -69,11 +70,19 @@ RequestSignal requestSignal(Ref ref, AuthRequest r) =>
     signalFor(r, ref.watch(historyProvider));
 
 /// ≥ 3 denies in the last 10 minutes (§3.2 "Account"). Recomputed when
-/// history changes; the screen re-reads it on its own ticks.
+/// history changes and when the alert's ten minutes run out (the banner and
+/// the extra friction go then, "while shown").
 final accountAlertProvider = Provider<bool>((ref) {
   final history = ref.watch(historyProvider);
   final now = ref.watch(signalClockProvider)();
-  return accountAlertAt(history, now);
+  final on = accountAlertAt(history, now);
+  final ends = accountAlertEndsAt(history, now);
+  if (on && ends != null) {
+    final timer = Timer(ends.difference(now) + const Duration(milliseconds: 1),
+        ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return on;
 }, dependencies: [historyProvider, signalClockProvider]);
 
 /// "Last 7 days · …" on the empty Requests screen (A1 #8).
@@ -89,3 +98,33 @@ bool typeWordRequired(Ref ref, AuthRequest r, int pendingCount) =>
       pendingCount: pendingCount,
       accountAlert: ref.watch(accountAlertProvider),
     );
+
+/// The waiting requests that can still be answered at the request clock:
+/// listed, with a creation date and inside their 5-minute window (F5, A2).
+/// The badge, "WAITING · N", the pace banner and the pace strip count these,
+/// not the raw list (a request whose window closed leaves them by the clock,
+/// before the list drops it). Re-evaluated when the next window closes.
+final answerableRequestsProvider = Provider<List<AuthRequest>>((ref) {
+  final list =
+      ref.watch(authRequestsProvider).valueOrNull ?? const <AuthRequest>[];
+  final now = ref.watch(requestClockProvider)();
+  final live = [
+    for (final r in list)
+      if (r.isActionableAt(now)) r,
+  ];
+  if (live.isNotEmpty) {
+    var next = live.first.remaining(now);
+    for (final r in live.skip(1)) {
+      final left = r.remaining(now);
+      if (left < next) next = left;
+    }
+    final timer =
+        Timer(next + const Duration(milliseconds: 1), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return live;
+}, dependencies: [authRequestsProvider, requestClockProvider]);
+
+/// The last Deny all that sent nothing: its error, for the Requests list to
+/// word ("Couldn't deny: …"); null when there is nothing to say.
+final denyAllFailureProvider = StateProvider<Object?>((_) => null);

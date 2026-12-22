@@ -55,10 +55,6 @@ class StripAction {
 /// The cover strip's page actions (e.g. Wipe on a PIN tool page).
 final stripActionsProvider = StateProvider<List<StripAction>>((_) => const []);
 
-/// Tools whose view is a [PinToolLayout] (draws the frame's header itself).
-/// Others are shown under the header in one scroll (interim).
-const Set<PinTool> _ported = {};
-
 /// One key per tool: a tool keeps its values when the frame changes
 /// (fold, unfold, rotate — DESIGN.md §8.2).
 final Map<PinTool, GlobalKey> _toolKeys = {
@@ -370,7 +366,8 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
         return SizedBox(
           height: DsPinSize.coverHeader,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: DsSize.marginCompact),
+            padding:
+                const EdgeInsets.symmetric(horizontal: DsSize.marginCompact),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: tool == null
@@ -437,7 +434,8 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
   Widget _messageBanner(PinMessage m) {
     final l = AppLocalizations.of(context)!;
     final c = Ds.of(context).colors;
-    final Widget trailing = m.actionLabel != null && m.onAction != null
+    final hasAction = m.actionLabel != null && m.onAction != null;
+    final Widget trailing = hasAction
         ? DsButton.inline(
             label: m.actionLabel!,
             onBanner: true,
@@ -465,14 +463,15 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
       identifier: m.identifier,
       liveRegion: true,
       container: true,
-      child: DsBanner(
+      child: PinBannerBox(
         kind: switch (m.kind) {
           PinMessageKind.info => BannerKind.info,
           PinMessageKind.caution => BannerKind.caution,
           PinMessageKind.danger => BannerKind.danger,
         },
         text: m.text,
-        trailing: trailing,
+        trailing: hasAction ? null : trailing,
+        actions: hasAction ? [trailing] : const [],
       ),
     );
   }
@@ -487,15 +486,17 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
         Semantics(
           identifier: 'pin_clipboard_reminder',
           container: true,
-          child: DsBanner(
+          child: PinBannerBox(
             kind: BannerKind.caution,
             text: l.pinPastedStillOnClipboard,
-            trailing: DsButton.inline(
-              label: l.pinClearClipboard,
-              onBanner: true,
-              semanticsIdentifier: 'pin_clear_clipboard',
-              onPressed: _clearClipboard,
-            ),
+            actions: [
+              DsButton.inline(
+                label: l.pinClearClipboard,
+                onBanner: true,
+                semanticsIdentifier: 'pin_clear_clipboard',
+                onPressed: _clearClipboard,
+              ),
+            ],
           ),
         ),
       // PIN 24 shows the seed it holds itself.
@@ -503,25 +504,27 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
         Semantics(
           identifier: 'pin_seed_in_memory',
           container: true,
-          child: DsBanner(
+          child: PinBannerBox(
             kind: BannerKind.info,
             text: l.pinSeedInMemory(session.seed.wordCount),
-            trailing: DsButton.inline(
-              label: l.pin24WipeSeed,
-              onBanner: true,
-              semanticsIdentifier: 'pin_wipe_cached_seed',
-              onPressed: () => session.wipe(
-                scope: PinWipeScope.seed,
-                reason: PinWipeReason.user,
+            actions: [
+              DsButton.inline(
+                label: l.pin24WipeSeed,
+                onBanner: true,
+                semanticsIdentifier: 'pin_wipe_cached_seed',
+                onPressed: () => session.wipe(
+                  scope: PinWipeScope.seed,
+                  reason: PinWipeReason.user,
+                ),
               ),
-            ),
+            ],
           ),
         ),
       if (widget.host.screenshotsAllowedBuild)
         Semantics(
           identifier: 'pin_screenshots_allowed',
           container: true,
-          child: DsBanner(
+          child: PinBannerBox(
             kind: BannerKind.caution,
             text: l.pinScreenshotsAllowedBuild,
           ),
@@ -598,7 +601,7 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
   }
 
   Widget _toolView(PinTool tool) {
-    final view = KeyedSubtree(
+    return KeyedSubtree(
       key: _toolKeys[tool],
       child: switch (tool) {
         PinTool.pinShift => const PinShiftView(),
@@ -606,49 +609,6 @@ class _PinFrameState extends ConsumerState<_PinFrame> {
         PinTool.yubikey => const YubikeyView(),
         PinTool.legacyMask => const LegacyMaskView(),
       },
-    );
-    return _ported.contains(tool) ? view : _InterimToolFrame(child: view);
-  }
-}
-
-/// A tool view that does not lay itself out yet: the header over one
-/// scroll of the view (interim, until every tool is a [PinToolLayout]).
-class _InterimToolFrame extends StatelessWidget {
-  const _InterimToolFrame({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final place = PinPlace.of(context);
-    final pad = place.frame.margin;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: place.frame == UiFrame.spread ? pad : 0),
-          child: place.header,
-        ),
-        Expanded(
-          child: PinVeiled(
-            veil: place.veil,
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(pad, 8, pad, 40),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...pinSpaced(place.notices, DsPinSize.blockGapTight),
-                  if (place.notices.isNotEmpty)
-                    const SizedBox(height: DsPinSize.blockGapTight),
-                  child,
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -672,7 +632,9 @@ class _PinRoot extends StatelessWidget {
 
   Widget _list() => PinGroup(
         dividerIndent: DsPinSize.toolRowIndent,
-        children: [for (final t in tools) _ToolRow(tool: t, onTap: () => onOpen(t))],
+        children: [
+          for (final t in tools) _ToolRow(tool: t, onTap: () => onOpen(t))
+        ],
       );
 
   @override
@@ -816,8 +778,11 @@ class _PinRoot extends StatelessWidget {
                   veil: place.veil,
                   face: false,
                   child: scroll(
-                    const EdgeInsets.fromLTRB(DsSize.marginStand,
-                        DsPinSize.standBottomTop, DsSize.marginStand, DsPinSize.pageEnd),
+                    const EdgeInsets.fromLTRB(
+                        DsSize.marginStand,
+                        DsPinSize.standBottomTop,
+                        DsSize.marginStand,
+                        DsPinSize.pageEnd),
                     pinSpaced(notices, DsPinSize.blockGapTight),
                   ),
                 ),

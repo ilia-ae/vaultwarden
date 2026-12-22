@@ -27,8 +27,14 @@ import 'services/settings_sync.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'utils/external_picker.dart';
+import 'theme/ds.dart';
+import 'ui/frame.dart';
+import 'ui/kit/controls.dart';
+import 'ui/kit/faces.dart' show StatusFace;
+import 'ui/kit/overlays.dart';
+import 'ui/kit/signal.dart';
+import 'ui/kit/surface.dart' show ReduceTransparency;
 import 'widgets/app_background.dart';
-import 'widgets/brand_mark.dart';
 
 export 'theme/app_theme.dart' show appTheme;
 
@@ -85,8 +91,9 @@ ThemeMode? themeModeForDemo(DemoTheme? theme) => switch (theme) {
       null => null,
     };
 
-/// The screenshot pipeline passes --dart-define=DEMO_BANNER=off so store
-/// screenshots stay clean; every other demo build shows the ribbon.
+/// The screenshot pipeline passes --dart-define=DEMO_BANNER=off for store
+/// screenshots (no ribbon is drawn any more: the DEMO pill in the Requests
+/// header marks the demo, §5.13).
 const String _demoBannerFlag =
     String.fromEnvironment('DEMO_BANNER', defaultValue: 'on');
 
@@ -477,26 +484,13 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         // Duo's fold, see [AppFrame]. The diagnostics probe (DUO_PROBE
         // build or TestFlight, [duoProbeEnabled]) adds its recorder and
         // overlay above every route.
-        final content = AppFrame(
+        // The demo marks itself with the DEMO pill in the Requests header
+        // (§5.13); no ribbon over the screen.
+        return AppFrame(
           duoGeometry: duo.geometry,
           child: duoProbeEnabled.value
               ? DuoProbeHost(service: duo, child: child!)
               : child!,
-        );
-        // Ribbon rebuilds live when a tester flips the runtime demo toggle.
-        return ValueListenableBuilder<bool>(
-          valueListenable: demoRuntime,
-          builder: (context, runtimeDemo, _) {
-            final showBanner =
-                runtimeDemo || (isDemoMode && _demoBannerFlag != 'off');
-            if (!showBanner) return content;
-            return Banner(
-              message: AppLocalizations.of(context)!.demoRibbon,
-              location: BannerLocation.topEnd,
-              color: AppTokens.of(context).palette.demoRibbon,
-              child: content,
-            );
-          },
         );
       },
       themeMode: themeMode,
@@ -587,7 +581,12 @@ class AppFrame extends StatelessWidget {
           ),
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: systemOverlayStyleFor(theme.brightness),
-            child: AppBackground(child: child),
+            // §3.3: Reduce Transparency (reported by the bridge) turns the
+            // glass controls solid.
+            child: ReduceTransparency(
+              enabled: AdaptiveScope.of(context).reduceTransparency,
+              child: AppBackground(child: child),
+            ),
           ),
         ),
       ),
@@ -645,34 +644,21 @@ BoxConstraints dialogConstraintsFor(Size size) => BoxConstraints(
           size.height < kSplitMinHeight ? double.infinity : kDialogMaxWidth,
     );
 
-/// Shown while the session is read from the keychain at launch.
+/// Shown while the session is read from the keychain at launch (§8.3
+/// "Shell"): a data-free skeleton of the first screen — no logo splash, no
+/// centred spinner, no text.
 class AppLoadingScreen extends StatelessWidget {
   const AppLoadingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BrandMark(size: 120),
-                const SizedBox(height: 32),
-                // Neutral: the accent is kept for Approve.
-                CircularProgressIndicator(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => const LockSkeleton();
 }
 
 /// Shown when the session could not be read from the keychain (device
-/// locked, keystore unavailable…). Retry re-reads it; "Log out" (confirmed)
-/// is the way out when the keychain stays unreadable.
+/// locked, keystore unavailable…), §8.3 "Shell": a status face — danger
+/// tile with the lock glyph, "Can't read secure storage", Retry (the one
+/// primary, R1) and "Log out…" in danger text, confirmed in an alert
+/// without a default (§5.19).
 class StorageErrorScreen extends StatelessWidget {
   const StorageErrorScreen({
     super.key,
@@ -685,83 +671,79 @@ class StorageErrorScreen extends StatelessWidget {
 
   Future<void> _confirmLogout(BuildContext context) async {
     final l = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.logoutTitle),
-        content: Text(l.logoutConfirmation),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.logout),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) await onLogout();
+    final confirmed = await showDsAlert(context,
+        title: l.logoutTitle,
+        message: l.logoutConfirmation,
+        cancelLabel: l.cancel,
+        actionLabel: l.logout,
+        destructive: true);
+    if (confirmed) await onLogout();
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          // ≤ 560 pt on a wide window (iPhone Duo inner display, iPad); the
-          // cap never bites on a phone in portrait.
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+    final c = Ds.of(context).colors;
+    final g = FrameGeometry.fromContext(context);
+    final pad = MediaQuery.paddingOf(context);
+    // One page: the content column; inner display: the left page / top
+    // half, never across the fold (R8).
+    final area = switch (g.frame) {
+      UiFrame.phone || UiFrame.cover => Rect.fromLTRB(g.content.left,
+          pad.top, g.content.right, g.size.height - pad.bottom),
+      UiFrame.spread => Rect.fromLTRB(
+          g.left!.left, 0, g.fold!.left, g.size.height - pad.bottom),
+      UiFrame.stand || UiFrame.desk => Rect.fromLTRB(
+          g.content.left, pad.top, g.content.right, g.fold!.top),
+    };
+    final margin = g.frame.margin;
+    return Material(
+      type: MaterialType.transparency,
+      child: ColoredBox(
+        color: c.ground,
+        child: Stack(children: [
+          Positioned.fromRect(
+            rect: area,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.lock_reset_outlined,
-                    size: 64,
-                    color: theme.colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l.storageErrorTitle,
-                    style: theme.textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    l.storageErrorMessage,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  Semantics(
-                    identifier: 'btn_storage_retry',
-                    child: FilledButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(l.retry),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Semantics(
-                    identifier: 'btn_storage_logout',
-                    child: TextButton(
-                      onPressed: () => _confirmLogout(context),
-                      child: Text(l.logout),
+              padding: EdgeInsets.fromLTRB(margin, 96, margin, 24),
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(maxWidth: DsButton.primaryMaxWidth),
+                  child: StatusFace(
+                    tile: const SignalTile(SignalKind.danger,
+                        size: 48, glyph: AppGlyph.lock),
+                    title: l.storageErrorTitle,
+                    subtitle: l.storageErrorMessage,
+                    action: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DsButton.primary(
+                          label: l.retry,
+                          expand: true,
+                          semanticsIdentifier: 'btn_storage_retry',
+                          onPressed: onRetry,
+                        ),
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: DsButton.text(
+                            label: l.storageLogoutMore,
+                            destructive: true,
+                            semanticsIdentifier: 'btn_storage_logout',
+                            onPressed: () => _confirmLogout(context),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }

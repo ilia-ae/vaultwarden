@@ -19,7 +19,6 @@ import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/services/settings_service.dart';
-import 'package:vault_approver/widgets/glass_top_bar.dart';
 import 'package:vault_approver/widgets/unlock_shell.dart';
 
 import 'screens/pin/pin_harness.dart';
@@ -133,9 +132,8 @@ void main() {
         (tester) async {
       await _pumpApp(tester, session: null, theme: mode);
       expect(find.byType(SetupScreen), findsOneWidget);
-      // The setup screen has the app's glass bar (DUO-38), no Material
-      // AppBar: the app-wide style is the one that reaches the platform.
-      expect(find.byType(GlassTopBar), findsOneWidget);
+      // The setup screen draws its own nav row (§9.3), no Material AppBar:
+      // the app-wide style is the one that reaches the platform.
       expect(find.byType(AppBar), findsNothing);
       _expectStatusBar(brightness, 'setup');
     });

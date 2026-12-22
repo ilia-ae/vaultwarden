@@ -699,11 +699,10 @@ void main() {
       }
 
       for (final w in [stand, desk]) {
-        // GAP-T9-1: Stand / Desk hand the top-bar tab capsule to the PIN page, which draws nothing until its preferences are read: no tabs in the first PIN frame, none at all when they cannot be read (a dead end).
         testWidgets(
             '$w: the tabs are there and work while the PIN preferences '
-            '$state', (tester) => _tabsWhateverThePrefs(tester, w, prefs),
-            skip: true);
+            '$state', (tester) => _tabsWhateverThePrefs(tester, w, prefs)
+            );
       }
     }
   });
@@ -1171,7 +1170,6 @@ void main() {
         await finish(tester, ui);
       });
 
-      // GAP-T9-2: a tab change does not restart the 500 ms decision guard: back from the PIN tab, Approve and Deny act in the very frame the dock reappears.
       testWidgets(
           '$w: back from the PIN tab to an open Verify, Approve and Deny '
           'wait out the guard again', (tester) async {
@@ -1198,7 +1196,7 @@ void main() {
         expect(ui.bio.reasons, [en.approveBiometricReason]);
         expect(ui.spy.approved, ['r1']);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -1487,6 +1485,9 @@ void main() {
       final ui = await _pumpApp(tester,
           prefs: {'settings.lock_timeout': 0},
           requests: [pendingRequest('r1')]);
+      // §8.1: the cold start opened the one waiting request's Verify; Back
+      // leads to the tabs.
+      if (ui.nav.top is VerifyPage) await tapId(tester, 'btn_back');
       await _openTab(tester, 'tab_pin');
       await _openTool(tester, ui);
       final planted = await _plant(tester, ui);
@@ -1509,7 +1510,6 @@ void main() {
 
   // ───────────────────────────── more gaps ─────────────────────────────
 
-  // GAP-T9-3: the demo's "+ Add demo request" (btn_add_demo, plan RD-29a) is not in the new Requests root.
   testWidgets(
       'demo: "Add demo request" is on the Requests root only, never on the '
       'PIN tab or in History', (tester) async {
@@ -1528,10 +1528,9 @@ void main() {
     await _settle(tester);
     expect(byId('btn_add_demo'), findsNothing);
     await finish(tester, ui);
-  }, skip: true);
+  });
 
   for (final w in [phone, cover, stand]) {
-    // GAP-T9-4: a tab change gives two selection haptics, the tab control's own and HomeShell._selectTab's; §3.8 gives one.
     testWidgets(
         '$w: choosing the PIN tab gives one selection haptic, choosing it '
         'again none', (tester) async {
@@ -1545,11 +1544,10 @@ void main() {
       expect(ui.nav.top, const PinRoot());
       expect(haptics, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
   }
 
   for (final w in [spread, ipadLandscape]) {
-    // GAP-T9-5: on the PIN tab the spread's strip is painted `ground`; §4.3 and B44 make it `page`, like the right page it ends.
     testWidgets('$w: the strip keeps the page fill on the PIN tab',
         (tester) async {
       final ui = await pumpShell(tester, window: w);
@@ -1562,6 +1560,6 @@ void main() {
       await _openTool(tester, ui);
       expect(_fillOf(tester, strip), page, reason: 'on a tool page (B44)');
       await finish(tester, ui);
-    }, skip: true);
+    });
   }
 }

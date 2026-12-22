@@ -62,7 +62,7 @@ void main() {
       await tester.enterText(fieldById('pin24_seed'), abandon12);
       await settleDerivation(tester);
       await tester.pump(const Duration(seconds: 1)); // undo throttle (500 ms)
-      expect(displayedPin(tester), '0853');
+      expect(await revealedPin(tester), '0853');
 
       await _tap(tester, 'pin24_wipe_all');
       await tester.pumpAndSettle();
@@ -141,8 +141,7 @@ void main() {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
       await pumpPin(tester);
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_master');
       await tester.pump();
       await tester.enterText(fieldById('yk_serials'), '12345678');
@@ -156,8 +155,7 @@ void main() {
       await _refocusAndUndo(tester, 'yk_master_key');
       expect(fieldText(tester, 'yk_master_key'), isEmpty);
 
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pump();
+      await openPinTool(tester, PinTool.pinShift);
       await tester.enterText(fieldById('pin_shift_pin'), '1234');
       await tester.pump();
       await tester.enterText(fieldById('pin_shift_vector'), '3719');
@@ -171,7 +169,7 @@ void main() {
       // Clear rebuilds the fields too.
       await tester.enterText(fieldById('pin_shift_vector'), '3719');
       await tester.pump(const Duration(seconds: 1));
-      await _tap(tester, 'pin_shift_clear');
+      await _tap(tester, 'pin_wipe');
       await tester.pump();
       await _refocusAndUndo(tester, 'pin_shift_vector');
       expect(fieldText(tester, 'pin_shift_vector'), isEmpty);
@@ -180,8 +178,7 @@ void main() {
 
   group('security #2: no CSV after a wipe', () {
     Future<void> openCsvConfirm(WidgetTester tester, String source) async {
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, source);
       await tester.pump();
       if (source == 'yk_source_master') {
@@ -254,7 +251,7 @@ void main() {
       // One big edit = a paste the field could not see (iOS native menu).
       await tester.enterText(fieldById('pin24_seed'), abandon12);
       await tester.pump();
-      expect(byId('pin24_clear_clipboard'), findsOneWidget);
+      expect(byId('pin_clear_clipboard'), findsOneWidget);
 
       // Background: nothing is cleared (the user may be switching apps on
       // purpose) and the reminder is back on return.
@@ -263,7 +260,7 @@ void main() {
       setLifecycle(tester, AppLifecycleState.resumed);
       await tester.pump();
       expect(fieldText(tester, 'pin24_seed'), isEmpty);
-      expect(byId('pin24_clear_clipboard'), findsOneWidget);
+      expect(byId('pin_clear_clipboard'), findsOneWidget);
       expect(log.named('clearClipboard'), isEmpty);
       expect(log.named('clearClipboardIfOurs'), isEmpty);
       expect(
@@ -275,7 +272,7 @@ void main() {
       await tester.pump();
       expect(log.named('clearClipboardIfOurs'), hasLength(1));
       expect(log.named('clearClipboard'), hasLength(1));
-      expect(byId('pin24_clear_clipboard'), findsNothing);
+      expect(byId('pin_clear_clipboard'), findsNothing);
     });
 
     testWidgets('the reminder follows the user to other tools', (tester) async {
@@ -284,11 +281,10 @@ void main() {
       await pumpPin(tester, tool: PinTool.pin24);
       await tester.enterText(fieldById('pin24_seed'), abandon12);
       await tester.pump();
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pump();
+      await openPinTool(tester, PinTool.pinShift);
       expect(byId('pin_clear_clipboard'), findsOneWidget);
       // Clear in PIN Shift is user-initiated too.
-      await _tap(tester, 'pin_shift_clear');
+      await _tap(tester, 'pin_wipe');
       await tester.pump();
       await tester.pump();
       expect(log.named('clearClipboard'), hasLength(1));
@@ -308,8 +304,9 @@ void main() {
             fieldById('pin24_seed'), fieldText(tester, 'pin24_seed') + ch);
       }
       await settleDerivation(tester);
-      expect(byId('pin24_clear_clipboard'), findsNothing);
-      await tester.tap(byId('pin24_output'));
+      expect(byId('pin_clear_clipboard'), findsNothing);
+      await revealResult(tester);
+      await tester.tap(byId('pin_result_copy'));
       await tester.pump();
       expect(log.named('copySensitive'), hasLength(1));
       await tester.pump(const Duration(seconds: 2));
@@ -329,7 +326,6 @@ void main() {
       resetLifecycleOnTearDown(tester);
       final log = mockPrivacyChannel(tester);
       await pumpPin(tester, tool: PinTool.pin24);
-      final l = l10n(tester);
       await enterPin24(tester, seed: abandon12, nickname: 'visa');
 
       setLifecycle(tester, AppLifecycleState.paused);
@@ -337,7 +333,7 @@ void main() {
       setLifecycle(tester, AppLifecycleState.resumed);
       await tester.pump();
       expect(log.named('clearClipboardIfOurs'), isEmpty);
-      // Let the "wiped" SnackBar run its course.
+      // Let the "wiped" message settle.
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
@@ -349,7 +345,7 @@ void main() {
 
       await sendPrivacyEvent(tester, 'screenshot');
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SnackBarAction, l.pinWipeAction));
+      await tester.tap(byId('pin_screenshot_wipe'));
       await tester.pump();
       await tester.pump();
       expect(log.named('clearClipboardIfOurs'), hasLength(2));
@@ -372,8 +368,7 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null));
       await pumpPin(tester);
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pump();
+      await openPinTool(tester, PinTool.pinShift);
       await tester.enterText(fieldById('pin_shift_vector'), '3719');
       await tester.pump();
       await _tap(tester, 'pin_shift_vector_eye');
@@ -396,8 +391,7 @@ void main() {
       useTallSurface(tester);
       mockPrivacyChannel(tester);
       await pumpPin(tester);
-      await _tap(tester, 'pin_tool_shift');
-      await tester.pump();
+      await openPinTool(tester, PinTool.pinShift);
       // Weak vectors of the default length (8): a result is shown, the
       // notices are not.
       for (final vector in ['55555555', '00000000', '12345678']) {
@@ -425,8 +419,7 @@ void main() {
       mockPrivacyChannel(tester);
       await pumpPin(tester);
       final l = l10n(tester);
-      await _tap(tester, 'pin_tool_yubikey');
-      await tester.pump();
+      await openPinTool(tester, PinTool.yubikey);
       await _tap(tester, 'yk_source_master');
       await tester.pump();
       await tester.enterText(

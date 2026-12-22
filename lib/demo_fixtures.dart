@@ -5,10 +5,11 @@
 //
 // Modes:
 //   off    — production behavior (default)
-//   main   — logged in + unlocked + 1 pending request + 5 history entries
+//   main   — logged in + unlocked: the three waiting requests and the
+//            history of DESIGN.md §7, the client certificate of §7
 //   lock   — logged in but locked (biometric prompt visible)
 //   setup  — not logged in (SetupScreen visible)
-//   totp   — not logged in, TOTP dialog auto-shown over SetupScreen
+//   totp   — not logged in, Setup opens on the code step (B22) with 481 typed
 //
 // Capture pipeline drives this from screenshots-capture, then runs Maestro
 // flows that take simctl screenshots of each state.
@@ -20,7 +21,10 @@
 // Every demo IP comes from the RFC 5737 documentation ranges (192.0.2.0/24,
 // 198.51.100.0/24, 203.0.113.0/24): demo history must never colour a real
 // LAN or public address (F13).
+import 'dart:async';
+import 'dart:io' show SecurityContext;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,8 +34,11 @@ import 'models/auth_request.dart';
 import 'models/user_session.dart';
 import 'providers/auth_requests_provider.dart';
 import 'providers/session_provider.dart';
+import 'providers/service_providers.dart' show clientCertServiceProvider;
 import 'providers/verify_state.dart';
+import 'services/client_cert_service.dart';
 import 'services/shift_vectors.dart';
+import 'ui/home/home_state.dart' show lastPendingExpiriesProvider;
 
 // Re-export the demo flags so the many `import 'demo_fixtures.dart'` sites keep
 // seeing demoMode/isDemoMode/demoActive/demoRuntime unchanged.
@@ -52,6 +59,11 @@ List<Override> runtimeDemoOverrides() => [
       isLockedProvider.overrideWith((ref) => false),
       userKeyProvider.overrideWith((ref) => null),
       sessionEndNoticeProvider.overrideWith((ref) => null),
+      clientCertServiceProvider.overrideWith((ref) {
+        final service = DemoClientCertService();
+        ref.onDispose(service.dispose);
+        return service;
+      }),
       ..._demoShiftVectorOverrides(),
     ];
 
@@ -94,8 +106,7 @@ UserSession demoSession() => UserSession(
 final DateTime _demoStart = DateTime.now();
 DateTime demoNow() {
   final t = DateTime.now();
-  return DateTime(t.year, t.month, t.day, 9, 41)
-      .add(t.difference(_demoStart));
+  return DateTime(t.year, t.month, t.day, 9, 41).add(t.difference(_demoStart));
 }
 
 /// Time left on a request created [left] before its 5-minute window ends.
@@ -132,7 +143,11 @@ List<AuthRequest> demoPendingRequests() => [
     ];
 
 /// The masked word of each demo request (§7: A 3, B 2, C 4).
-const Map<String, int> demoWordIndexes = {'demo-a': 3, 'demo-b': 2, 'demo-c': 4};
+const Map<String, int> demoWordIndexes = {
+  'demo-a': 3,
+  'demo-b': 2,
+  'demo-c': 4
+};
 
 /// The time left the demo gives a request again on "Check now": the §7
 /// values for A, B and C, 4:00 for the ones a tester added.
@@ -215,14 +230,22 @@ AuthRequest demoRandomPending() {
 
 /// History of §7: today 09:40 Denied (Edge · Windows, 4 s, New IP at the
 /// time), today 09:02 Approved (Safari · macOS, 3 s), yesterday 18:21
-/// Approved (iPhone · Bitwarden app, 2 s), Dec 14 Expired (Chrome · Linux),
-/// plus earlier approvals of 192.0.2.50 ("Approved here 6 times").
+/// Approved (iPhone · Bitwarden app, 2 s), four days ago Expired (Chrome ·
+/// Linux; "Dec 14" on the boards, whose clock is Dec 18), plus five
+/// earlier approvals of 192.0.2.50 ("Approved here 6 times"). Every date is
+/// relative to the demo clock, so the weekly line ("2 approved · 1 denied ·
+/// 1 expired") holds on any day; the five earlier approvals are older than
+/// History's 30-day window, so they count for the IP without showing in
+/// the list (B09 shows the four entries of §7).
 List<HistoryEntry> demoHistoryEntries() {
   final now = demoNow();
   DateTime at(int daysAgo, int h, int m) =>
       DateTime(now.year, now.month, now.day - daysAgo, h, m);
   HistoryEntry e(String id, String device, String ip, DateTime t, bool approved,
-          {int secs = 3, String? phrase, String? signal, bool expired = false}) =>
+          {int secs = 3,
+          String? phrase,
+          String? signal,
+          bool expired = false}) =>
       HistoryEntry(
         requestId: id,
         deviceType: device,
@@ -241,12 +264,14 @@ List<HistoryEntry> demoHistoryEntries() {
     e('demo-h-2', 'Safari macOS', '192.0.2.50', at(0, 9, 2), true,
         phrase: 'pebble-raven-anchor-willow-saffron', signal: 'seenBefore'),
     e('demo-h-3', 'iOS', '192.0.2.15', at(1, 18, 21), true,
-        secs: 2, phrase: 'harbor-cedar-walnut-zephyr-ember', signal: 'seenBefore'),
-    e('demo-h-4', 'Chrome Linux', '203.0.113.9', DateTime(now.year, 12, 14, 11, 5), false,
+        secs: 2,
+        phrase: 'harbor-cedar-walnut-zephyr-ember',
+        signal: 'seenBefore'),
+    e('demo-h-4', 'Chrome Linux', '203.0.113.9', at(4, 11, 5), false,
         expired: true, signal: 'newIp'),
     for (var i = 0; i < 5; i++)
-      e('demo-h-b$i', 'Safari macOS', '192.0.2.50',
-          DateTime(now.year, 12, 13 - i, 8, 30), true, signal: 'seenBefore'),
+      e('demo-h-b$i', 'Safari macOS', '192.0.2.50', at(31 + i, 8, 30), true,
+          signal: 'seenBefore'),
   ];
 }
 
@@ -260,6 +285,11 @@ List<Override> _demoClockOverrides() => [
 
 List<Override> _mainOverrides() => [
       ..._demoClockOverrides(),
+      clientCertServiceProvider.overrideWith((ref) {
+        final service = DemoClientCertService();
+        ref.onDispose(service.dispose);
+        return service;
+      }),
       sessionProvider.overrideWith(() => _DemoSessionNotifier(demoSession())),
       authRequestsProvider
           .overrideWith(() => _DemoAuthRequestsNotifier(demoPendingRequests())),
@@ -272,6 +302,12 @@ List<Override> _lockOverrides() => [
       ..._demoClockOverrides(),
       sessionProvider.overrideWith(() => _DemoSessionNotifier(demoSession())),
       isLockedProvider.overrideWith((ref) => true),
+      // B08 / B32 / B47 "3 requests waiting": what the shell would have seen
+      // before the lock (the lock never reads the list itself, RD-60a).
+      lastPendingExpiriesProvider.overrideWith((ref) {
+        final now = demoNow();
+        return [for (final r in demoPendingRequests()) now.add(r.remaining(now))];
+      }),
     ];
 
 List<Override> _setupOverrides() => [
@@ -291,8 +327,9 @@ class _DemoAuthRequestsNotifier extends AuthRequestsNotifier {
   _DemoAuthRequestsNotifier(this._fake);
   final List<AuthRequest> _fake;
 
+  // Synchronous: the fixtures are there in the demo's first frame.
   @override
-  Future<List<AuthRequest>> build() async => _fake;
+  FutureOr<List<AuthRequest>> build() => _fake;
 
   @override
   void pause() {}
@@ -310,4 +347,88 @@ class _DemoHistoryNotifier extends HistoryNotifier {
 
   @override
   Future<void> removeAt(int i) async {}
+}
+
+/// The client certificate of DESIGN.md §7: `client.p12`, issued by Example
+/// CA, 9 days left (B16 "Certificate valid", B18, B19).
+ClientCertificateInfo demoClientCertificate() => ClientCertificateInfo(
+      commonName: 'alex@example.com',
+      issuer: 'CN=Example CA',
+      notAfter: DateTime.now().toUtc().add(const Duration(days: 9, hours: 12)),
+      fileName: 'client.p12',
+    );
+
+/// The demo's certificate store: the §7 certificate for the demo server, in
+/// memory only. Nothing is read from or written to the keychain (F7), and
+/// there is no TLS context: the demo never reaches a server.
+class DemoClientCertService extends ClientCertService {
+  DemoClientCertService();
+
+  final _demoChanges = StreamController<String>.broadcast();
+  final Map<String, StoredClientCertificate> _stored = {
+    _demoOrigin: _stored0(),
+  };
+
+  static final String _demoOrigin =
+      ClientCertService.originOf(demoSession().serverUrl);
+
+  static StoredClientCertificate _stored0() => StoredClientCertificate(
+        origin: _demoOrigin,
+        pkcs12: Uint8List(0),
+        password: '',
+        info: demoClientCertificate(),
+        importedAt: DateTime.now().toUtc(),
+      );
+
+  @override
+  Stream<String> get changes => _demoChanges.stream;
+
+  @override
+  Future<StoredClientCertificate?> load(String url) async =>
+      _stored[ClientCertService.originOf(url)];
+
+  @override
+  Future<ClientCertificateInfo> importCertificateFile({
+    required String serverUrl,
+    required Uint8List pkcs12,
+    required String password,
+    String? fileName,
+  }) async {
+    final info = (await inspectAsync(pkcs12, password)).withFileName(fileName);
+    final origin = ClientCertService.originOf(serverUrl);
+    _stored[origin] = StoredClientCertificate(
+      origin: origin,
+      pkcs12: Uint8List(0),
+      password: '',
+      info: info,
+      importedAt: DateTime.now().toUtc(),
+    );
+    _demoChanges.add(origin);
+    return info;
+  }
+
+  @override
+  Future<void> remove(String url) async {
+    final origin = ClientCertService.originOf(url);
+    _stored.remove(origin);
+    _demoChanges.add(origin);
+  }
+
+  @override
+  Future<void> setTrustedCaPem(String url, String? pem) async {}
+
+  @override
+  Future<String?> trustedCaPem(String url) async => null;
+
+  @override
+  void clearCache() {}
+
+  @override
+  Future<SecurityContext?> securityContextFor(String url) async => null;
+
+  @override
+  void dispose() {
+    _demoChanges.close();
+    super.dispose();
+  }
 }

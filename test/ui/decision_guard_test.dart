@@ -496,7 +496,6 @@ void main() {
     }
 
     for (final w in [phone, spread, stand]) {
-      // GAP-T2-4: DecisionController starts armed: a shell that mounts onto Verify has a live dock on its first frame.
       testWidgets('$w: a shell that mounts onto Verify starts disarmed',
           (tester) async {
         final ui = await pumpShell(tester,
@@ -511,7 +510,7 @@ void main() {
         expect(byId('btn_approve'), findsOneWidget);
         await _expectWaits500(tester, ui);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     testWidgets('cover: a request that arrives where another just went',
@@ -616,7 +615,6 @@ void main() {
       });
     }
 
-    // GAP-T2-3: Verify shown for another request through the navigation state (not a row tap) has a live dock at once.
     testWidgets('spread: a view reused for another request', (tester) async {
       final ui = await pumpShell(tester, window: spread, requests: [
         pendingRequest('a'),
@@ -632,7 +630,7 @@ void main() {
           'b');
       await _expectWaits500(tester, ui, id: 'b', deny: true);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ── FIN-S1 ────────────────────────────────────────────────────────────
@@ -667,7 +665,6 @@ void main() {
         await finish(tester, ui);
       });
 
-      // GAP-T2-5: the guard starts ~100 ms after a theme change (when the animated theme's brightness flips), not with it.
       testWidgets('$w: the setting changes before the theme follows',
           (tester) async {
         final ui = await pumpShell(tester, window: w, history: _seen());
@@ -685,7 +682,7 @@ void main() {
         expect(ui.bio.reasons, isEmpty);
         await _expectGuarded(tester, ui);
         await finish(tester, ui);
-      }, skip: true);
+      });
 
       testWidgets('$w: the text size changes', (tester) async {
         final ui = await pumpShell(tester, window: w, history: _seen());
@@ -717,7 +714,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T2-13: leaving Verify for History does not disarm: the Verify that fades out (120 ms) still takes taps on its dock.
     testWidgets('spread: on the way to History the fading Verify takes no tap',
         (tester) async {
       final ui = await pumpShell(tester, window: spread, history: _seen());
@@ -736,10 +732,9 @@ void main() {
       expect(ui.spy.denied, isEmpty);
       expect(ui.bio.reasons, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final w in [spread, stand]) {
-      // GAP-T2-1: switching to another tab and back shows Verify again with a live dock (HomeShell._selectTab does not disarm).
       testWidgets('$w: back from another tab', (tester) async {
         final ui = await pumpShell(tester, window: w, history: _seen());
         await _open(tester);
@@ -754,11 +749,10 @@ void main() {
         expect(ui.nav.top, const VerifyPage('r1'));
         await _expectWaits500(tester, ui);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final w in [phone, spread]) {
-      // GAP-T2-2: History detail → "Requests waiting from this IP" opens Verify with a live dock (openVerify without a disarm).
       testWidgets('$w: Verify opened from a History entry', (tester) async {
         final ui = await pumpShell(tester,
             window: w,
@@ -768,12 +762,12 @@ void main() {
               HistoryPage(),
               HistoryDetailPage('seen'),
             ]));
-        await tester.tap(find.text(en.histWaitingFromIp(1)).last);
+        await tester.tap(find.text(en.histWaitingFromIpN(1)).last);
         await tester.pump();
         expect(ui.nav.top, const VerifyPage('r1'));
         await _expectWaits500(tester, ui);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -917,9 +911,11 @@ void main() {
 
         ui.spy.setItems([pendingRequest('r2', ip: _ip2), pendingRequest('r1')]);
         await tester.pump();
-        // The pace strip and the field appear, Approve disarms.
+        // The pace strip and the field appear, Approve disarms. The strip
+        // says how many at once, the same for each (§5.2, §6: "1 of 3 at
+        // once — only one can be yours").
         expect(tester.widget<PaceStrip>(find.byType(PaceStrip)).text,
-            en.verifyPace(2, 2));
+            en.verifyPace(1, 2));
         expect(find.byType(TypeWordField), findsOneWidget);
         expect(_dock(tester), DockState.locked);
         expect(_hint(tester), en.dockLockedHint(3));
@@ -1360,7 +1356,6 @@ void main() {
     }
 
     for (final w in allWindows) {
-      // GAP-T2-7: the pace strip (every frame) and the Stand / Desk field merge into the verify_pane node, which is read first — before the band.
       testWidgets('$w: the reading order with a pace strip and a field',
           (tester) async {
         final handle = tester.ensureSemantics();
@@ -1404,11 +1399,10 @@ void main() {
         expect(approve, deny + 1);
         handle.dispose();
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final w in allWindows) {
-      // GAP-T2-8: in RTL the wells are read 2, 1, 4, 3, 5 (Stand 3, 2, 1, 5, 4): the phrase is LTR but its semantics container is not.
       testWidgets('$w ar: the wells are read 1 to 5', (tester) async {
         final handle = tester.ensureSemantics();
         final ar = lookupAppLocalizations(_ar);
@@ -1427,7 +1421,7 @@ void main() {
         expect(read, spoken);
         handle.dispose();
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     for (final w in [phone, spread, stand]) {
@@ -1464,7 +1458,6 @@ void main() {
 
     for (final w in [spread, phone]) {
       for (final locale in const [_en, _ar]) {
-        // GAP-T2-6: Deny and Approve are no keyboard focus stops (Pressable has no Focus): a hardware keyboard reaches neither.
         testWidgets(
             '$w ${locale.languageCode}: Tab goes field → Deny → Approve',
             (tester) async {
@@ -1493,7 +1486,7 @@ void main() {
           expect(ui.spy.approved, isEmpty);
           expect(ui.spy.denied, isEmpty);
           await finish(tester, ui);
-        }, skip: true);
+        });
       }
     }
 
@@ -1573,7 +1566,6 @@ void main() {
       });
     }
 
-    // GAP-T2-10: on the iPhone the dock ends at the window's bottom edge (816–866, under the home indicator), not 8 pt above the safe area (782–832).
     testWidgets('phone: the dock sits above the home indicator',
         (tester) async {
       final ui = await pumpShell(tester, window: phone, history: _seen());
@@ -1582,7 +1574,7 @@ void main() {
       expect(_rect(tester, 'btn_approve'),
           const Rect.fromLTRB(207, 782, 386, 832));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final locale in const [_en, _ar]) {
       testWidgets(
@@ -1688,7 +1680,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T2-9: under Reduce Motion the sweep's controller finishes at once, so Approve shows the full fill for almost the whole guard instead of the static 40 %.
     testWidgets('Reduce Motion: a static 40 % fill for the whole guard',
         (tester) async {
       final ui = await pumpShell(tester,
@@ -1704,7 +1695,7 @@ void main() {
       expect(_dock(tester), DockState.ready);
       expect(_sweep(tester), isNull, reason: 'then full: the live Approve');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('a double tap asks once and sends once', (tester) async {
       final gate = Completer<bool>();
@@ -1790,7 +1781,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T2-12: after a fold cancels the prompt the hint says the biometric "didn't match"; §8.2 asks for "Touch ID was cancelled."
     testWidgets('§8.2: a fold cancels the prompt — the hint says so',
         (tester) async {
       final gate = Completer<bool>();
@@ -1809,7 +1799,7 @@ void main() {
       expect(_hint(tester), en.dockBiometricCancelled('Touch ID'));
       expect(ui.spy.approved, isEmpty);
       await finish(tester, ui);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS), skip: true);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
   });
 
   // ── FIN-S7 ────────────────────────────────────────────────────────────
@@ -1977,7 +1967,6 @@ void main() {
     }
 
     for (final w in [stand, desk]) {
-      // GAP-T2-11: the Stand / Desk evidence cells are one line with an ellipsis: an IPv6 address is cut ("2001:db8::8a2…").
       testWidgets('$w: an IPv6 address in the Network cell', (tester) async {
         const ip = '2001:db8::8a2e:370:7348';
         final ui = await pumpShell(tester,
@@ -1987,7 +1976,7 @@ void main() {
         expectWhole(tester, find.descendant(of: cells, matching: find.text(ip)),
             ip, cells);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 }

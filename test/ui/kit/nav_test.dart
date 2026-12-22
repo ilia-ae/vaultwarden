@@ -275,6 +275,21 @@ void main() {
       h.dispose();
     });
 
+    for (final dir in TextDirection.values) {
+      testWidgets(
+          'strip item ($dir): symbol and label centred on the capsule '
+          '(§4.2 Back at x 394.5–446.5, symbol over the label)', (t) async {
+        await t.pumpWidget(host(
+            const StripItem(glyph: AppGlyph.chevronBackward, label: 'Back'),
+            dir: dir));
+        final r = t.getRect(find.byType(StripItem));
+        expect(glyphRect(t, AppGlyph.chevronBackward).center.dx,
+            closeTo(r.center.dx, 0.01));
+        expect(t.getRect(find.text('Back')).center.dx,
+            closeTo(r.center.dx, 0.01));
+      });
+    }
+
     testWidgets('strip tabs: 52×184, items 44×56 at +4 / +64 / +124',
         (t) async {
       final h = t.ensureSemantics();

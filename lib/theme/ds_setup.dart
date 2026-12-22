@@ -26,6 +26,10 @@ abstract final class DsSetupSize {
   /// B19: the certificate status row (tile 28 + two lines), 60 tall.
   static const double certStatusRow = 60;
 
+  /// B46: the tagline under the name on the spread's left page wraps at
+  /// 250 (two lines, 110–150), so the step rows start at 182.
+  static const double spreadTagline = 250;
+
   /// B46: step rows on the spread's left page (44) and their marker: a
   /// filled `tint` dot (current) or a hollow `label2` ring (to come).
   static const double stepRow = DsSize.rowSettings, stepDot = 8;

@@ -689,6 +689,147 @@ void main() {
     });
   });
 
+  group('setup in two halves: prepare, then commit or discard (RD-61a)', () {
+    /// What a sign-in stores for the account (not the device id, the
+    /// install marker, certificates or preferences).
+    Map<String, String> accountEntries(Map<String, String> keychain) => {
+          for (final e in keychain.entries)
+            if (e.key == SecureStorageService.keySession ||
+                e.key == SecureStorageService.keyEncryptedUserKey ||
+                e.key == SecureStorageService.keyBiometricStorageKey ||
+                e.key.startsWith(SecureStorageService.twoFactorRememberPrefix))
+              e.key: e.value,
+        };
+
+    Future<Harness> answering() async {
+      final h = await Harness.create();
+      final key = await h.protectedUserKey();
+      h.api.onLogin = (_) => {
+            'access_token': 'at',
+            'refresh_token': 'rt',
+            'expires_in': 3600,
+            'Key': key,
+            'TwoFactorToken': 'remember-me',
+          };
+      await h.container.read(sessionProvider.future);
+      return h;
+    }
+
+    Future<void> prepare(Harness h) =>
+        h.container.read(sessionProvider.notifier).prepareSetup(
+              serverUrl: kServer,
+              email: kEmail,
+              masterPassword: kPassword,
+            );
+
+    test(
+        'prepare keeps everything in memory; nothing of the account is '
+        'stored', () async {
+      final h = await answering();
+      await h.raw
+          .write(key: SecureStorageService.historyKeyPrefix, value: '[]');
+      final before = await h.keychain();
+      await prepare(h);
+      final notifier = h.container.read(sessionProvider.notifier);
+      expect(notifier.hasPreparedSetup, isTrue);
+      final after = await h.keychain();
+      expect(accountEntries(after), isEmpty);
+      // Only this install's device id may appear (sent with the login,
+      // the same for every retry, kept on logout).
+      expect(
+          after.keys.toSet().difference(before.keys.toSet()),
+          everyElement(anyOf(SecureStorageService.keyDeviceId,
+              SecureStorageService.keyInstallMarker)));
+      // Nothing deleted either (the legacy history goes at commit).
+      expect(after[SecureStorageService.historyKeyPrefix], '[]');
+      expect(h.container.read(sessionProvider).value, isNull);
+      expect(h.container.read(userKeyProvider), isNull);
+      expect(h.api.session, isNull);
+      h.dispose();
+    });
+
+    test('commit stores and signs in exactly like setup()', () async {
+      final h = await answering();
+      await prepare(h);
+      final notifier = h.container.read(sessionProvider.notifier);
+      final key = await notifier.commitSetup();
+      expect(key, Harness.userKey);
+      expect(notifier.hasPreparedSetup, isFalse);
+      final keychain = await h.keychain();
+      expect(keychain[SecureStorageService.keySession], isNotNull);
+      expect(keychain[SecureStorageService.keyEncryptedUserKey], isNotNull);
+      expect(keychain[SecureStorageService.keyBiometricStorageKey], isNotNull);
+      expect(
+          await h.storage
+              .loadTwoFactorRememberToken(serverUrl: kServer, email: kEmail),
+          'remember-me');
+      final session = h.container.read(sessionProvider).value!;
+      expect(session.serverUrl, kServer);
+      expect(session.accessToken, 'at');
+      expect(h.api.session?.refreshToken, 'rt');
+      expect(h.container.read(userKeyProvider), Harness.userKey);
+      expect(h.container.read(isLockedProvider), isFalse);
+      // A second commit has nothing to store.
+      await expectLater(notifier.commitSetup(), throwsStateError);
+
+      // The same end state as the one-go setup().
+      final g = await answering();
+      await g.container.read(sessionProvider.notifier).setup(
+          serverUrl: kServer,
+          email: kEmail,
+          masterPassword: kPassword,
+          onProgress: (_) {});
+      expect(accountEntries(await g.keychain()).keys.toSet(),
+          accountEntries(keychain).keys.toSet());
+      expect(
+          g.container.read(sessionProvider).value?.toJson()
+            ?..remove('accessTokenExpiry'),
+          session.toJson()..remove('accessTokenExpiry'));
+      g.dispose();
+      h.dispose();
+    });
+
+    test('discard leaves nothing to commit and nothing stored', () async {
+      final h = await answering();
+      await prepare(h);
+      final notifier = h.container.read(sessionProvider.notifier);
+      notifier.discardSetup();
+      expect(notifier.hasPreparedSetup, isFalse);
+      await expectLater(notifier.commitSetup(), throwsStateError);
+      expect(accountEntries(await h.keychain()), isEmpty);
+      expect(h.container.read(sessionProvider).value, isNull);
+      expect(h.container.read(userKeyProvider), isNull);
+      h.dispose();
+    });
+
+    test('a discard while the server answers keeps nothing', () async {
+      final h = await answering();
+      final notifier = h.container.read(sessionProvider.notifier);
+      final pending = prepare(h);
+      notifier.discardSetup(); // Setup left before the answer came
+      await pending;
+      expect(h.api.loginCalls, hasLength(1));
+      expect(notifier.hasPreparedSetup, isFalse);
+      expect(accountEntries(await h.keychain()), isEmpty);
+      h.dispose();
+    });
+
+    test('logout and the runtime demo drop a prepared sign-in', () async {
+      final h = await answering();
+      final notifier = h.container.read(sessionProvider.notifier);
+      await prepare(h);
+      await notifier.logout();
+      expect(notifier.hasPreparedSetup, isFalse);
+
+      await prepare(h);
+      notifier.enterRuntimeDemo();
+      expect(notifier.hasPreparedSetup, isFalse);
+      demoRuntime.value = false;
+      expect(accountEntries(await h.keychain()), isEmpty);
+      h.dispose();
+    });
+  });
+
   group('keychain errors (R4)', () {
     test('a keychain read error is an error state, not "logged out"', () async {
       final h = await Harness.create(storage: ThrowingSessionStorage());
@@ -719,6 +860,10 @@ void main() {
       ));
       await tester.pumpAndSettle();
       expect(find.text("Can't read secure storage"), findsOneWidget);
+      // The test window (800×600) is a Stand frame: the face sits in the
+      // top half and scrolls there, so bring Retry into view first.
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Retry'));
       expect(retries, 1);
     });

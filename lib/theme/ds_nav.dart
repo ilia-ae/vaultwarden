@@ -76,6 +76,14 @@ abstract final class DsNavSize {
   /// §5.24 Touch ID cue capsule: 6 × 64.
   static const double cueThickness = 6, cueLength = 64;
 
+  /// §5.24: the cue's top beside the side button — cover y 300, spread
+  /// y 140 [U: measure on the device]; its glyph and label start 4 lower.
+  static const double cueTopCover = 300, cueTopSpread = 140, cueLabelDrop = 4;
+
+  /// §5.24 Stand / Desk: the 64×6 bar at x 40 on the top edge, "Touch ID"
+  /// at x 40, y 10.
+  static const double cueStandX = 40, cueStandLabelY = 10;
+
   /// §5.26 PIN plate height (compact box).
   static const double pinPlate = 127;
 

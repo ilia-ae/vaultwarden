@@ -374,7 +374,10 @@ Future<_AppUi> _pumpApp(
   );
   mockPrivacyChannel(tester);
   addTearDown(() => setLifecycle(tester, AppLifecycleState.resumed));
-  final spy = SpyRequests(requests ?? [pendingRequest('r1')]);
+  // Two waiting: the unlock stays on the Requests root (with exactly one,
+  // §8.1 opens its Verify, which hides the tabs on compact frames).
+  final spy = SpyRequests(requests ??
+      [pendingRequest('r1'), pendingRequest('r2', ip: '192.0.2.50')]);
   final b = bio ?? UiBio();
   final h = await Harness.create(prefs: prefs, overrides: [
     authRequestsProvider.overrideWith(() => spy),
@@ -896,7 +899,6 @@ void main() {
       }
     }
 
-    // GAP-T6-1: Stand / Desk: the Settings list runs through the fold band (R8).
     for (final w in [stand, desk]) {
       testWidgets('$w: nothing tappable and no text on the fold',
           (tester) async {
@@ -913,7 +915,7 @@ void main() {
         expect(_textAndTapsIn(tester, g.fold!), isEmpty);
         expect(tester.takeException(), isNull);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -1050,7 +1052,6 @@ void main() {
         await finish(tester, ui);
       });
 
-      // GAP-T6-2: coming back from another tab must restart the 500 ms guard.
       testWidgets(
           '$w: back from Settings the dock arms again before it takes a tap',
           (tester) async {
@@ -1077,7 +1078,7 @@ void main() {
         await tapId(tester, 'btn_approve');
         expect(ui.spy.approved, ['b']);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     // The tabs keep a stack each (§1.7): a page left open is there again.
@@ -2002,7 +2003,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-3: Stand / Desk: the top bar names the tab, not the pushed page.
     for (final w in [stand, desk]) {
       testWidgets('$w: the top bar names the pushed page', (tester) async {
         final ui = await _pumpSettings(tester, window: w, page: 'autoLock');
@@ -2014,7 +2014,7 @@ void main() {
         expect(_pageTitle(en.tabSettings), findsNothing);
         expect(find.byType(StandTopTabs), findsOneWidget);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     testWidgets('the system back gesture closes the page, then nothing',
@@ -2046,7 +2046,9 @@ void main() {
       final title =
           find.descendant(of: page, matching: find.text('Auto-lock'));
       expect(title, findsOneWidget);
-      expect(tester.getTopLeft(title).dx, moreOrLessEquals(511.5));
+      // A pushed page's header (§4.3, B43): Back 44 at the content left,
+      // the title 12 after it.
+      expect(tester.getTopLeft(title).dx, moreOrLessEquals(511.5 + 44 + 12));
       expect(_chosen(tester), ['1 min']);
       for (final label in _options(tester)) {
         final r = tester.getRect(_option(label));
@@ -2065,7 +2067,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-4: spread: a pushed picker has no Back and unmarks its category.
     testWidgets(
         'spread: a pushed picker has Back and keeps its category marked',
         (tester) async {
@@ -2083,7 +2084,7 @@ void main() {
       expect(byId('setting_auto_lock'), findsOneWidget);
       expect(find.byType(OptionRow), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('Check for requests: 5 s · 15 s · 30 s · 1 min',
         (tester) async {
@@ -2146,7 +2147,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-5: the Auto-lock picker does not mark "Never" (§8.3 "Never ▲").
     testWidgets('Auto-lock: "Never" carries the weakened-security mark',
         (tester) async {
       final ui = await _pumpSettings(tester,
@@ -2161,7 +2161,7 @@ void main() {
         expect(_weakenedMark(_option(label)), findsNothing, reason: label);
       }
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     // Old: "selected pill is neutral, not the accent" (light / dark) is
     // replaced by R5 / §5.16: the chosen row has a `tint` checkmark; the
@@ -2400,7 +2400,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-6: the account card says "Certificate valid" whatever is stored.
     testWidgets('the account card tells the certificate\'s real state',
         (tester) async {
       // No certificate (and none possible on Bitwarden cloud): only the host.
@@ -2439,9 +2438,8 @@ void main() {
       card = tester.widget<AccountRow>(find.byType(AccountRow));
       expect(card.subtitle, isNot(contains(en.setCertValid)));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T6-7: the Server row drops a non-default port (the old sheet showed the base URL).
     testWidgets('Account & server names a server on its own port in full',
         (tester) async {
       final ui = await _pumpSettings(tester,
@@ -2451,7 +2449,7 @@ void main() {
           tester.widget<InfoRow>(find.widgetWithText(InfoRow, en.setServer));
       expect(server.value, contains('vault.example.com:2053'));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('About: the version (a fact, not a button) and the licences',
         (tester) async {
@@ -2479,7 +2477,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-8: About has no app mark (§3.10: "Used on Lock, Setup, About").
     testWidgets('About shows the app mark', (tester) async {
       final ui = await _pumpSettings(tester, page: 'about');
       await _settle(tester);
@@ -2489,9 +2486,8 @@ void main() {
       expect([28.0, 40.0, 48.0, 56.0],
           contains(tester.widget<AppMark>(mark).size));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T6-9: Settings › PIN tools is an empty placeholder (B16 "PIN TOOLS", RD-62 "Show legacy tools").
     testWidgets('PIN tools: a section with "Show legacy tools"',
         (tester) async {
       final ui = await _pumpSettings(tester, window: _tallPhone);
@@ -2512,9 +2508,8 @@ void main() {
       await _settle(tester);
       expect(byId('pin_tool_legacy'), findsOneWidget);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T6-9: (the same, on the spread: the category's page is empty).
     testWidgets('spread: the PIN tools category holds "Show legacy tools"',
         (tester) async {
       final ui = await _pumpSettings(tester, window: spread);
@@ -2528,7 +2523,7 @@ void main() {
       await _settle(tester);
       expect(tester.widget<SwitchRow>(legacy).value, isTrue);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ══════════ Saved, and applied in place ══════════
@@ -2668,11 +2663,13 @@ void main() {
           isTrue);
       expect(_textAndTapsIn(tester, fold), isEmpty);
       // Inside a row the text now starts at the right, the mark at the left.
+      // On the right page rows are ruled at the content edge (B45, §5.15):
+      // the text starts at the row's own edge.
       final english = _option('English');
       final label =
           find.descendant(of: english, matching: find.text('English'));
       expect(tester.getTopRight(label).dx,
-          moreOrLessEquals(tester.getRect(english).right - 16));
+          moreOrLessEquals(tester.getRect(english).right));
       final check = find.byWidgetPredicate(
           (w) => w is Glyph && w.glyph == AppGlyph.checkmark);
       expect(tester.getCenter(check).dx,
@@ -3068,7 +3065,6 @@ void main() {
       await _finishApp(tester, app);
     });
 
-    // GAP-T6-10: no Touch ID cue while the owner's Touch ID is awaited (§5.24).
     testWidgets('Duo: the Touch ID cue shows while the owner is asked',
         (tester) async {
       final owner = Completer<bool>();
@@ -3089,8 +3085,8 @@ void main() {
       expect(find.byType(TouchIdCue), findsNothing);
       await finish(tester, ui);
     },
-        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-        skip: true);
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS)
+        );
   });
 
   // ══════════ Log out (B23) ══════════
@@ -3224,7 +3220,6 @@ void main() {
       });
     }
 
-    // GAP-T6-12: Desk: a sheet docked in the top half ends inside the Desk band y 443–507 (R8, §4.4).
     testWidgets('desk: the sheet keeps clear of the Desk band (y 443–507)',
         (tester) async {
       final ui = await _pumpSettings(tester, window: desk);
@@ -3237,7 +3232,7 @@ void main() {
       await tester.tap(find.text(en.cancel));
       await _settle(tester);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('it is in the list, on Account & server and on the spread',
         (tester) async {
@@ -3616,7 +3611,6 @@ void main() {
       await finish(tester, ui);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    // GAP-T6-11: Delete account asks and answers in Material dialogs with "OK" (§5.19, RD-17).
     testWidgets('Delete account: the alert has no default; the outcome '
         'needs no "OK"', (tester) async {
       final coordinator = _SyncCoordinator();
@@ -3647,7 +3641,7 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(en.ok), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     // RD-62a: what this redesign added stays on the device.
     testWidgets('the security switches, Live Activity and Desk keep-awake '
@@ -3836,7 +3830,6 @@ void main() {
 
   // ══════════ The spread against its board (B45) ══════════
   group('spread against B45', () {
-    // GAP-T6-13: spread: the left page's boxes run to the fold band (x 455.5) instead of x 20–435.
     testWidgets('the left page keeps 20 pt from the fold band (x 20–435)',
         (tester) async {
       final ui = await _pumpSettings(tester, window: spread);
@@ -3850,9 +3843,8 @@ void main() {
             reason: '$r');
       }
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T6-14: spread: a category's page is an inset box; B45 / §5.15 want ruled rows on page.
     testWidgets('the page of a category is ruled rows on page, from x 511',
         (tester) async {
       final ui = await _pumpSettings(tester, window: spread, hinge: true);
@@ -3884,9 +3876,8 @@ void main() {
               .dx,
           moreOrLessEquals(left));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T6-15: copy: B45's Security footer names the method ("Touch ID is asked right before each approval.").
     testWidgets('the Security footer names the method', (tester) async {
       final ui = await _pumpSettings(tester, window: spread, hinge: true);
       await _settle(tester);
@@ -3898,10 +3889,9 @@ void main() {
           findsOneWidget);
       await finish(tester, ui);
     },
-        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-        skip: true);
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS)
+        );
 
-    // GAP-T6-16: copy: on the cover B37 shortens the value to "15 s" (the iPhone keeps "Every 15 s").
     testWidgets('cover (B37): "Check for requests" reads "15 s"',
         (tester) async {
       var ui = await _pumpSettings(tester, window: _tallCover);
@@ -3910,7 +3900,7 @@ void main() {
       ui = await _pumpSettings(tester, window: _tallPhone);
       expect(_valueOf(tester, 'setting_poll'), 'Every 15 s');
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ══════════ Settings is opaque ══════════
@@ -3995,7 +3985,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T6-17: Reduce Transparency (reported by the bridge) never reaches the glass controls (§3.3).
     testWidgets('Reduce Transparency: the tab capsule turns solid',
         (tester) async {
       const solidCover = UiWindow(
@@ -4024,12 +4013,12 @@ void main() {
           .decoration as BoxDecoration;
       expect(fill.color, ds.colors.page);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ══════════ DEMO_TAB: what the new shell still lacks ══════════
   group('DEMO_TAB (gaps)', () {
-    // GAP-T6-18: DEMO_TAB=pin + DEMO_PIN=fill opens the tool list, not the filled PIN Shift page (B12, RD-29a).
+    // GAP-T6-18: (the shell opens PinToolPage(pinShift) on the PIN tab) the PIN Shift page shows no digits in pin_shift_output: the demo result stays hidden (B12 shows it revealed, §7 "revealed result 4819 0273").
     for (final w in [cover, spread, stand]) {
       // Old: duo_menus_test.dart › "<scene>: pin + DEMO_PIN=fill".
       testWidgets('$w: pin + DEMO_PIN=fill opens the filled PIN Shift tool',
@@ -4054,13 +4043,12 @@ void main() {
       }, skip: true);
     }
 
-    // GAP-T6-19: DEMO_TAB does not take "requests" (plan RD-29: requests / history / pin / settings, old names as synonyms).
     test('"requests" names the Requests tab; "vault" stays a synonym', () {
       expect(demoStartTabFor('requests', demo: true), isNotNull);
       expect(demoStartTabFor('requests', demo: true),
           demoStartTabFor('vault', demo: true));
       expect(demoStartTabFor('Requests', demo: false), isNull);
-    }, skip: true);
+    });
   });
 
   // ══════════ Tap targets and names (§13 A3, §10.9) ══════════
@@ -4083,17 +4071,26 @@ void main() {
           expect(controls, findsWidgets);
           for (final e in controls.evaluate()) {
             final size = _rectOf(e).size;
-            expect(size.width, greaterThanOrEqualTo(44),
+            // (Layout in fractional window coordinates: 44 may come back
+            // as 43.999….)
+            expect(size.width, greaterThanOrEqualTo(44 - 1e-6),
                 reason: '$page: ${_nameOf(e)} $size');
-            expect(size.height, greaterThanOrEqualTo(44),
+            expect(size.height, greaterThanOrEqualTo(44 - 1e-6),
                 reason: '$page: ${_nameOf(e)} $size');
-            // VoiceOver has something to say for each (icon-only ones too).
+            // VoiceOver has something to say for each (icon-only ones too);
+            // a control's node merges its parts, so read the merged data.
             final node = tester.getSemantics(find.byWidget(e.widget).first);
-            expect(node.label.trim(), isNotEmpty, reason: '$page: $size');
+            expect(node.getSemanticsData().label.trim(), isNotEmpty,
+                reason: '$page: $size');
           }
         }
-        // Back is a symbol with a name.
-        expect(tester.getSemantics(byId('btn_back')).label, en.stripBack);
+        // Back is a symbol with a name (the spread's category pages have
+        // none: only a pushed picker does, R13).
+        if (byId('btn_back').evaluate().isNotEmpty || w != spread) {
+          expect(
+              tester.getSemantics(byId('btn_back')).getSemanticsData().label,
+              en.stripBack);
+        }
         handle.dispose();
         await finish(tester, ui);
       });
@@ -4279,7 +4276,8 @@ void main() {
               isTrue);
           expect(approve.bottom, greaterThan(page.top + page.height * 0.7));
           expect(approve.right, lessThanOrEqualTo(g.strip!.left - 16));
-          expect(deny.left.clamp(approve.left, deny.left),
+          // Both clear of the fold band (the leading one decides).
+          expect(approve.left < deny.left ? approve.left : deny.left,
               greaterThanOrEqualTo(g.fold!.right));
           // R8.
           expect(_textAndTapsIn(tester, g.fold!), isEmpty);
@@ -4300,8 +4298,11 @@ void main() {
     }
 
     // Old: "the runtime demo never asks, so it says nothing (FIN-S7)".
-    testWidgets('the tester demo never asks, and the dock does not say it '
-        'would', (tester) async {
+    // DESIGN.md boards B04 / B26 / B41 / B49 are captured in the demo and
+    // draw the biometric glyph: the dock's looks follow the setting (GAP-T1-12),
+    // the demo still never asks.
+    testWidgets('the tester demo never asks, yet the dock looks like the '
+        'real one', (tester) async {
       final handle = tester.ensureSemantics();
       final ui = await pumpShell(tester,
           window: spread,
@@ -4314,8 +4315,9 @@ void main() {
       expect(
           find.descendant(
               of: byId('btn_approve'), matching: find.byType(Glyph)),
-          findsNothing);
-      expect(tester.getSemantics(byId('btn_approve')).label, en.dockApprove);
+          findsOneWidget);
+      expect(tester.getSemantics(byId('btn_approve')).label,
+          en.dockApproveWith(en.biometricFingerprint));
       await tapId(tester, 'btn_approve');
       expect(ui.bio.reasons, isEmpty);
       expect(ui.spy.approved, ['r1']);

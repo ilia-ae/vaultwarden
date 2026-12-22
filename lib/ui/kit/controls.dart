@@ -630,8 +630,10 @@ class DsSegmented<T> extends StatelessWidget {
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
-                child: Text(s.label,
-                    style: style, textAlign: TextAlign.center, maxLines: 2),
+                // At large text the label wraps and the control grows
+                // with it (the track and thumb follow the row's height);
+                // nothing is cut.
+                child: Text(s.label, style: style, textAlign: TextAlign.center),
               ),
             ),
           ),

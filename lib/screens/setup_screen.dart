@@ -1,7 +1,12 @@
 // First sign-in, step by step (DESIGN.md §8.3, boards B17–B22, B38, B46;
 // plan RD-61, RD-61a, RD-61b): Welcome → Server (+ client certificate) →
-// Account → [Two-step: method → code] → Requests. Shown outside the
-// signed-in shell, so the steps draw their own frame (lib/ui/setup/).
+// Account → [Two-step: method → code] → Touch ID → Requests. Shown outside
+// the signed-in shell, so the steps draw their own frame (lib/ui/setup/).
+//
+// The sign-in itself runs in two halves (SessionNotifier.prepareSetup /
+// commitSetup): Account and Two-step get the keys into memory only; the
+// Touch ID step stores them once the biometric check succeeds, and Back or
+// leaving Setup drops them (nothing reaches the keychain before that).
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,6 +21,7 @@ import '../models/api_error.dart';
 import '../models/server_environment.dart';
 import '../providers/service_providers.dart';
 import '../providers/session_provider.dart';
+import '../services/biometric_service.dart';
 import '../services/client_cert_service.dart';
 import '../theme/ds.dart';
 import '../theme/ds_setup.dart';
@@ -27,7 +33,7 @@ import '../ui/kit/overlays.dart';
 import '../ui/kit/rows.dart' show ltrIsolate;
 import '../ui/kit/signal.dart';
 import '../ui/requests/request_view.dart'
-    show biometricKindProvider, BiometricKindX;
+    show BiometricKind, biometricKindProvider, BiometricKindX;
 import '../ui/setup/setup_frame.dart';
 import '../utils/error_formatter.dart';
 import '../widgets/client_cert_section.dart';
@@ -35,7 +41,17 @@ import '../widgets/login_dialogs.dart';
 import '../widgets/server_selector.dart';
 
 /// The pages of the Setup flow.
-enum SetupPage { welcome, server, certificate, account, twoStepMethod, code }
+enum SetupPage {
+  welcome,
+  server,
+  certificate,
+  account,
+  twoStepMethod,
+  code,
+
+  /// Step 4: Touch ID (Face ID / fingerprint) stores the keys.
+  biometric,
+}
 
 /// A Setup state to open with, for store screenshots (DEMO_MODE=setup →
 /// B18, DEMO_MODE=totp → B22) and the design check: the page and what is
@@ -78,14 +94,8 @@ class SetupPreview {
   /// Replaces the build's version line ("1.2.0 (42)").
   final String? version;
 
-  /// The demo certificate of §7: `client.p12`-style, Example CA, 9 days
-  /// left.
-  static ClientCertificateInfo demoCertificate() => ClientCertificateInfo(
-        commonName: 'alex@example.com',
-        issuer: 'CN=Example CA',
-        notAfter:
-            DateTime.now().toUtc().add(const Duration(days: 9, hours: 12)),
-      );
+  /// The demo certificate of §7: `client.p12`, Example CA, 9 days left.
+  static ClientCertificateInfo demoCertificate() => demoClientCertificate();
 
   /// The screenshot state for a DEMO_MODE (null: start at Welcome).
   static SetupPreview? forDemoMode(String mode) => switch (mode) {
@@ -230,6 +240,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   int _codeSession = 0;
   bool _codeBusy = false;
 
+  // Step 4 (Touch ID): the prompt or the keychain writes are under way; the
+  // line under the text after a cancelled or failed check.
+  bool _bioBusy = false;
+  String? _bioError;
+
+  /// Where the sign-in is prepared; kept so leaving Setup can discard it
+  /// (`ref` is gone by `dispose`). Read in [initState].
+  late final SessionNotifier _session;
+
   late final SetupPreview? _preview =
       widget.preview ?? SetupPreview.forDemoMode(demoMode);
   bool _previewApplied = false;
@@ -253,6 +272,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       _obscuredEmail = p.obscuredEmail;
       _methodShown = p.page == SetupPage.code;
     }
+    _session = ref.read(sessionProvider.notifier);
     _certUrl = _serverUrlController.text;
     _serverUrlController.addListener(_onServerUrlChanged);
     _loadVersion();
@@ -301,8 +321,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     // Not while a sign-in is under way (its keys are in memory): the
     // spread's steps page shows the version on every step.
     if (_isLoading ||
+        _bioBusy ||
         _page == SetupPage.twoStepMethod ||
-        _page == SetupPage.code) {
+        _page == SetupPage.code ||
+        _page == SetupPage.biometric) {
       return;
     }
     final now = DateTime.now();
@@ -345,6 +367,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     _answerMethod(null);
     _answerCode(
         const VerificationDialogResult(VerificationDialogOutcome.cancelled));
+    // Leaving Setup before the Touch ID step stored the keys: keep nothing.
+    // (After a commit the session is signed in and nothing is prepared.)
+    if (!_offline && _session.hasPreparedSetup) _session.discardSetup();
     _certUrlDebounce?.cancel();
     _serverUrlController.removeListener(_onServerUrlChanged);
     _serverUrlController.dispose();
@@ -388,7 +413,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   }
 
   bool get _canGoBack =>
-      _page != SetupPage.welcome && !_isLoading && !_codeBusy;
+      _page != SetupPage.welcome && !_isLoading && !_codeBusy && !_bioBusy;
 
   void _back() {
     if (!_canGoBack) return;
@@ -409,6 +434,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         } else {
           _answerMethod(null);
         }
+      case SetupPage.biometric:
+        // The sign-in is dropped: the account step again, nothing stored.
+        _discardSetup();
+        setState(() => _bioError = null);
+        _go(SetupPage.account);
       case SetupPage.code:
         final done = _codeDone;
         if (done == null || done.isCompleted) {
@@ -616,32 +646,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     });
   }
 
-  /// One password grant with [attempt]. Success replaces this screen (the
-  /// App follows the session). Throws the typed server errors.
+  /// One password grant with [attempt]. Success leaves the sign-in waiting
+  /// in memory for the Touch ID step. Throws the typed server errors.
   Future<void> _runSetup(_LoginAttempt attempt) async {
-    await ref.read(sessionProvider.notifier).setup(
-          serverUrl: attempt.serverUrl,
-          email: attempt.email,
-          masterPassword: attempt.password,
-          onProgress: (_) {},
-          onStep: (step) {
-            if (mounted) setState(() => _step = step);
-          },
-          twoFactorToken: attempt.twoFactorToken,
-          twoFactorProvider: attempt.twoFactorProvider,
-          rememberTwoFactor: attempt.rememberTwoFactor,
-          newDeviceOtp: attempt.newDeviceOtp,
-        );
+    await _session.prepareSetup(
+      serverUrl: attempt.serverUrl,
+      email: attempt.email,
+      masterPassword: attempt.password,
+      onStep: (step) {
+        if (mounted) setState(() => _step = step);
+      },
+      twoFactorToken: attempt.twoFactorToken,
+      twoFactorProvider: attempt.twoFactorProvider,
+      rememberTwoFactor: attempt.rememberTwoFactor,
+      newDeviceOtp: attempt.newDeviceOtp,
+    );
   }
 
-  bool get _signedIn => ref.read(sessionProvider).valueOrNull != null;
+  bool get _prepared => _session.hasPreparedSetup;
 
   Future<void> _attemptLogin(_LoginAttempt attempt) async {
     _setLoading(true);
     _methodShown = false;
     try {
       await _runSetup(attempt);
-      return; // the App replaces this screen
+      _setLoading(false);
     } on TwoFactorRequiredException catch (e) {
       _setLoading(false);
       await _twoFactorFlow(e, attempt);
@@ -650,24 +679,99 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       await _newDeviceFlow(attempt);
     } catch (e) {
       _setLoading(false);
-      _cancelPendingLogin();
+      _discardSetup();
       _showLoginError(e);
       return;
     }
     if (!mounted) return;
-    if (_signedIn) {
-      // Signed in from a code step: the App replaces this screen; until
-      // then nothing here may start another sign-in.
-      _setLoading(true);
-      _go(SetupPage.account, keepError: true);
+    if (_prepared) {
+      // The server took it (directly or after a code step): step 4.
+      setState(() => _bioError = null);
+      _go(SetupPage.biometric);
     } else if (_page == SetupPage.twoStepMethod || _page == SetupPage.code) {
       _go(SetupPage.account, keepError: true);
     }
   }
 
-  void _cancelPendingLogin() {
+  /// Drops the sign-in under way: cached login keys and a prepared (not
+  /// yet stored) session.
+  void _discardSetup() {
     if (!mounted) return;
-    ref.read(sessionProvider.notifier).cancelPendingLogin();
+    _session.discardSetup();
+  }
+
+  // ── Step 4: Touch ID ──
+
+  /// Asks for Touch ID (Face ID, fingerprint) and, once it succeeds, stores
+  /// the prepared sign-in: the keys, the session, the "remember" token. The
+  /// App then replaces Setup with Requests. Cancel or failure stores
+  /// nothing and keeps the step with a line saying so.
+  Future<void> _turnOnBiometrics() async {
+    if (_bioBusy || _offline) return;
+    final notifier = _session;
+    if (!notifier.hasPreparedSetup) {
+      _go(SetupPage.account);
+      return;
+    }
+    final l = _l;
+    final kind = ref.read(biometricKindProvider);
+    final biometric = ref.read(biometricServiceProvider);
+    setState(() {
+      _bioBusy = true;
+      _bioError = null;
+    });
+    String? problem;
+    try {
+      final confirmed = await biometric.authenticate(
+        reason: l.biometricReason,
+        alerts: BiometricAlerts(lockedOut: l.biometricLockedOutAlert, ok: l.ok),
+      );
+      if (!confirmed) problem = l.setupUiBioNotConfirmed(kind.labelStart(l));
+    } catch (_) {
+      problem = await _biometricProblem(biometric, l, kind);
+    }
+    if (!mounted) return; // leaving Setup discarded it
+    if (problem != null || !notifier.hasPreparedSetup) {
+      Haptics.error();
+      setState(() {
+        _bioBusy = false;
+        _bioError = problem ?? l.setupUiBioNotConfirmed(kind.labelStart(l));
+      });
+      if (!notifier.hasPreparedSetup) _go(SetupPage.account);
+      return;
+    }
+    try {
+      await notifier.commitSetup(onStep: (step) {
+        if (mounted) setState(() => _step = step);
+      });
+      // Signed in: the App replaces this screen. Until then nothing here
+      // may start anything else (_bioBusy stays on).
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _bioBusy = false;
+        _step = null;
+      });
+      _showLoginError(e);
+    }
+  }
+
+  /// Why the biometric check failed with an error, read the way the
+  /// Approve check reads it: locked after too many tries (the passcode
+  /// still works), not set up at all, or just not confirmed.
+  Future<String> _biometricProblem(BiometricService biometric,
+      AppLocalizations l, BiometricKind kind) async {
+    final method = kind.labelStart(l);
+    try {
+      if (await biometric.isAvailable()) {
+        return l.setupUiBioNotConfirmed(method);
+      }
+      return await biometric.isDeviceSupported()
+          ? l.setupUiBioLockedOut(method)
+          : l.setupUiBioUnavailable(method);
+    } catch (_) {
+      return l.setupUiBioUnavailable(method);
+    }
   }
 
   void _noteCertificateError(Object e) {
@@ -775,7 +879,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       provider ??= await _pickMethod(choices, e.obscuredEmail);
       if (!mounted) return;
       if (provider == null) {
-        _cancelPendingLogin();
+        _discardSetup();
         return;
       }
       final chosen = provider;
@@ -832,7 +936,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         case VerificationDialogOutcome.accepted:
           return;
         case VerificationDialogOutcome.cancelled:
-          _cancelPendingLogin();
+          _discardSetup();
           return;
         case VerificationDialogOutcome.anotherMethod:
           provider = null;
@@ -841,7 +945,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           if (error is NewDeviceVerificationRequiredException) {
             await _newDeviceFlow(last);
           } else if (error != null) {
-            _cancelPendingLogin();
+            _discardSetup();
             _showLoginError(error);
           }
           return;
@@ -871,14 +975,14 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         return;
       case VerificationDialogOutcome.cancelled:
       case VerificationDialogOutcome.anotherMethod:
-        _cancelPendingLogin();
+        _discardSetup();
         return;
       case VerificationDialogOutcome.flowChanged:
         final error = result.error;
         if (error is TwoFactorRequiredException) {
           await _twoFactorFlow(error, last);
         } else if (error != null) {
-          _cancelPendingLogin();
+          _discardSetup();
           _showLoginError(error);
         }
     }
@@ -934,14 +1038,15 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       SetupPage.server || SetupPage.certificate => SetupStage.server,
       SetupPage.account => SetupStage.account,
       SetupPage.twoStepMethod || SetupPage.code => SetupStage.twoStep,
+      SetupPage.biometric => SetupStage.biometric,
     };
     return SetupChrome(
       onBack: _page == SetupPage.welcome
           ? null
-          : (_isLoading || _codeBusy ? null : _back),
+          : (_isLoading || _codeBusy || _bioBusy ? null : _back),
       onLanguage: _page == SetupPage.welcome ? _openLanguageMenu : null,
       progress: SetupProgress(
-        current: _step == SetupStep.securingKeys ? SetupStage.biometric : stage,
+        current: stage,
         biometricLabel: kind.labelStart(l),
         serverHost: _host,
       ),
@@ -1068,6 +1173,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   Widget _server(AppLocalizations l, SetupChrome chrome) {
     final selfHosted = _region == ServerRegion.selfHosted;
+    // Between sections: 24 (B18); 16 on the Duo cover, whose page is
+    // shorter (B38: box ends 268, "SERVER URL" at 284).
+    final section = FrameGeometry.fromContext(context).frame == UiFrame.cover
+        ? DsSize.s16
+        : DsSize.s24;
     return SetupFrame(
       chrome: chrome,
       stepLabel: l.setupUiStepOf(1, 4),
@@ -1084,7 +1194,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           }),
         ),
         if (selfHosted) ...[
-          const SizedBox(height: DsSize.s24),
+          SizedBox(height: section),
           SetupHeader(l.serverUrlLabel),
           _onSurface((onPage) => DsField(
                 controller: _serverUrlController,
@@ -1115,7 +1225,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ],
         _encryptionLine(l),
         if (_showCertificate) ...[
-          const SizedBox(height: DsSize.s24),
+          SizedBox(height: section),
           SetupHeader(l.setupUiCertHeader),
           ClientCertificateSection(
             serverUrl: _certUrl,
@@ -1268,6 +1378,44 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
+  /// Step 4 (§8.3): "Touch ID" (Face ID / Fingerprint), what it guards, and
+  /// the one primary that asks for it. After a cancelled or failed check
+  /// the line under the text says so and the primary reads "Try again".
+  Widget _biometricStep(AppLocalizations l, SetupChrome chrome) {
+    final kind = ref.watch(biometricKindProvider);
+    final error = _bioError;
+    final committing = _step == SetupStep.securingKeys;
+    return SetupFrame(
+      chrome: chrome,
+      stepLabel: l.setupUiStepOf(4, 4),
+      title: kind.labelStart(l),
+      // "Touch ID" / "Face ID" never break inside the sentence.
+      subtitle: l.setupUiBioBody(kind.label(l).replaceAll(' ', '\u00A0')),
+      body: [
+        if (error != null)
+          Padding(
+            padding:
+                const EdgeInsetsDirectional.symmetric(horizontal: DsSize.s4),
+            child:
+                SetupLine.error(context, error, identifier: 'text_setup_error'),
+          ),
+      ],
+      status: committing ? SetupProgressLine(text: _progressLabel(l)) : null,
+      primary: DsButton.primary(
+        label: error == null
+            ? l.setupUiBioTurnOn(kind.label(l))
+            : l.setupUiTryAgain,
+        // No glyph: the label names the method, and the spread's 200 pt
+        // primary keeps it on one line.
+        busy: _bioBusy,
+        // While the keys are stored, the line above says so.
+        busyLabel: l.setupUiBioPending(kind.labelStart(l)),
+        onPressed: _turnOnBiometrics,
+        semanticsIdentifier: 'btn_setup_biometric',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = _l;
@@ -1286,6 +1434,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           onPick: (id) => _answerMethod(id),
         ),
       SetupPage.code => _codeStep(l, chrome),
+      SetupPage.biometric => _biometricStep(l, chrome),
     };
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return PopScope(

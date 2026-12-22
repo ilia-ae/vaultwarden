@@ -56,6 +56,7 @@ class PrivacyChannelLog {
 PrivacyChannelLog mockPrivacyChannel(
   WidgetTester tester, {
   bool systemShowsCopyConfirmation = false,
+  bool screenshotsAllowedBuild = true,
 }) {
   final log = PrivacyChannelLog();
   final messenger = tester.binding.defaultBinaryMessenger;
@@ -66,6 +67,7 @@ PrivacyChannelLog mockPrivacyChannel(
       return switch (call.method) {
         'isScreenCaptured' => false,
         'systemShowsCopyConfirmation' => systemShowsCopyConfirmation,
+        'isScreenshotsAllowedBuild' => screenshotsAllowedBuild,
         _ => true,
       };
     },
@@ -264,9 +266,24 @@ String outputText(WidgetTester tester) => tester
     .map((t) => t.data ?? '')
     .join();
 
-/// The derived PIN as shown in the digit cells.
+/// The derived PIN as shown on the plate (reveal it first: [revealResult]).
 String displayedPin(WidgetTester tester) =>
     outputText(tester).replaceAll(RegExp(r'[^0-9]'), '');
+
+/// R11: a plate hides its value until Show. Reveals it (when hidden).
+Future<void> revealResult(WidgetTester tester) async {
+  final show = find.descendant(
+      of: byId('pin_result_show'), matching: find.text(l10n(tester).pinShow));
+  if (show.evaluate().isEmpty) return;
+  await tester.tap(byId('pin_result_show'));
+  await tester.pump();
+}
+
+/// The derived PIN, after revealing it.
+Future<String> revealedPin(WidgetTester tester) async {
+  await revealResult(tester);
+  return displayedPin(tester);
+}
 
 AppLocalizations l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(Scaffold).first))!;

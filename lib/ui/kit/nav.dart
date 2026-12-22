@@ -9,8 +9,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
+import '../../layout/adaptive.dart' show RailEdge;
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
+import '../frame.dart';
 import 'surface.dart';
 
 /// One tab of the three (Requests · PIN · Settings).
@@ -373,18 +375,30 @@ class StripItem extends StatelessWidget {
         child: SizedBox(
           width: DsSize.stripItemW,
           height: DsSize.stripItemH,
-          child: Glass(
-            borderRadius: DsRadius.capsule(DsSize.stripItemW),
-            child: Column(children: [
-              const SizedBox(height: 10),
-              _BadgedGlyph(
-                  glyph: glyph, size: 22, color: c.label, badge: badge),
-              const SizedBox(height: 6),
-              _ItemLabel(label,
-                  room: DsSize.stripItemW,
-                  style: ds.text.caption2.copyWith(color: c.label)),
-            ]),
-          ),
+          // The label sits over the capsule, not inside its clip: a long
+          // one ("Language") may reach past the rounded corners.
+          // Symbol and label centred on the capsule in either direction.
+          child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                Positioned.fill(
+                  child: Glass(
+                    borderRadius: DsRadius.capsule(DsSize.stripItemW),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                Column(children: [
+                  const SizedBox(height: 10),
+                  _BadgedGlyph(
+                      glyph: glyph, size: 22, color: c.label, badge: badge),
+                  const SizedBox(height: 6),
+                  // Up to 12 past each side of the capsule, inside the strip.
+                  _ItemLabel(label,
+                      room: DsSize.stripItemW + 24,
+                      style: ds.text.caption2.copyWith(color: c.label)),
+                ]),
+              ]),
         ),
       ),
     );
@@ -572,5 +586,54 @@ class TouchIdCueLabel extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// The Touch ID cue (§5.24) placed for [g]'s frame, in window coordinates
+/// (children of a full-window [Stack]): beside the side button on the
+/// hardware edge of the strip (cover y 300–364, spread y 140–204) with the
+/// glyph and [label] centred on the strip's app column; on Stand / Desk the
+/// 64×6 bar on the top edge at x 40 with [label] under it. Nothing on the
+/// phone frame (R12). The caller decides when (Duo only, while pending).
+List<Widget> touchIdCuePlaced(FrameGeometry g, {required String label}) {
+  switch (g.frame) {
+    case UiFrame.phone:
+      return const [];
+    case UiFrame.cover:
+    case UiFrame.spread:
+      final strip = g.strip;
+      if (strip == null) return const [];
+      final top = g.frame == UiFrame.cover
+          ? DsNavSize.cueTopCover
+          : DsNavSize.cueTopSpread;
+      final onLeft = g.layout.rail?.edge == RailEdge.left;
+      return [
+        Positioned(
+          left: onLeft ? strip.left : null,
+          right: onLeft ? null : g.size.width - strip.right,
+          top: top,
+          child: const TouchIdCue(),
+        ),
+        Positioned(
+          left: strip.left,
+          width: strip.width,
+          top: top + DsNavSize.cueLabelDrop,
+          child: Center(child: TouchIdCueLabel(label: label)),
+        ),
+      ];
+    case UiFrame.stand:
+    case UiFrame.desk:
+      return [
+        const Positioned(
+          left: DsNavSize.cueStandX,
+          top: 0,
+          child: TouchIdCue(axis: Axis.horizontal),
+        ),
+        Positioned(
+          left: DsNavSize.cueStandX,
+          top: DsNavSize.cueStandLabelY,
+          child: TouchIdCueLabel(label: label, showGlyph: false),
+        ),
+      ];
   }
 }

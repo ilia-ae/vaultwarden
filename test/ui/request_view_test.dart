@@ -7,11 +7,13 @@ import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:local_auth/local_auth.dart' show BiometricType;
+import 'package:vault_approver/demo_fixtures.dart'
+    show demoHistoryEntries, demoNow;
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/models/risk.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart'
-    show HistoryEntry;
+    show HistoryEntry, HistoryNotifier;
 import 'package:vault_approver/theme/ds.dart';
 import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/ui/requests/request_view.dart';
@@ -207,11 +209,10 @@ void main() {
       expect(deviceGlyph('Safari macOS'), AppGlyph.laptopcomputer);
     });
 
-    // GAP-T5-17: §7 pairs "Firefox · Windows" with desktopcomputer; every browser gets laptopcomputer (and nothing draws deviceGlyph).
     test('§7: Firefox · Windows is a desktop computer', () {
       expect(deviceGlyph('Firefox Windows'), AppGlyph.desktopcomputer);
       expect(deviceGlyph('Edge Windows'), AppGlyph.desktopcomputer);
-    }, skip: true);
+    });
   });
 
   group('risk level → tile, band, chip (§3.2, §5.12)', () {
@@ -265,17 +266,16 @@ void main() {
       expect(s.level, RiskLevel.seenBefore);
       final copy = bandCopy(_en, s, _now, locale);
       expect(copy.word, 'Seen before');
-      expect(copy.reason, _en.bandSeenReason(6));
+      expect(copy.reason, _en.bandSeenReasonN(6));
       expect(copy.reason, contains('6'));
     });
 
-    // GAP-T5-16: the copy deck's literals need plural forms; the app rewords them ("Approvals from here: 6").
     test('L0 reason is the copy deck\'s "Approved here 6 times"', () {
       final s = signalFor(_request('192.0.2.50'), _sixApprovals());
       expect(bandCopy(_en, s, _now, locale).reason, 'Approved here 6 times');
       expect(bandCopy(_ru, s, _now, const Locale('ru')).reason,
           'Одобряли отсюда 6 раз');
-    }, skip: true);
+    });
 
     test('L1: New IP, first sign-in from this IP', () {
       final s = signalFor(_request('203.0.113.42'), _sixApprovals());
@@ -390,7 +390,7 @@ void main() {
       expect(
           label(s, left),
           'Caution. New IP. First sign-in from this IP. '
-          '${_en.bandTimeLeftA11y(4, 32)}.');
+          '4 minutes 32 seconds left.');
     });
 
     test('L2 starts with "Warning"', () {
@@ -401,7 +401,7 @@ void main() {
       expect(
           label(s, const Duration(seconds: 48)),
           'Warning. Denied here before. You denied it today at 09:40. '
-          '${_en.bandTimeLeftA11y(0, 48)}.');
+          '48 seconds left.');
     });
 
     test('L0 has no alarm word', () {
@@ -410,7 +410,7 @@ void main() {
       expect(text, startsWith('Seen before. '));
       expect(text, isNot(contains(_en.bandA11yCaution)));
       expect(text, isNot(contains(_en.bandA11yWarning)));
-      expect(text, endsWith('${_en.bandTimeLeftA11y(3, 5)}.'));
+      expect(text, endsWith('3 minutes 5 seconds left.'));
     });
 
     test('an unknown IP is a caution with its own reason', () {
@@ -424,14 +424,13 @@ void main() {
       expect(label(s, null), 'Caution. New IP. First sign-in from this IP.');
     });
 
-    // GAP-T5-16: §5.1 spells the VoiceOver time out ("4 minutes 32 seconds left"); the app says "4 min 32 s left".
     test('the time left is spelled out as in §5.1', () {
       final s = signalFor(_request('203.0.113.42'), const []);
       expect(
           label(s, left),
           'Caution. New IP. First sign-in from this IP. '
           '4 minutes 32 seconds left.');
-    }, skip: true);
+    });
   });
 
   group('biometricKindFor (R12, RD-15)', () {
@@ -588,6 +587,27 @@ void main() {
           'На связи · vault.example.com · 12 с назад');
       expect(_ru.reqOffline(agoText(_ru, t2m, _now)),
           'Нет связи · проверено 2 мин назад');
+    });
+  });
+
+  group('demo data (§7, B03, B04, B09)', () {
+    test(
+        'every date follows the demo clock: the weekly line holds on any '
+        'day, 192.0.2.50 has 6 approvals, History shows the four of §7', () {
+      final now = demoNow();
+      final history = demoHistoryEntries();
+      final week = weeklyStats(history, now);
+      expect((week.approved, week.denied, week.expired), (2, 1, 1));
+      expect(ipTrustFor('192.0.2.50', history).approvals, 6);
+      expect(bandCopy(_en, signalForIp('192.0.2.50', history), now,
+              const Locale('en'))
+          .reason, 'Approved here 6 times');
+      // The earlier approvals are older than what History keeps.
+      final from = now.subtract(HistoryNotifier.retention);
+      expect([
+        for (final e in history)
+          if (e.respondedAt.isAfter(from)) e.requestId
+      ], ['demo-h-1', 'demo-h-2', 'demo-h-3', 'demo-h-4']);
     });
   });
 }

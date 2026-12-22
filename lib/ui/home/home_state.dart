@@ -2,7 +2,7 @@
 // each with its own stack of pages. The state lives above the layout switch,
 // so fold, unfold and rotation only change how the same stack is drawn
 // ("the right page wins", §8.2).
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app.dart' show isLockedProvider;
@@ -230,3 +230,35 @@ final homeNavProvider = StateNotifierProvider<HomeNavNotifier, HomeNav>((ref) {
 /// taken once: the shell clears it when it got there.
 final demoStartTabProvider =
     StateProvider<DemoStartTab?>((ref) => demoStartTab);
+
+/// Marks a [HomeShell] that the lock put on screen (lib/widgets/unlock_shell
+/// .dart): its mount is an open event of DESIGN.md §8.1 — a cold start, an
+/// unlock or a resume — so with exactly one request waiting it opens that
+/// request's Verify. A shell mounted any other way (tests, previews) is not
+/// an open event. Arrival never navigates (RD-49).
+class HomeOpenEvent extends InheritedWidget {
+  const HomeOpenEvent({super.key, required super.child});
+
+  /// Whether [context] sits under the lock's open event.
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<HomeOpenEvent>() != null;
+
+  @override
+  bool updateShouldNotify(HomeOpenEvent oldWidget) => false;
+}
+
+/// When the requests the signed-in shell last saw run out (local clock,
+/// [requestClockProvider]), one entry per waiting request — no request
+/// data. The lock counts the ones still in their window (RD-60a) without
+/// building the requests notifier: nothing is fetched, polled or connected
+/// while locked (GAP-T7-1). Empty until the shell has seen a list; reset on
+/// every account change.
+final lastPendingExpiriesProvider = StateProvider<List<DateTime>>((ref) {
+  ref.watch(sessionProvider.select((s) => s.valueOrNull?.email));
+  return const [];
+}, dependencies: [sessionProvider]);
+
+/// The device owner's check (Touch ID or passcode) is on screen for turning
+/// a protection off (Settings, §8.3): the shell shows the Touch ID cue
+/// (§5.24) meanwhile.
+final ownerCheckPendingProvider = StateProvider<bool>((_) => false);

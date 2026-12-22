@@ -134,7 +134,8 @@ class _Shell {
 }
 
 /// The App on an iPhone window, signed in and unlocked, with [requests]
-/// waiting (default: one, `r1`) and [history] answered.
+/// waiting (default: two, `r1` and `r2`: with exactly one, §8.1 opens its
+/// Verify on every open event) and [history] answered.
 Future<_Shell> _pumpShellApp(
   WidgetTester tester, {
   List<AuthRequest>? requests,
@@ -149,7 +150,8 @@ Future<_Shell> _pumpShellApp(
   _resetLifecycleOnTearDown(tester);
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   mockPrivacyChannel(tester);
-  final spy = SpyRequests(requests ?? [pendingRequest('r1')]);
+  final spy = SpyRequests(requests ??
+      [pendingRequest('r1'), pendingRequest('r2', ip: '192.0.2.50')]);
   final bio = UiBio();
   final h = await Harness.create(prefs: prefs, overrides: [
     biometricServiceProvider.overrideWithValue(bio),
@@ -184,9 +186,13 @@ Future<void> _openSettings(WidgetTester tester) async {
 
 Future<void> _scrollSettingsTo(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(target, 200,
-      scrollable: find.descendant(
-          of: find.byType(SettingsRootView),
-          matching: find.byType(Scrollable)));
+      // On Stand / Desk the list is two scroll views, above and below the
+      // fold band (R8); Log out is in the lower one.
+      scrollable: find
+          .descendant(
+              of: find.byType(SettingsRootView),
+              matching: find.byType(Scrollable))
+          .last);
   await tester.pump();
 }
 
@@ -213,7 +219,7 @@ typedef _Overlay = ({
 final List<_Overlay> _overlays = [
   (
     name: 'the "Log out?" action sheet',
-    requests: 1,
+    requests: 2,
     open: (tester, shell) async {
       await _openSettings(tester);
       await _scrollSettingsTo(tester, byId('btn_logout'));
@@ -226,7 +232,7 @@ final List<_Overlay> _overlays = [
   ),
   (
     name: 'the "Approve without …?" alert',
-    requests: 1,
+    requests: 2,
     open: (tester, shell) async {
       await _openSettings(tester);
       await tester.tap(byId('setting_approve_biometric'));
@@ -250,7 +256,7 @@ final List<_Overlay> _overlays = [
   ),
   (
     name: 'the History ⋯ menu',
-    requests: 1,
+    requests: 2,
     open: (tester, shell) async {
       await tester.tap(byId('btn_all_history'));
       await _settle(tester);
@@ -264,7 +270,7 @@ final List<_Overlay> _overlays = [
   ),
   (
     name: 'the "Clear history?" action sheet',
-    requests: 1,
+    requests: 2,
     open: (tester, shell) async {
       await tester.tap(byId('btn_all_history'));
       await _settle(tester);
@@ -279,7 +285,8 @@ final List<_Overlay> _overlays = [
   ),
   (
     name: 'the Deny follow-up sheet',
-    requests: 1,
+    // Three: one denied leaves two, so the unlock stays on Requests (§8.1).
+    requests: 3,
     open: (tester, shell) async {
       await _denyFirst(tester, shell);
       return byId('btn_deny_follow_yes');
@@ -289,7 +296,8 @@ final List<_Overlay> _overlays = [
   ),
   (
     name: '"Secure your account"',
-    requests: 1,
+    // Three: one denied leaves two, so the unlock stays on Requests (§8.1).
+    requests: 3,
     open: (tester, shell) async {
       await _denyFirst(tester, shell);
       await tester.tap(byId('btn_deny_follow_yes'));
@@ -540,7 +548,6 @@ void main() {
       }
     }
 
-    // GAP-T7-9: HomeShell keeps the HomeNavNotifier it read in initState; homeNavProvider is rebuilt when the lock flag flips, so after a soft lock that never reached a frame the shell navigates on a disposed notifier (tabs and rows are dead; an assertion in debug).
     testWidgets(
         'back inside the lock timeout before a frame was drawn: the shell '
         'still navigates', (tester) async {
@@ -570,6 +577,6 @@ void main() {
       expect(shell.nav.top, const VerifyPage('r1'));
       expect(find.byType(VerifyView), findsOneWidget);
       await _finish(tester, shell);
-    }, skip: true);
+    });
   });
 }

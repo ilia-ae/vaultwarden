@@ -519,6 +519,38 @@ void main() {
       h.dispose();
     });
 
+    // §8.3 Auto-lock "Never ▲": the mark warns about the choice, chosen or
+    // not, and keeps its place when the row is chosen.
+    testWidgets('option: weakened mark before the checkmark slot', (t) async {
+      final h = t.ensureSemantics();
+      Future<void> pump(bool chosen) => t.pumpWidget(host(Column(children: [
+            OptionRow(
+                label: 'Never',
+                chosen: chosen,
+                weakened: true,
+                weakenedLabel: 'Weakens security',
+                onTap: () {}),
+          ])));
+      Finder mark() => find.byWidgetPredicate(
+          (w) => w is Glyph && w.glyph == AppGlyph.triangleExclamation);
+      await pump(false);
+      expect(mark(), findsOneWidget);
+      expect(t.widget<Glyph>(mark()).size, 14);
+      expect(t.widget<Glyph>(mark()).color, dark.caution);
+      final at = t.getRect(mark());
+      expect(t.getSemantics(find.byType(OptionRow)),
+          isSemantics(label: 'Never, Weakens security', isSelected: false));
+      await pump(true);
+      expect(t.getRect(mark()), at);
+      final check = find.byWidgetPredicate(
+          (w) => w is Glyph && w.glyph == AppGlyph.checkmark);
+      expect(t.getRect(check).left, greaterThan(at.right));
+      // A plain option has no mark.
+      await t.pumpWidget(host(OptionRow(label: '1 min', chosen: true)));
+      expect(mark(), findsNothing);
+      h.dispose();
+    });
+
     testWidgets('nav row: chevron, or arrow.up.right for external links',
         (t) async {
       await t.pumpWidget(host(Column(children: [

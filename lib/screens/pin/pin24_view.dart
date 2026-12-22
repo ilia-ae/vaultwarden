@@ -5,27 +5,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../demo_runtime.dart';
-import '../../glass.dart' show appSpring;
 import '../../l10n/app_localizations.dart';
 import '../../pin_tools/bip39.dart';
-import '../../pin_tools/ledger_pin24.dart' show kCharsets, kPinMask;
+import '../../pin_tools/ledger_pin24.dart' show kPasswordMaxSize, kPinMask;
 import '../../services/privacy_service.dart';
-import '../../widgets/control_id.dart';
-import '../../widgets/option_pills.dart';
+import '../../theme/ds.dart';
+import '../../theme/ds_pin.dart';
+import '../../ui/kit/controls.dart';
+import '../../ui/kit/rows.dart' hide ltrIsolate;
+import '../../ui/kit/signal.dart' show BannerKind;
+import '../../ui/pin/pin_kit.dart';
 import 'nickname_backup.dart';
 import 'nickname_backup_picker.dart';
 import 'pin24_engine.dart';
+import 'pin24_import_sheet.dart';
+import 'pin24_learn.dart';
+import 'pin24_parts.dart';
 import 'pin24_selftest_hook.dart';
+import 'pin24_word_cells.dart';
 import 'pin_prefs.dart';
 import 'pin_session.dart';
-import 'pin_columns.dart';
-import 'pin_viewport.dart';
 import 'pin_widgets.dart';
-import '../../theme/app_tokens.dart';
 
-/// Placeholder of the seed field: a few masked words, short enough for one
-/// line on a 360 pt phone (LTR and RTL) without an ellipsis.
-const _seedPlaceholder = '•••• •••• •••• ••••';
+export 'pin24_import_sheet.dart' show pin24ChooserMaxHeight;
 
 /// Derivation waits this long after the last edit.
 const _debounceDelay = Duration(milliseconds: 250);
@@ -33,15 +35,14 @@ const _debounceDelay = Duration(milliseconds: 250);
 /// Copied results leave the clipboard after this long.
 const _copyTtl = Duration(seconds: 60);
 
-/// The height of the nickname-backup chooser's list: half the window, but
-/// at least 240 pt (three rows stay visible on a short window: the iPhone
-/// Duo's outer display in landscape, 678 × 466) and at most 480 (iPad).
-/// Every iPhone in portrait gets exactly half its height, as before.
-double pin24ChooserMaxHeight(Size window) =>
-    (window.height * 0.5).clamp(240.0, 480.0);
-
 /// Ledger PIN 24: recovery-only reimplementation of the Ledger Passwords app
 /// (BIP39 seed + nickname → the PIN or password the device would type).
+///
+/// The page (DESIGN.md §9 B13) is one [PinToolLayout]: the "Recovery only"
+/// banner, the result plate (hidden by default, Show / Copy), 1 · Seed
+/// phrase (long secure field, word cells, passphrase), 2 · Service (the
+/// nickname, "From backup"), 3 · Mode (PIN · Password, length, full
+/// password or the five charsets), the wipe rows and LEARN.
 ///
 /// Secrets live only in this widget's state and in the section's
 /// [PinSeedCache]; they are cleared on every [PinSession] wipe and when the
@@ -84,6 +85,9 @@ class _Pin24Output {
   final int paddedZeros;
   final String? password;
   final String? errorCode;
+
+  /// What the plate shows and copies: the PIN or the password.
+  String? get value => mode == Pin24Mode.pin ? pin : password;
 }
 
 class _Pin24ViewState extends ConsumerState<Pin24View> {
@@ -116,15 +120,24 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   bool _importing = false;
   NicknameBackupError? _importError;
 
+  /// Fires whenever the import sheet may show something new.
+  final _importChanges = ValueNotifier<int>(0);
+
   /// The nickname last filled in from the list: while the field still holds
   /// exactly that, another entry may replace it without asking (nothing the
   /// user typed is lost).
   String? _nicknameFromList;
 
-  // Reveal toggles: off on every visit and after every wipe.
+  // Reveal toggles (R11: one at a time, off on every visit and wipe).
   bool _showWords = false;
-  bool _revealPin = false;
+  bool _ppRevealed = false;
+  bool _revealResult = false;
   bool _showFull = false;
+
+  /// The plate's meta reads "Copied · clears in 60 s" until the copy
+  /// expires (or the inputs change).
+  bool _copied = false;
+  Timer? _copiedTimer;
 
   /// Unpaired surrogates were dropped from the nickname.
   bool _nicknameSanitized = false;
@@ -150,7 +163,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
 
   bool _checkRunning = false;
   String? _checkText;
-  PinNoticeKind _checkKind = PinNoticeKind.info;
+  bool _checkOk = false;
 
   @override
   void initState() {
@@ -178,8 +191,8 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
           alignment: 0.15,
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 400),
-          curve: appSpring,
+              : DsMotion.unfold,
+          curve: DsPinMotion.spring,
         ));
       });
     }
@@ -205,6 +218,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _copiedTimer?.cancel();
     _generation++;
     _wipeEpoch++;
     _session.wipes.removeListener(_onWipe);
@@ -218,6 +232,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     _seedCtrl.dispose();
     _ppCtrl.dispose();
     _nickCtrl.dispose();
+    _importChanges.dispose();
     // Never let iOS/Android offer to save what was typed as a password.
     TextInput.finishAutofillContext(shouldSave: false);
     super.dispose();
@@ -241,6 +256,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     final event = _session.wipes.value;
     if (event == null || !mounted) return;
     _debounce?.cancel();
+    _copiedTimer?.cancel();
     _generation++;
     _wipeEpoch++;
     _seedCtrl.clear();
@@ -262,34 +278,38 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       }
       _analysis = analyzeSeedText('');
       _showWords = false;
-      _revealPin = false;
+      _ppRevealed = false;
+      _revealResult = false;
       _showFull = false;
+      _copied = false;
       _busy = false;
       _output = null;
       _checkText = null;
     });
+    _importChanges.value++;
   }
 
   Future<void> _confirmWipeAll() async {
     final l = AppLocalizations.of(context)!;
+    _session.touch();
     final confirmed = await confirmPinAction(
       context: context,
       session: _session,
       tone: PinDialogTone.destructive,
       title: l.pin24WipeAllTitle,
       body: l.pin24WipeAllBody,
-      confirmLabel: l.pin24WipeAllConfirm,
+      confirmLabel: l.pin24WipeEverything,
       confirmId: 'pin24_wipe_all_confirm',
       cancelId: 'pin24_wipe_all_cancel',
     );
     if (confirmed && mounted) {
-      HapticFeedback.mediumImpact();
+      unawaited(HapticFeedback.mediumImpact());
       _session.wipe(reason: PinWipeReason.user);
     }
   }
 
   void _wipeSeed() {
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     _session.wipe(scope: PinWipeScope.seed, reason: PinWipeReason.user);
   }
 
@@ -302,7 +322,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     }
     final completed = autoAcceptSeedEdit(_lastSeedText, text);
     if (completed != null) {
-      HapticFeedback.selectionClick();
+      unawaited(HapticFeedback.selectionClick());
       _setSeedText(completed);
       return;
     }
@@ -327,7 +347,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       _analysis.hasText && !_analysis.endsInsideWord;
 
   void _acceptWord(int index, String word) {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     _setSeedText(replaceSeedWord(
       _analysis.words,
       index,
@@ -337,12 +357,12 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   }
 
   void _confirmPendingWord() {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     _setSeedText('${_seedCtrl.text} ');
   }
 
   void _splitGluedWords() {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     final words = <String>[];
     for (var i = 0; i < _analysis.words.length; i++) {
       words.addAll(_analysis.uniqueSplits[i] ?? [_analysis.words[i]]);
@@ -369,25 +389,33 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     if (mounted) _session.markPasted();
   }
 
+  void _toggle(void Function() change) {
+    _session.touch();
+    unawaited(HapticFeedback.selectionClick());
+    setState(change);
+  }
+
   void _backToReturnTool() {
     final to = _returnTo;
     if (to == null) return;
     _session.touch();
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     _session.returnTo = null;
-    ref.read(pinToolProvider.notifier).state = to;
+    PinPlace.maybeOf(context)?.openTool(to, confirm: false);
   }
 
   void _setMode(Pin24Mode mode) {
     _session.touch();
     _rawMask = null;
-    // Every tap on Password restores the device defaults, so separators or
-    // specials switched on earlier never surprise the user.
+    // Every switch to Password restores the device defaults, so separators
+    // or specials switched on earlier never surprise the user.
     if (mode == Pin24Mode.password) {
       _charsets = {...kPin24DefaultCharsets};
       unawaited(_prefs.setPin24Charsets(_charsets));
     }
     _mode = mode;
+    // Another kind of value: hidden again until asked for.
+    _revealResult = false;
     unawaited(_prefs.setPin24Mode(mode));
     _inputsChanged();
   }
@@ -397,6 +425,22 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     _length = clampPin24Length(length);
     unawaited(_prefs.setPin24Length(_length));
     _inputsChanged();
+  }
+
+  Future<void> _pickLength() async {
+    final l = AppLocalizations.of(context)!;
+    _session.touch();
+    final chosen = await showPinPicker<int>(
+      context: context,
+      session: _session,
+      title: l.pin24Length,
+      selected: _length,
+      choices: [
+        for (var n = kPin24MinLength; n <= kPin24MaxLength; n++)
+          PinChoice(n, l.pin24LengthDigits(n), identifier: 'pin24_len_$n'),
+      ],
+    );
+    if (chosen != null && mounted && chosen != _length) _setLength(chosen);
   }
 
   void _toggleCharset(Pin24Charset charset) {
@@ -410,12 +454,20 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   }
 
   Future<void> _acknowledge() async {
-    HapticFeedback.lightImpact();
+    unawaited(HapticFeedback.lightImpact());
+    _session.touch();
     await _prefs.setPin24BannerAcknowledged();
     if (mounted) setState(() => _acknowledged = true);
   }
 
   // ── Nickname list (Ledger Passwords backup) ──
+
+  Pin24ImportState _importState() => Pin24ImportState(
+        backup: _session.nicknameBackup,
+        canImport: _canImport,
+        importing: _importing,
+        error: _importError,
+      );
 
   Future<void> _importFile() async {
     if (!_canImport || _importing) return;
@@ -425,6 +477,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       _importing = true;
       _importError = null;
     });
+    _importChanges.value++;
     NicknameBackup? backup;
     NicknameBackupError? error;
     try {
@@ -443,15 +496,17 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       _importError = error;
       if (backup != null) _session.nicknameBackup = backup;
     });
+    _importChanges.value++;
   }
 
   void _forgetList() {
     _session.touch();
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       _session.nicknameBackup = null;
       _importError = null;
     });
+    _importChanges.value++;
   }
 
   /// Short description of an entry's charsets: the toggle labels when the
@@ -465,64 +520,27 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     ].join(' + ');
   }
 
-  Future<void> _chooseFromList() async {
-    final backup = _session.nicknameBackup;
-    if (backup == null) return;
-    _session.touch();
+  /// "From backup": the sheet imports the list (before the seed), shows it
+  /// and returns the chosen entry.
+  Future<void> _openImport() async {
     final l = AppLocalizations.of(context)!;
-    Widget tile(BuildContext context, NicknameBackupEntry e, {int? index}) {
-      final item = ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(e.nickname, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          ltrIsolate(_entryCharsets(l, e.mask)),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        onTap: index == null ? null : () => Navigator.pop(context, e),
-      );
-      return index == null
-          ? item
-          : Semantics(identifier: 'pin24_import_entry_$index', child: item);
-    }
-
-    final entry = await showPinDialog<NicknameBackupEntry>(
+    _session.touch();
+    final entry = await showPin24ImportSheet(
       context: context,
       session: _session,
-      builder: (context) => AlertDialog(
-        title: Text(l.pin24ImportChooseTitle),
-        content: SizedBox(
-          // As wide as the dialog allows (a ListView has no intrinsic
-          // width): the window, cut down by the dialog's own constraints
-          // (≤ kDialogMaxWidth on a tall window, see AppFrame).
-          width: MediaQuery.sizeOf(context).width,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: pin24ChooserMaxHeight(MediaQuery.sizeOf(context)),
-            ),
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: backup.entries.length,
-              // Every row has the same shape: the list is sized without
-              // building all of them.
-              prototypeItem: tile(context, backup.entries.first),
-              itemBuilder: (context, i) =>
-                  tile(context, backup.entries[i], index: i),
-            ),
-          ),
-        ),
-        actions: [
-          ControlId(
-            'pin24_import_choose_cancel',
-            child: TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(l.cancel),
-            ),
-          ),
-        ],
-      ),
+      changes: _importChanges,
+      state: _importState,
+      onImport: () => unawaited(_importFile()),
+      onForget: _forgetList,
+      charsetsOf: (mask) => _entryCharsets(l, mask),
     );
-    if (entry == null || !mounted || _session.nicknameBackup != backup) return;
+    final backup = _session.nicknameBackup;
+    if (entry == null ||
+        !mounted ||
+        backup == null ||
+        !backup.entries.contains(entry)) {
+      return;
+    }
 
     // Never overwrite what the user typed without asking.
     final typed = _nickCtrl.text;
@@ -533,7 +551,6 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         context: context,
         session: _session,
         tone: PinDialogTone.sensitive,
-        icon: Icons.edit_outlined,
         title: l.pin24ImportReplaceTitle,
         body: l.pin24ImportReplaceBody,
         confirmLabel: l.pin24ImportReplaceConfirm,
@@ -555,7 +572,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   /// the matching toggles, or the raw mask when the toggles cannot show it.
   void _applyEntry(NicknameBackupEntry entry) {
     _session.touch();
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     if (_nickCtrl.text != entry.nickname) {
       _nickCtrl.value = TextEditingValue(
         text: entry.nickname,
@@ -565,11 +582,12 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     }
     _nicknameFromList = entry.nickname;
     final toggles = pin24CharsetsForMask(entry.mask);
-    if (entry.mask == kPinMask) {
-      _mode = Pin24Mode.pin;
+    final mode = entry.mask == kPinMask ? Pin24Mode.pin : Pin24Mode.password;
+    if (mode != _mode) _revealResult = false;
+    _mode = mode;
+    if (mode == Pin24Mode.pin) {
       _rawMask = null;
     } else {
-      _mode = Pin24Mode.password;
       _rawMask = toggles == null ? entry.mask : null;
       if (toggles != null) {
         _charsets = toggles;
@@ -582,7 +600,7 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
 
   void _useToggles() {
     _session.touch();
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     _rawMask = null;
     _inputsChanged();
   }
@@ -602,12 +620,14 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
 
   void _inputsChanged() {
     _debounce?.cancel();
+    _copiedTimer?.cancel();
     _generation++;
     final gate = _gate;
     final ready = gate == 0;
     setState(() {
       _output = null;
       _busy = ready;
+      _copied = false;
     });
     final generation = _generation;
     if (ready) {
@@ -725,9 +745,43 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     });
   }
 
+  /// The result on the plate, when there is one to show.
+  _Pin24Output? get _result {
+    final out = _output;
+    if (_gate != 0 || _busy || out == null || out.errorCode != null) {
+      return null;
+    }
+    return out.value == null ? null : out;
+  }
+
   Future<bool> _copy(String value) {
     _session.touch();
     return _privacy.copySensitive(value, ttl: _copyTtl);
+  }
+
+  /// Copy on the plate (and a tap on the value): the clipboard holds it for
+  /// 60 s, and the meta says so meanwhile.
+  Future<void> _copyResult() async {
+    final value = _result?.value;
+    if (value == null) return;
+    unawaited(HapticFeedback.lightImpact());
+    final ok = await _copy(value);
+    if (!mounted) return;
+    if (!ok) {
+      await showPinCopyResult(context, _privacy, ok: false);
+      return;
+    }
+    _copiedTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedTimer = Timer(_copyTtl, () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  Future<void> _copyFull(String full) async {
+    final ok = await _copy(full);
+    if (!mounted) return;
+    await showPinCopyResult(context, _privacy, ok: ok);
   }
 
   Future<void> _runEngineCheck() async {
@@ -749,14 +803,10 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     if (!mounted) return;
     setState(() {
       _checkRunning = false;
-      if (result.ok) {
-        _checkKind = PinNoticeKind.ok;
-        _checkText = l.pin24SelfTestOk(result.passed, result.total);
-      } else {
-        _checkKind = PinNoticeKind.error;
-        _checkText =
-            l.pin24SelfTestFailed(result.total - result.passed, result.total);
-      }
+      _checkOk = result.ok;
+      _checkText = result.ok
+          ? l.pin24SelfTestOk(result.passed, result.total)
+          : l.pin24SelfTestFailed(result.total - result.passed, result.total);
     });
   }
 
@@ -765,103 +815,231 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
-    return PinColumns(
-      children: [
-        _introCard(l),
-        _seedCard(l),
-        _nicknameCard(l),
-        _modeCard(l),
-        PinResultSlot(child: _outputCard(l)),
-        PinSideSlot(child: _threatModelCard(l)),
-        PinSideSlot(child: _cleanupCard(l)),
-      ],
-    );
-  }
-
-  Widget _introCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    final about = [
-      Text(l.pin24Summary, style: theme.textTheme.bodyMedium),
-      const SizedBox(height: 6),
-      PinCaption(l.pin24Bullets),
-      const SizedBox(height: 10),
-      PinCaption(l.pin24Caption),
-    ];
-    return PinCard(
-      children: [
-        Row(
-          children: [
-            Icon(Icons.grid_view_rounded,
-                color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(l.pinToolPin24, style: theme.textTheme.titleLarge),
-            ),
-          ],
+    return PinToolLayout(
+      identifier: 'pin24_view',
+      banners: _banners(l),
+      plate: _plate(l),
+      fields: [_seedBlock(l), _serviceBlock(l)],
+      rest: [_modeBlock(l), _wipeBlock(l)],
+      learn: [
+        PinLearnRow(
+          label: l.pin24ThreatTitle,
+          identifier: 'pin24_threat_model',
+          onTap: () => showPin24ThreatModel(context, _session),
         ),
-        const SizedBox(height: 8),
-        // Before "I understand": everything. After: the banner stays (it is
-        // shown every time), the description folds away so the seed field
-        // is close to the top.
-        if (!_acknowledged) ...[
-          ...about,
-          const SizedBox(height: 12),
-        ],
-        PinBanner(child: Text(l.pin24Banner)),
-        if (_acknowledged)
-          PinDisclosure(
-            title: l.pin24AboutTitle,
-            identifier: 'pin24_about',
-            children: about,
-          )
-        else ...[
-          const SizedBox(height: 12),
-          Semantics(
-            identifier: 'pin24_ack',
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: _acknowledge,
-              icon: const Icon(Icons.check),
-              label: Text(l.pin24Acknowledge),
-            ),
-          ),
-        ],
+        PinLearnRow(
+          label: l.pin24AboutTitle,
+          identifier: 'pin24_about',
+          onTap: () => showPin24About(context, _session),
+        ),
+        Pin24CheckRow(
+          label: l.pin24SelfTest,
+          running: _checkRunning,
+          result: _checkText,
+          ok: _checkOk,
+          onTap: _runEngineCheck,
+        ),
       ],
     );
   }
 
-  Widget _seedCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    final a = _analysis;
-    return PinCard(
-      title: l.pin24SectionSeed,
-      children: [
-        if (_returnTo == PinTool.yubikey) ...[
-          Semantics(
-            identifier: 'pin24_from_yk',
-            child: PinNotice(
-              l.pin24FromYubikey,
-              action: Semantics(
-                identifier: 'pin24_back_to_yk',
-                child: FilledButton.tonalIcon(
-                  onPressed: _backToReturnTool,
-                  icon: const Icon(Icons.vpn_key_outlined, size: 18),
-                  label: Text(l.pin24BackToYubikey),
+  // Banners: "Recovery only" (first run: Why + I understand), the way back
+  // to YubiKey, a seed kept from an earlier visit.
+  List<Widget> _banners(AppLocalizations l) {
+    final cache = _session.seed;
+    final why = Pin24BannerAction(
+      label: l.pin24Why,
+      semanticLabel: l.pin24WhyTitle,
+      identifier: 'pin24_why',
+      onPressed: () {
+        _session.touch();
+        showPin24Why(context, _session);
+      },
+    );
+    return [
+      Semantics(
+        identifier: 'pin24_banner',
+        container: true,
+        explicitChildNodes: true,
+        child: Pin24Banner(
+          text: l.pin24BannerShort,
+          trailing: _acknowledged ? why : null,
+          actions: _acknowledged
+              ? const []
+              : [
+                  why,
+                  DsButton.inline(
+                    label: l.pin24Acknowledge,
+                    onBanner: true,
+                    semanticsIdentifier: 'pin24_ack',
+                    onPressed: _acknowledge,
+                  ),
+                ],
+        ),
+      ),
+      if (_returnTo == PinTool.yubikey)
+        Semantics(
+          identifier: 'pin24_from_yk',
+          container: true,
+          explicitChildNodes: true,
+          child: Pin24Banner(
+            kind: BannerKind.info,
+            text: l.pin24FromYubikeyShort,
+            actions: [
+              DsButton.inline(
+                label: l.pin24BackToYubikey,
+                glyph: AppGlyph.usbkey,
+                onBanner: true,
+                semanticsIdentifier: 'pin24_back_to_yk',
+                onPressed: _backToReturnTool,
+              ),
+            ],
+          ),
+        ),
+      // The seed of an earlier visit (the field no longer holds it): the
+      // area leaves this banner to PIN 24.
+      if (cache.hasSeed && !_analysis.validation.isValid)
+        Semantics(
+          identifier: 'pin24_seed_in_memory',
+          container: true,
+          explicitChildNodes: true,
+          child: Pin24Banner(
+            kind: BannerKind.info,
+            text: l.pinSeedInMemory(cache.wordCount),
+            actions: [
+              DsButton.inline(
+                label: l.pin24WipeSeed,
+                onBanner: true,
+                semanticsIdentifier: 'pin_wipe_cached_seed',
+                onPressed: _wipeSeed,
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  // The plate (§5.26): "PIN · 8 digits" / "Password · 20 characters",
+  // hidden by default; Show / Hide and Copy; the padding warning under it.
+  Widget _plate(AppLocalizations l) {
+    final pinMode = _mode == Pin24Mode.pin;
+    final result = _result;
+    final out = _output;
+    final dir = Directionality.of(context);
+    final Widget value;
+    if (result != null) {
+      value = Pin24ResultValue(
+        value: result.value!,
+        password: result.mode == Pin24Mode.password,
+        hidden: !_revealResult,
+        onTap: _copyResult,
+      );
+    } else if (_gate != 0) {
+      value = Pin24PlateMessage(
+        direction: dir,
+        text: switch (_gate) {
+          1 => l.pin24EmptyPhrase,
+          2 => l.pin24EmptyNickname,
+          _ => l.pin24EmptyCharsets,
+        },
+      );
+    } else if (_busy || out == null) {
+      value = Pin24PlateMessage(direction: dir, text: l.pin24Deriving, busy: true);
+    } else {
+      value = Pin24PlateMessage(
+        direction: dir,
+        child: PinNotice(_errorText(l, out), kind: PinNoticeKind.error),
+      );
+    }
+    final plate = PinPlate(
+      caption: pinMode
+          ? l.pin24PlatePin(_length)
+          : l.pin24PlatePassword(result?.value?.length ?? kPasswordMaxSize),
+      status: result != null && !_revealResult
+          ? PinPlate.hiddenStatus(context)
+          : null,
+      value: value,
+      identifier: result != null ? 'pin24_output' : null,
+      semanticLabel: result == null ? null : _valueSemantics(l, result),
+      actions: result == null
+          ? const []
+          : [
+              // Older id of the reveal (Maestro, tests) kept around it.
+              Semantics(
+                identifier: 'pin24_reveal_pin',
+                container: true,
+                child: DsButton.inline(
+                  label: _revealResult ? l.pinHide : l.pinShow,
+                  semanticLabel: switch ((pinMode, _revealResult)) {
+                    (true, false) => l.pin24ShowPin,
+                    (true, true) => l.pin24HidePin,
+                    (false, false) => l.pin24ShowPassword,
+                    (false, true) => l.pin24HidePassword,
+                  },
+                  semanticsIdentifier: 'pin_result_show',
+                  onPressed: () => _toggle(() => _revealResult = !_revealResult),
                 ),
               ),
-            ),
+              DsButton.inline(
+                label: l.pinCopy,
+                semanticLabel: pinMode ? l.pin24CopyPin : l.pin24CopyPassword,
+                semanticsIdentifier: 'pin_result_copy',
+                onPressed: _copyResult,
+              ),
+            ],
+      meta: result == null
+          ? null
+          : (_copied ? l.pinCopiedClears : l.pinCopyClearsNote),
+    );
+    if (result == null || result.paddedZeros == 0) return plate;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        plate,
+        const SizedBox(height: DsPinSize.inner),
+        Semantics(
+          identifier: 'pin24_padding_warning',
+          container: true,
+          child: PinNotice(
+            l.pin24PaddingWarning(result.digitsInOutput, result.paddedZeros),
+            kind: PinNoticeKind.warning,
           ),
-          const SizedBox(height: 6),
-        ],
-        PinCaption(l.pin24SeedLabel),
-        if (!_acknowledged) ...[
-          const SizedBox(height: 6),
-          Semantics(
-            identifier: 'pin24_ack_required',
-            child: PinNotice(l.pin24AckRequired),
-          ),
-        ],
-        const SizedBox(height: 8),
+        ),
+      ],
+    );
+  }
+
+  /// Read instead of the value: never the value while it is hidden; the
+  /// characters one by one once shown.
+  String _valueSemantics(AppLocalizations l, _Pin24Output out) {
+    final value = out.value!;
+    final name = out.mode == Pin24Mode.pin
+        ? l.pin24PinSemantics(value.length)
+        : l.pin24PasswordSemantics(value.length);
+    if (!_revealResult) return '$name, ${l.pinHiddenChip}';
+    return '$name: ${ltrIsolate(value.split('').join(' '))}';
+  }
+
+  String _errorText(AppLocalizations l, _Pin24Output out) =>
+      switch (pin24ErrorKind(out.errorCode!)) {
+        Pin24ErrorKind.bip39Invalid => l.pin24ErrorBip39,
+        Pin24ErrorKind.passphraseNotUtf8 => l.pin24ErrorPassphraseUtf8,
+        Pin24ErrorKind.nicknameEmpty => l.pin24EmptyNickname,
+        Pin24ErrorKind.nicknameNotUtf8 => l.pin24ErrorNicknameUtf8,
+        Pin24ErrorKind.bip32Invalid => l.pin24ErrorBip32,
+        Pin24ErrorKind.generic => out.mode == Pin24Mode.pin
+            ? l.pin24ErrorGeneric
+            : l.pin24ErrorGenericShort,
+      };
+
+  // 1 · Seed phrase: the long secure field (an eye shows the words in the
+  // cells, never in the field), the cells, what is wrong, the passphrase.
+  Widget _seedBlock(AppLocalizations l) {
+    final a = _analysis;
+    return PinBlock(
+      title: l.pin24SectionSeed,
+      trailing: _seedStatus(l),
+      children: [
         KeyedSubtree(
           key: _seedFieldKey,
           child: PinSecretField(
@@ -870,182 +1048,88 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
             wipeGeneration: _seedFieldGen,
             enabled: _acknowledged,
             textDirection: TextDirection.ltr,
-            hintText: _seedPlaceholder,
-            helperText: l.pin24SeedHelp,
+            labelText: l.pin24SeedName,
+            hintText: l.pin24SeedPlaceholder,
+            helperText: _acknowledged ? l.pin24AutoCompleteHint : null,
+            mask: _seedMask,
+            minHeight: DsPin24Size.seedField,
+            suffixIcon: PinEyeToggle(
+              shown: _showWords,
+              identifier: 'pin24_show_words',
+              showLabel: l.pin24ShowWordsEye,
+              hideLabel: l.pin24HideWordsEye,
+              onPressed: _acknowledged
+                  ? () => _toggle(() => _showWords = !_showWords)
+                  : null,
+            ),
             onChanged: _onSeedChanged,
             onPasted: _onMenuPaste,
             normalizePaste: normalizePastedSeed,
           ),
         ),
-        const SizedBox(height: 4),
-        Semantics(
-          identifier: 'pin24_autocomplete_hint',
-          child: PinCaption(l.pin24AutoCompleteHint),
-        ),
-        PinClipboardReminder(
-          session: _session,
-          identifier: 'pin24_clear_clipboard',
-        ),
-        const SizedBox(height: 4),
-        PinSwitchRow(
-          identifier: 'pin24_show_words',
-          icon: Icons.visibility_outlined,
-          label: l.pin24ShowWords,
-          caption: l.pin24ShowWordsHelp,
-          value: _showWords,
-          onChanged: (v) {
-            _session.touch();
-            setState(() => _showWords = v);
-          },
-        ),
-        const SizedBox(height: 6),
-        PinWordCells(
-          words: a.words,
-          states: a.states,
-          target: a.target,
-          reveal: _showWords,
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(l.pin24WordsMetric, style: theme.textTheme.labelLarge),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Text(
-                l.pin24WordsCounter(a.words.length, a.target),
-                style: pinMono(context, size: pinType(context).subhead),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
+        if (!_acknowledged)
+          Semantics(
+            identifier: 'pin24_ack_required',
+            container: true,
+            child: PinNotice(l.pin24AckRequired),
+          ),
+        if (a.hasText)
+          PinWordCells(
+            words: a.words,
+            states: a.states,
+            target: a.target,
+            reveal: _showWords,
+          ),
         ..._seedFeedback(l),
-        const SizedBox(height: 4),
-        PinDisclosure(
-          title: l.pin24PassphraseTitle,
-          identifier: 'pin24_passphrase_section',
-          initiallyExpanded: _ppCtrl.text.isNotEmpty,
-          // A passphrase changes every result: say so while folded away.
-          badge: _ppCtrl.text.isNotEmpty ? l.pin24PassphraseSet : null,
-          children: [
-            PinSecretField(
-              controller: _ppCtrl,
-              identifier: 'pin24_passphrase',
-              wipeGeneration: _seedFieldGen,
-              enabled: _acknowledged,
-              labelText: l.pin24PassphraseLabel,
-              onChanged: _onPassphraseChanged,
-              onPasted: _onMenuPaste,
-            ),
-            const SizedBox(height: 8),
-            PinCaption(l.pin24PassphraseCaption),
-            if (hasEdgeWhitespace(_ppCtrl.text)) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Semantics(
-                  identifier: 'pin24_passphrase_whitespace',
-                  child: PinWarningChip(l.pin24PassphraseWhitespace),
-                ),
-              ),
-            ],
-          ],
-        ),
-        ..._seedKeptHint(l),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            Semantics(
-              identifier: 'pin24_wipe_seed',
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _wipeSeed,
-                icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-                label: Text(l.pin24WipeSeed),
-              ),
-            ),
-            Semantics(
-              identifier: 'pin24_wipe_all',
-              child: _wipeAllButton(l),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        PinCaption(l.pin24WipeSeedHelp),
+        _passphrase(l),
+        if (_session.seed.hasSeed && a.validation.isValid)
+          Semantics(
+            identifier: 'pin24_seed_kept',
+            container: true,
+            child: Pin24Footnote(l.pin24SeedKeptShort),
+          ),
       ],
     );
   }
 
-  /// The seed cached for the section (the YubiKey tool may use it): a note
-  /// while it matches the field, a Wipe action once the field no longer
-  /// holds it (e.g. back from another tool).
-  List<Widget> _seedKeptHint(AppLocalizations l) {
-    final cache = _session.seed;
-    if (!cache.hasSeed) return const [];
-    if (_analysis.validation.isValid) {
-      return [
-        const SizedBox(height: 6),
-        Semantics(
-          identifier: 'pin24_seed_kept',
-          child: PinCaption(l.pin24SeedKept),
-        ),
-      ];
-    }
-    return [
-      const SizedBox(height: 6),
-      Semantics(
-        identifier: 'pin24_seed_in_memory',
-        child: PinNotice(
-          l.pinSeedInMemory(cache.wordCount),
-          action: Semantics(
-            identifier: 'pin_wipe_cached_seed',
-            child: TextButton.icon(
-              onPressed: _wipeSeed,
-              icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-              label: Text(l.pin24WipeSeed),
-            ),
-          ),
-        ),
-      ),
-    ];
-  }
+  /// The long field's mask: one dot group per word (the cells say which).
+  static String _seedMask(String text) =>
+      List.filled(parseSeedWords(text).words.length, '•••••').join('  ');
 
-  Widget _wipeAllButton(AppLocalizations l) {
-    final cs = Theme.of(context).colorScheme;
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        foregroundColor: cs.error,
-        side: BorderSide(
-            color: cs.error.withValues(
-                alpha: AppTokens.of(context).palette.dangerOutlineAlpha)),
-      ),
-      onPressed: _confirmWipeAll,
-      icon: const Icon(Icons.delete_forever_outlined, size: 18),
-      label: Text(l.pin24WipeAll),
+  /// "24 words ✓" once the phrase is valid, else "3 / 12" while typing.
+  Widget? _seedStatus(AppLocalizations l) {
+    final a = _analysis;
+    if (a.validation.isValid) {
+      return Pin24WordsOk(
+        text: l.pin24WordsOk(a.words.length),
+        semanticLabel: l.pin24StatusOk(a.words.length),
+      );
+    }
+    if (a.words.isEmpty) return null;
+    final ds = Ds.of(context);
+    return Text(
+      ltrIsolate(l.pin24WordsCounter(a.words.length, a.target)),
+      style: ds.text.footnote.copyWith(color: ds.colors.label2),
     );
   }
 
-  /// Status line, invalid/partial/glued/ambiguous notes and suggestions.
+  /// Status, invalid / glued / partial / ambiguous / non-ASCII notes and
+  /// completions, under the cells.
   List<Widget> _seedFeedback(AppLocalizations l) {
     final a = _analysis;
     final out = <Widget>[];
     final v = a.validation;
     if (a.words.isEmpty) {
       if (a.hasText) out.add(PinNotice(l.pin24StatusEmpty));
-    } else {
-      out.add(switch (v.status) {
-        Bip39Status.empty => PinNotice(l.pin24StatusEmpty),
-        Bip39Status.wrongCount => PinNotice(l.pin24StatusCount(v.wordCount)),
-        Bip39Status.notInWordlist => PinNotice(l.pin24StatusWordlist),
-        Bip39Status.badChecksum => PinNotice(l.pin24StatusChecksum),
-        Bip39Status.ok =>
-          PinNotice(l.pin24StatusOk(v.wordCount), kind: PinNoticeKind.ok),
-      });
+    } else if (!v.isValid) {
+      final status = switch (v.status) {
+        Bip39Status.wrongCount => l.pin24StatusCount(v.wordCount),
+        Bip39Status.notInWordlist => l.pin24StatusWordlist,
+        Bip39Status.badChecksum => l.pin24StatusChecksum,
+        Bip39Status.empty => l.pin24StatusEmpty,
+        Bip39Status.ok => null,
+      };
+      if (status != null) out.add(PinNotice(status));
     }
 
     String positions(Iterable<int> zeroBased) =>
@@ -1069,23 +1153,18 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
       out.add(PinNotice(
         l.pin24GluedWords(positions(a.gluedPositions)),
         kind: PinNoticeKind.warning,
+        action: a.uniqueSplits.isEmpty
+            ? null
+            : DsButton.inline(
+                label: l.pin24GluedSplit,
+                semanticsIdentifier: 'pin24_split_glued',
+                onPressed: _splitGluedWords,
+              ),
       ));
-      if (a.uniqueSplits.isNotEmpty) {
-        out.add(Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin24_split_glued',
-            child: TextButton.icon(
-              onPressed: _splitGluedWords,
-              icon: const Icon(Icons.call_split, size: 18),
-              label: Text(l.pin24GluedSplit),
-            ),
-          ),
-        ));
-      }
     }
 
-    // Partial words: completions only while 👁 is on (they reveal prefixes).
+    // Partial words: completions only while the eye is on (they reveal
+    // prefixes).
     final partial = a.parsed.partialPositions;
     if (partial.isNotEmpty) {
       if (!_showWords) {
@@ -1109,25 +1188,23 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     // A complete word that also starts longer words: confirm or keep typing.
     final pending = a.pendingAmbiguousPosition;
     if (pending != null) {
-      out.add(PinNotice(l.pin24AmbiguousWord(pending + 1)));
+      out.add(PinNotice(
+        l.pin24AmbiguousWord(pending + 1),
+        action: _showWords
+            ? null
+            : DsButton.inline(
+                label: l.pin24ConfirmWord(pending + 1),
+                glyph: AppGlyph.checkmark,
+                semanticsIdentifier: 'pin24_confirm_word',
+                onPressed: _confirmPendingWord,
+              ),
+      ));
       if (_showWords) {
         out.add(_suggestionRow(
           l,
           index: pending,
           prefix: a.words[pending],
           options: suggestionsForPrefix(a.words[pending]),
-        ));
-      } else {
-        out.add(Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin24_confirm_word',
-            child: TextButton.icon(
-              onPressed: _confirmPendingWord,
-              icon: const Icon(Icons.check, size: 18),
-              label: Text(l.pin24ConfirmWord(pending + 1)),
-            ),
-          ),
         ));
       }
     }
@@ -1144,38 +1221,86 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
     required String prefix,
     required List<String> options,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 4),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('#${index + 1} “$prefix” →',
-                style: pinMono(context, size: pinType(context).footnote)),
-            if (options.isEmpty) Text(l.pin24NoCompletions),
-            for (final word in options)
-              Semantics(
-                identifier: 'pin24_suggest_${index + 1}_$word',
-                child: ActionChip(
-                  label: Text(word,
-                      style: pinMono(context, size: pinType(context).footnote)),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _acceptWord(index, word),
-                ),
-              ),
-          ],
-        ),
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Wrap(
+        spacing: DsSize.s8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('#${index + 1} “$prefix” →',
+              style: ds.text.monoDataRow.copyWith(color: c.label2)),
+          if (options.isEmpty)
+            Text(l.pin24NoCompletions,
+                style: ds.text.footnote.copyWith(color: c.label2)),
+          for (final word in options)
+            DsButton.inline(
+              label: word,
+              semanticsIdentifier: 'pin24_suggest_${index + 1}_$word',
+              onPressed: () => _acceptWord(index, word),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _nicknameCard(AppLocalizations l) {
+  /// The passphrase ("25th word"), always shown; its own eye (R11, per
+  /// field) reveals it in place and Paste stays the only menu item.
+  Widget _passphrase(AppLocalizations l) {
+    return Semantics(
+      identifier: 'pin24_passphrase_section',
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PinSecretField(
+            controller: _ppCtrl,
+            identifier: 'pin24_passphrase',
+            wipeGeneration: _seedFieldGen,
+            enabled: _acknowledged,
+            obscure: !_ppRevealed,
+            pasteOnlyMenu: true,
+            labelText: l.pin24PassphraseLabel,
+            hintText: l.pin24PassphrasePlaceholder,
+            helperText: l.pin24PassphraseHelpShort,
+            suffixIcon: PinEyeToggle(
+              shown: _ppRevealed,
+              identifier: 'pin24_passphrase_eye',
+              showLabel: l.pin24ShowPassphrase,
+              hideLabel: l.pin24HidePassphrase,
+              onPressed: _acknowledged
+                  ? () => _toggle(() => _ppRevealed = !_ppRevealed)
+                  : null,
+            ),
+            onChanged: _onPassphraseChanged,
+            onPasted: _onMenuPaste,
+          ),
+          if (hasEdgeWhitespace(_ppCtrl.text)) ...[
+            const SizedBox(height: DsPinSize.inner),
+            Semantics(
+              identifier: 'pin24_passphrase_whitespace',
+              container: true,
+              child: PinNotice(l.pin24PassphraseWhitespace,
+                  kind: PinNoticeKind.warning),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 2 · Service: the nickname, "From backup", soft warnings.
+  Widget _serviceBlock(AppLocalizations l) {
     final warnings = NicknameWarnings.of(_nickCtrl.text);
-    return PinCard(
-      title: l.pin24SectionNickname,
+    return PinBlock(
+      title: l.pin24SectionService,
+      trailing: DsButton.text(
+        label: l.pin24FromBackup,
+        semanticsIdentifier: 'pin24_import',
+        onPressed: _openImport,
+      ),
       children: [
         PinSecretField(
           controller: _nickCtrl,
@@ -1183,252 +1308,114 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
           wipeGeneration: _nickFieldGen,
           obscure: false,
           labelText: l.pin24NicknameLabel,
-          hintText: 'visa',
-          helperText: l.pin24NicknameHelp,
+          hintText: 'github',
+          helperText: l.pin24NicknameHelpShort,
           onChanged: _onNicknameChanged,
           onBrokenCharactersRemoved: () => _nicknameSanitized = true,
         ),
-        if (warnings.any || _nicknameSanitized) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (_nicknameSanitized)
-                PinWarningChip(l.pin24NicknameBrokenRemoved),
-              if (warnings.edgeWhitespace)
-                PinWarningChip(l.pin24NicknameWhitespace),
-              if (warnings.nonAscii) PinWarningChip(l.pin24NicknameNonAscii),
-              if (warnings.tooLong)
-                PinWarningChip(l.pin24NicknameTooLong(
-                    warnings.utf8Bytes, kLedgerMaxNicknameBytes)),
-            ],
+        if (_nicknameSanitized)
+          PinNotice(l.pin24NicknameBrokenRemoved, kind: PinNoticeKind.warning),
+        if (warnings.edgeWhitespace)
+          PinNotice(l.pin24NicknameWhitespace, kind: PinNoticeKind.warning),
+        if (warnings.nonAscii)
+          PinNotice(l.pin24NicknameNonAscii, kind: PinNoticeKind.warning),
+        if (warnings.tooLong)
+          PinNotice(
+            l.pin24NicknameTooLong(warnings.utf8Bytes, kLedgerMaxNicknameBytes),
+            kind: PinNoticeKind.warning,
           ),
-        ],
-        const SizedBox(height: 4),
-        _importSection(l),
       ],
     );
   }
 
-  Widget _importSection(AppLocalizations l) {
-    final backup = _session.nicknameBackup;
-    final error = _importError;
-    return PinDisclosure(
-      title: l.pin24ImportTitle,
-      identifier: 'pin24_import',
-      initiallyExpanded: backup != null,
-      children: [
-        PinCaption(l.pin24ImportHelp),
-        const SizedBox(height: 8),
-        if (backup == null) ...[
-          if (!_canImport) ...[
-            Semantics(
-              identifier: 'pin24_import_blocked',
-              child: PinNotice(l.pin24ImportBlocked),
-            ),
-            const SizedBox(height: 6),
-          ],
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              identifier: 'pin24_import_file',
-              enabled: _canImport && !_importing,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                onPressed: _canImport && !_importing ? _importFile : null,
-                icon: _importing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.file_open_outlined, size: 18),
-                label: Text(l.pin24ImportFile),
-              ),
-            ),
-          ),
-        ] else ...[
-          Semantics(
-            identifier: 'pin24_import_loaded',
-            child: PinNotice(
-              l.pin24ImportLoaded(backup.entries.length),
-              kind: PinNoticeKind.ok,
-            ),
-          ),
-          if (backup.skipped > 0)
-            Semantics(
-              identifier: 'pin24_import_skipped',
-              child: PinNotice(
-                l.pin24ImportSkipped(backup.skipped),
-                kind: PinNoticeKind.warning,
-              ),
-            ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Semantics(
-                identifier: 'pin24_import_choose',
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: _chooseFromList,
-                  icon: const Icon(Icons.list_alt_outlined, size: 18),
-                  label: Text(l.pin24ImportChoose),
-                ),
-              ),
-              Semantics(
-                identifier: 'pin24_import_forget',
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                  onPressed: _forgetList,
-                  icon: const Icon(Icons.playlist_remove, size: 18),
-                  label: Text(l.pin24ImportForget),
-                ),
-              ),
-            ],
-          ),
-        ],
-        if (error != null) ...[
-          const SizedBox(height: 6),
-          Semantics(
-            identifier: 'pin24_import_error',
-            child: PinNotice(
-              switch (error) {
-                NicknameBackupError.tooLarge => l.pin24ImportErrorTooLarge,
-                NicknameBackupError.unreadable => l.pin24ImportErrorRead,
-                NicknameBackupError.empty => l.pin24ImportErrorEmpty,
-              },
-              kind: PinNoticeKind.error,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _modeCard(AppLocalizations l) {
-    return PinCard(
+  // 3 · Mode: Output PIN · Password; PIN: length and the full password;
+  // Password: the five charsets (or a backup entry's raw mask).
+  Widget _modeBlock(AppLocalizations l) {
+    final pinMode = _mode == Pin24Mode.pin;
+    final full = _result?.fullPassword;
+    return PinBlock(
       title: l.pin24SectionMode,
+      footer: pinMode ? l.pin24ModePinHelp : l.pin24ModePasswordHelp,
       children: [
-        OptionPills<Pin24Mode>(
-          padding: EdgeInsets.zero,
-          options: [
-            (value: Pin24Mode.pin, label: l.pin24ModePin),
-            (value: Pin24Mode.password, label: l.pin24ModePassword),
-          ],
-          identifiers: const ['pin24_mode_pin', 'pin24_mode_password'],
-          selected: _mode,
-          onSelected: _setMode,
+        Builder(
+          builder: (context) {
+            final pad = PinGroup.rowPadding(context);
+            return PinGroup(children: [
+              Pin24SegmentRow(
+                label: l.pin24Output,
+                control: DsSegmented<Pin24Mode>(
+                  semanticLabel: l.pin24Output,
+                  selected: _mode,
+                  onChanged: _setMode,
+                  segments: [
+                    DsSegment(Pin24Mode.pin, l.pin24OutputPin,
+                        semanticsIdentifier: 'pin24_mode_pin'),
+                    DsSegment(Pin24Mode.password, l.pin24OutputPassword,
+                        semanticsIdentifier: 'pin24_mode_password'),
+                  ],
+                ),
+              ),
+              if (pinMode) ...[
+                ValueRow(
+                  label: l.pin24Length,
+                  value: ltrIsolate('$_length'),
+                  identifier: 'pin24_length',
+                  padding: pad,
+                  onTap: _pickLength,
+                ),
+                SwitchRow(
+                  label: l.pin24ShowFullShort,
+                  value: _showFull,
+                  identifier: 'pin24_show_full',
+                  padding: pad,
+                  onChanged: (v) => _toggle(() => _showFull = v),
+                ),
+                if (_showFull && full != null)
+                  Pin24FullPasswordRow(
+                    password: full,
+                    length: _result!.length,
+                    onCopy: () => _copyFull(full),
+                  ),
+              ] else if (_rawMask == null) ...[
+                for (final c in Pin24Charset.values)
+                  SwitchRow(
+                    label: ltrIsolate(_charsetLabel(l, c)),
+                    value: _charsets.contains(c),
+                    identifier: 'pin24_cs_${c.name}',
+                    padding: pad,
+                    onChanged: (_) => _toggleCharset(c),
+                  ),
+                NavRow(
+                  label: l.pin24SpecialsTitle,
+                  identifier: 'pin24_charset_help',
+                  padding: pad,
+                  onTap: () {
+                    _session.touch();
+                    showPin24Specials(context, _session);
+                  },
+                ),
+              ],
+            ]);
+          },
         ),
-        const SizedBox(height: 8),
-        PinCaption(_mode == Pin24Mode.pin
-            ? l.pin24ModePinHelp
-            : l.pin24ModePasswordHelp),
-        const SizedBox(height: 14),
-        if (_mode == Pin24Mode.pin) ...[
-          SectionHeader(l.pin24Length, padding: EdgeInsets.zero),
-          const SizedBox(height: 6),
-          OptionPills<int>(
-            padding: EdgeInsets.zero,
-            options: [
-              for (final n in kPin24QuickLengths)
-                (value: n, label: l.pin24LengthButton(n)),
-            ],
-            identifiers: [for (final n in kPin24QuickLengths) 'pin24_len_$n'],
-            selected: _length,
-            onSelected: _setLength,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              PinCaption(l.pin24LengthCustom),
-              Semantics(
-                identifier: 'pin24_len_dec',
-                child: IconButton.outlined(
-                  tooltip: l.pin24LengthShorter,
-                  onPressed: _length > kPin24MinLength
-                      ? () => _setLength(_length - 1)
-                      : null,
-                  icon: const Icon(Icons.remove),
-                ),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 44),
-                child: Text(
-                  '$_length',
-                  textAlign: TextAlign.center,
-                  style: pinMono(context, size: pinType(context).emphasis),
-                ),
-              ),
-              Semantics(
-                identifier: 'pin24_len_inc',
-                child: IconButton.outlined(
-                  tooltip: l.pin24LengthLonger,
-                  onPressed: _length < kPin24MaxLength
-                      ? () => _setLength(_length + 1)
-                      : null,
-                  icon: const Icon(Icons.add),
-                ),
-              ),
-            ],
-          ),
-        ] else if (_rawMask != null) ...[
-          SectionHeader(l.pin24Charsets, padding: EdgeInsets.zero),
-          const SizedBox(height: 6),
+        if (!pinMode && _rawMask != null)
           Semantics(
             identifier: 'pin24_raw_mask',
+            container: true,
+            explicitChildNodes: true,
             child: PinNotice(
               l.pin24ImportRawMask(ltrIsolate(
                   '${ledgerCharsetsLabel(_rawMask!)} · 0x${_rawMask!.toRadixString(16).padLeft(2, '0').toUpperCase()}')),
               kind: PinNoticeKind.warning,
-              action: Semantics(
-                identifier: 'pin24_raw_mask_exit',
-                child: TextButton.icon(
-                  onPressed: _useToggles,
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: Text(l.pin24ImportUseToggles),
-                ),
+              action: DsButton.inline(
+                label: l.pin24ImportUseToggles,
+                semanticsIdentifier: 'pin24_raw_mask_exit',
+                onPressed: _useToggles,
               ),
             ),
           ),
-        ] else ...[
-          Row(
-            children: [
-              Expanded(
-                child: SectionHeader(l.pin24Charsets, padding: EdgeInsets.zero),
-              ),
-              Semantics(
-                identifier: 'pin24_charset_help',
-                child: IconButton(
-                  tooltip: l.pin24SpecialsTitle,
-                  icon: const Icon(Icons.info_outline),
-                  onPressed: _showSpecialsHelp,
-                ),
-              ),
-            ],
-          ),
-          MultiOptionPills<Pin24Charset>(
-            padding: EdgeInsets.zero,
-            options: [
-              for (final c in Pin24Charset.values)
-                (value: c, label: _charsetLabel(l, c)),
-            ],
-            identifiers: [
-              for (final c in Pin24Charset.values) 'pin24_cs_${c.name}',
-            ],
-            selected: _charsets,
-            onToggled: _toggleCharset,
-          ),
-          if (_charsets.isEmpty) ...[
-            const SizedBox(height: 8),
-            PinNotice(l.pin24CharsetNone, kind: PinNoticeKind.warning),
-          ],
-        ],
+        if (!pinMode && _rawMask == null && _charsets.isEmpty)
+          PinNotice(l.pin24CharsetNone, kind: PinNoticeKind.warning),
       ],
     );
   }
@@ -1441,379 +1428,28 @@ class _Pin24ViewState extends ConsumerState<Pin24View> {
         Pin24Charset.specials => '#\$%@.[]{}',
       };
 
-  Future<void> _showSpecialsHelp() async {
-    final l = AppLocalizations.of(context)!;
-    _session.touch();
-    await showPinDialog<void>(
-      context: context,
-      session: _session,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(l.pin24SpecialsTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l.pin24SpecialsBody),
-            const SizedBox(height: 12),
-            Semantics(
-              identifier: 'pin24_specials_set6',
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(kCharsets[6],
-                    style: pinMono(context, size: pinType(context).callout)),
-              ),
+  // "Wipe seed" (keeps the nickname) and "Wipe everything" (asks first).
+  Widget _wipeBlock(AppLocalizations l) {
+    return PinBlock(
+      footer: l.pin24WipeHelpShort,
+      children: [
+        Builder(builder: (context) {
+          final pad = PinGroup.rowPadding(context);
+          return PinGroup(children: [
+            DestructiveRow(
+              label: l.pin24WipeSeed,
+              identifier: 'pin24_wipe_seed',
+              padding: pad,
+              onTap: _wipeSeed,
             ),
-            const SizedBox(height: 4),
-            Semantics(
-              identifier: 'pin24_specials_set7',
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Text(kCharsets[7],
-                    style: pinMono(context, size: pinType(context).callout)),
-              ),
+            DestructiveRow(
+              label: l.pin24WipeEverything,
+              identifier: 'pin24_wipe_all',
+              padding: pad,
+              onTap: _confirmWipeAll,
             ),
-          ],
-        ),
-        actions: [
-          ControlId(
-            'pin24_specials_ok',
-            child: TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(MaterialLocalizations.of(context).okButtonLabel),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _outputCard(AppLocalizations l) {
-    final gate = _gate;
-    final out = _output;
-    final List<Widget> body;
-    if (gate != 0) {
-      body = [
-        PinNotice(switch (gate) {
-          1 => l.pin24Gate1,
-          2 => l.pin24Gate2,
-          _ => l.pin24Gate3,
+          ]);
         }),
-      ];
-    } else if (_busy || out == null) {
-      body = [
-        const LinearProgressIndicator(),
-        const SizedBox(height: 8),
-        PinCaption(l.pin24Deriving),
-      ];
-    } else if (out.errorCode != null) {
-      body = [PinNotice(_errorText(l, out), kind: PinNoticeKind.error)];
-    } else if (out.mode == Pin24Mode.pin) {
-      body = _pinResult(l, out);
-    } else {
-      body = _passwordResult(l, out);
-    }
-    return PinCard(title: l.pin24SectionOutput, result: true, children: body);
-  }
-
-  String _errorText(AppLocalizations l, _Pin24Output out) =>
-      switch (pin24ErrorKind(out.errorCode!)) {
-        Pin24ErrorKind.bip39Invalid => l.pin24ErrorBip39,
-        Pin24ErrorKind.passphraseNotUtf8 => l.pin24ErrorPassphraseUtf8,
-        Pin24ErrorKind.nicknameEmpty => l.pin24Gate2,
-        Pin24ErrorKind.nicknameNotUtf8 => l.pin24ErrorNicknameUtf8,
-        Pin24ErrorKind.bip32Invalid => l.pin24ErrorBip32,
-        Pin24ErrorKind.generic => out.mode == Pin24Mode.pin
-            ? l.pin24ErrorGeneric
-            : l.pin24ErrorGenericShort,
-      };
-
-  List<Widget> _pinResult(AppLocalizations l, _Pin24Output out) {
-    final pin = out.pin!;
-    final full = out.fullPassword!;
-    return [
-      // Pinned above the keyboard (or the bottom edge) while out of view.
-      PinStickyResult(
-        strip: PinResultStrip(
-          label: l.pin24SectionOutput,
-          semanticsLabel: l.pin24PinSemantics(pin.length),
-          child: PinDigitCells(
-            value: pin,
-            cellWidth: 34,
-            cellHeight: 40,
-            fontSize: pinType(context).title2,
-          ),
-        ),
-        child: PinCopyable(
-          identifier: 'pin24_output',
-          semanticLabel: l.pin24PinSemantics(pin.length),
-          onCopy: () => _copy(pin),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: PinDigitCells(value: pin),
-          ),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Center(child: PinCaption(l.pinTapToCopy)),
-      const SizedBox(height: 6),
-      PinSwitchRow(
-        identifier: 'pin24_reveal_pin',
-        icon: Icons.visibility_outlined,
-        label: l.pin24RevealPin,
-        caption: l.pin24RevealPinHelp,
-        value: _revealPin,
-        onChanged: (v) {
-          _session.touch();
-          setState(() => _revealPin = v);
-        },
-      ),
-      if (_revealPin)
-        // Resolved in place (the card may be inverse, [InverseResult]).
-        Builder(
-          builder: (context) => Directionality(
-            textDirection: TextDirection.ltr,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(
-                        alpha: AppTokens.of(context).palette.subtleFillAlpha),
-                borderRadius:
-                    BorderRadius.circular(AppTokens.of(context).shapes.cell),
-              ),
-              child: Semantics(
-                identifier: 'pin24_pin_text',
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(pin,
-                      softWrap: false,
-                      style: pinMono(context, size: pinType(context).title3)),
-                ),
-              ),
-            ),
-          ),
-        ),
-      if (out.paddedZeros > 0) ...[
-        const SizedBox(height: 8),
-        PinNotice(
-          l.pin24PaddingWarning(out.digitsInOutput, out.paddedZeros),
-          kind: PinNoticeKind.warning,
-        ),
-      ],
-      const SizedBox(height: 8),
-      PinCaption(l.pin24PinCaption(out.nickname, out.length)),
-      const SizedBox(height: 6),
-      PinSwitchRow(
-        identifier: 'pin24_show_full',
-        icon: Icons.manage_search_outlined,
-        label: l.pin24FullToggle,
-        caption: l.pin24FullHelp,
-        value: _showFull,
-        onChanged: (v) {
-          _session.touch();
-          setState(() => _showFull = v);
-        },
-      ),
-      if (_showFull) ...[
-        Builder(
-          builder: (context) => Directionality(
-            textDirection: TextDirection.ltr,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest
-                    .withValues(
-                        alpha: AppTokens.of(context).palette.subtleFillAlpha),
-                borderRadius:
-                    BorderRadius.circular(AppTokens.of(context).shapes.cell),
-              ),
-              child: Semantics(
-                identifier: 'pin24_full_password',
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(withVisibleSpaces(full),
-                      softWrap: false,
-                      style: pinMono(context, size: pinType(context).headline)),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin24_copy_full',
-            child: TextButton.icon(
-              onPressed: () async {
-                final ok = await _copy(full);
-                if (!mounted) return;
-                await showPinCopyResult(context, _privacy, ok: ok);
-              },
-              icon: const Icon(Icons.copy, size: 18),
-              label: Text(l.pin24CopyFull),
-            ),
-          ),
-        ),
-        PinCaption(l.pin24FullCaption(out.length)),
-      ],
-    ];
-  }
-
-  List<Widget> _passwordResult(AppLocalizations l, _Pin24Output out) {
-    final password = out.password!;
-    final raw = out.rawMask;
-    final sets = raw != null
-        ? ledgerCharsetsLabel(raw)
-        : [
-            for (final c in Pin24Charset.values)
-              if (out.charsets.contains(c)) _charsetLabel(l, c),
-          ].join(' + ');
-    final strip = PinResultStrip(
-      label: l.pin24SectionOutput,
-      semanticsLabel: l.pin24PasswordSemantics(password.length),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          // Resolved in place (the card may be inverse, [InverseResult]).
-          child: Builder(
-              builder: (context) => Text(
-                    withVisibleSpaces(chunked(password, 4).join(' ')),
-                    softWrap: false,
-                    maxLines: 1,
-                    style: pinMono(
-                      context,
-                      size: pinType(context).emphasis,
-                      weight: pinType(context).bold,
-                      color: AppTokens.of(context).palette.pinOkText,
-                      letterSpacing: pinType(context).digitTracking,
-                    ),
-                  )),
-        ),
-      ),
-    );
-    return [
-      PinStickyResult(
-        strip: strip,
-        child: PinCopyable(
-          identifier: 'pin24_output',
-          semanticLabel: l.pin24PasswordSemantics(password.length),
-          onCopy: () => _copy(password),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Builder(
-                builder: (context) => Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 14,
-                        runSpacing: 6,
-                        children: [
-                          for (final chunk in chunked(password, 4))
-                            Text(
-                              withVisibleSpaces(chunk),
-                              softWrap: false,
-                              style: pinMono(
-                                context,
-                                size: pinType(context).title2,
-                                weight: pinType(context).bold,
-                                color: AppTokens.of(context).palette.pinOkText,
-                                letterSpacing:
-                                    pinType(context).digitTrackingWide,
-                              ),
-                            ),
-                        ],
-                      ),
-                    )),
-          ),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Center(child: PinCaption(l.pinTapToCopy)),
-      const SizedBox(height: 8),
-      PinCaption(l.pin24PasswordCaption(ltrIsolate(sets), out.nickname)),
-    ];
-  }
-
-  Widget _threatModelCard(AppLocalizations l) {
-    final theme = Theme.of(context);
-    Widget section(String title, String body) => Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: theme.textTheme.titleSmall),
-              const SizedBox(height: 4),
-              Text(body,
-                  style: theme.textTheme.bodySmall?.copyWith(height: 1.4)),
-            ],
-          ),
-        );
-    return PinCard(
-      children: [
-        PinDisclosure(
-          title: l.pin24ThreatTitle,
-          identifier: 'pin24_threat_model',
-          children: [
-            section(l.pin24ThreatProtectsTitle,
-                '${l.pin24ThreatProtectsBody}\n• ${pinClipboardPrivacyNote(l)}'),
-            section(l.pin24ThreatCannotTitle,
-                '${l.pin24ThreatCannotBody}\n• ${l.pinHiddenLastCharNote}'),
-            section(l.pin24ThreatUseTitle, l.pin24ThreatUseBody),
-            section(l.pin24ThreatDontTitle, l.pin24ThreatDontBody),
-            section(l.pin24ThreatStepsTitle, l.pin24ThreatStepsBody),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _cleanupCard(AppLocalizations l) {
-    return PinCard(
-      title: l.pin24CleanupTitle,
-      children: [
-        PinCaption(l.pin24CleanupCaption),
-        const SizedBox(height: 10),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin24_wipe_all_bottom',
-            child: _wipeAllButton(l),
-          ),
-        ),
-        const Divider(height: 28),
-        PinCaption(l.pin24SelfTestCaption),
-        const SizedBox(height: 8),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Semantics(
-            identifier: 'pin24_selftest',
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: _checkRunning ? null : _runEngineCheck,
-              icon: _checkRunning
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.verified_outlined, size: 18),
-              label: Text(l.pin24SelfTest),
-            ),
-          ),
-        ),
-        if (_checkText != null) ...[
-          const SizedBox(height: 8),
-          PinNotice(_checkText!, kind: _checkKind),
-        ],
       ],
     );
   }

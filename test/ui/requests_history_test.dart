@@ -19,18 +19,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vault_approver/app.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
-import 'package:vault_approver/models/api_error.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/models/risk.dart';
-import 'package:vault_approver/models/user_session.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
-import 'package:vault_approver/providers/service_providers.dart';
-import 'package:vault_approver/providers/session_provider.dart';
-import 'package:vault_approver/providers/verify_state.dart';
-import 'package:vault_approver/services/client_cert_service.dart';
-import 'package:vault_approver/services/live_activity_service.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/theme/ds.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
@@ -46,15 +38,10 @@ import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/ui/kit/surface.dart';
 import 'package:vault_approver/ui/kit/tick.dart';
 import 'package:vault_approver/ui/requests/history_views.dart';
-import 'package:vault_approver/ui/requests/request_sheets.dart';
 import 'package:vault_approver/ui/requests/requests_list.dart';
 import 'package:vault_approver/ui/requests/verify_view.dart';
-import 'package:vault_approver/ui/settings/settings_views.dart';
-import 'package:vault_approver/widgets/client_cert_section.dart';
 
-import '../providers/provider_fakes.dart'
-    show FakeVaultApi, kEmail, kServer, testSession;
-import '../services/rsa_fixture.dart';
+import '../providers/provider_fakes.dart' show kEmail, kServer;
 import 'ui_harness.dart';
 
 // ───────────────────────────── shared data ─────────────────────────────
@@ -160,10 +147,6 @@ const _tallPhone = UiWindow('tall phone 402×1700', Size(402, 1700),
 /// The narrowest phone the old tests laid out (320 pt).
 const _narrowPhone =
     UiWindow('narrow phone 320×900', Size(320, 900), EdgeInsets.only(top: 20));
-
-/// The iPhone turned to landscape: the island's inset on both sides.
-const _landscapePhone = UiWindow('iPhone landscape 874×402', Size(874, 402),
-    EdgeInsets.only(left: 62, right: 62, bottom: 21));
 
 // ─────────────────────────────── helpers ───────────────────────────────
 
@@ -301,16 +284,6 @@ List<String> _recordLaunches(WidgetTester tester) {
   return urls;
 }
 
-/// Collects Flutter's layout errors (overflow) instead of failing at once.
-List<String> _collectErrors() {
-  final errors = <String>[];
-  final previous = FlutterError.onError;
-  FlutterError.onError =
-      (details) => errors.add(details.exceptionAsString().split('\n').first);
-  addTearDown(() => FlutterError.onError = previous);
-  return errors;
-}
-
 /// Scroll actions do not make an iOS accessibility element on their own.
 const _scrollActions = <SemanticsAction>{
   SemanticsAction.scrollUp,
@@ -385,99 +358,6 @@ class _PickySpy extends SpyRequests {
     return super.deny(request);
   }
 }
-
-/// The real notifier, counting what the shell asks of it (R3).
-class _CountingRequests extends AuthRequestsNotifier {
-  int pauses = 0;
-  int resumes = 0;
-
-  @override
-  void pause() {
-    pauses++;
-    super.pause();
-  }
-
-  @override
-  void resume() {
-    resumes++;
-    super.resume();
-  }
-}
-
-/// A server whose pending list is returned as it is: the app's clock, not
-/// the test machine's, decides what has expired. [gate] holds a fetch.
-class _FixedApi extends FakeVaultApi {
-  List<AuthRequest> fixed = [];
-  Completer<void>? gate;
-
-  @override
-  Future<List<AuthRequest>> getPendingRequests({
-    bool includeExpired = false,
-  }) async {
-    pendingCalls++;
-    await gate?.future;
-    final error = pendingError;
-    if (error != null) throw error;
-    return fixed;
-  }
-
-  @override
-  Future<void> respondToAuthRequest({
-    required String requestId,
-    required bool approved,
-    String? encryptedKey,
-    required String deviceId,
-  }) async {
-    await super.respondToAuthRequest(
-      requestId: requestId,
-      approved: approved,
-      encryptedKey: encryptedKey,
-      deviceId: deviceId,
-    );
-    fixed = [...fixed]..removeWhere((r) => r.id == requestId);
-  }
-}
-
-/// A signed-in account that is not the harness's (a cloud server).
-class _FixedSession extends SessionNotifier {
-  _FixedSession(this._session);
-
-  final UserSession _session;
-
-  @override
-  Future<UserSession?> build() async => _session;
-}
-
-/// A client-certificate store that only answers what is stored.
-class _Certs extends Fake implements ClientCertService {
-  final stored = <String, ClientCertificateInfo>{};
-  final _changes = StreamController<String>.broadcast();
-
-  @override
-  Stream<String> get changes => _changes.stream;
-
-  @override
-  Future<ClientCertificateInfo?> info(String url) async =>
-      stored[ClientCertService.originOf(url)];
-}
-
-/// The shell over the real notifier and [api] (polling, hub, sweep).
-Future<Ui> _pumpLive(
-  WidgetTester tester,
-  FakeVaultApi api, {
-  UiWindow window = phone,
-  List<HistoryEntry> history = const [],
-  List<Override> overrides = const [],
-}) =>
-    pumpShell(tester,
-        window: window,
-        requests: const [],
-        history: history,
-        overrides: [
-          apiServiceProvider.overrideWithValue(api),
-          authRequestsProvider.overrideWith(AuthRequestsNotifier.new),
-          ...overrides,
-        ]);
 
 Future<void> _openHistory(WidgetTester tester) async {
   await tapId(tester, 'btn_all_history');
@@ -686,12 +566,13 @@ void main() {
       final ui = await _pump(tester,
           requests: [_a(), _b(), _c()], history: _answered());
       final expected = {
+        // §5.1: the time left is spelled out for screen readers.
         'request_row_0': 'Chrome · macOS, 203.0.113.42, New IP, '
-            '${en.bandTimeLeftA11y(4, 32)}',
+            '4 minutes 32 seconds left',
         'request_row_1': 'Safari · macOS, 192.0.2.50, Seen before, '
-            '${en.bandTimeLeftA11y(3, 5)}',
+            '3 minutes 5 seconds left',
         'request_row_2': 'Firefox · Windows, 198.51.100.18, Denied before, '
-            '${en.bandTimeLeftA11y(0, 48)}',
+            '48 seconds left',
       };
       expected.forEach((id, label) {
         final node = tester.getSemantics(byId(id));
@@ -915,6 +796,20 @@ void main() {
       await finish(tester, ui);
     });
 
+    for (final (w, gap) in [(phone, 40.0), (cover, 32.0)]) {
+      testWidgets(
+          '$w: the face starts $gap below the status header '
+          '(B03 106 → 146, B33 56 → 88)', (tester) async {
+        final ui = await _pump(tester,
+            window: w, requests: const [], history: _answered());
+        final header = tester.getRect(find.byType(StatusHeader));
+        final tile = tester.getRect(find.descendant(
+            of: find.byType(StatusFace), matching: find.byType(SignalTile)));
+        expect(tile.top - header.bottom, closeTo(gap, 0.01));
+        await finish(tester, ui);
+      });
+    }
+
     testWidgets('the weekly line counts seven days and hides when they are empty',
         (tester) async {
       final ui = await _pump(tester, requests: const [], history: [
@@ -983,7 +878,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-14: B51 — on Stand the all-clear face has no watch line, no "Check now" and no weekly line; nothing on Stand can start a check.
     testWidgets('B51: Stand shows the watch line, Check now and the weekly line',
         (tester) async {
       final ui = await _pump(tester,
@@ -992,6 +886,8 @@ void main() {
           lastChecked: _t0.subtract(const Duration(seconds: 12)));
       await tester.pump();
       // Read zone (top half): face, watch line with Check now, weekly line.
+      // No account line on the Stand: the watch line names the host (§6,
+      // board B51); only the spread's header drops it (§9.6).
       final watch = _text('Listening · vault.example.com · 12 s ago');
       expect(watch, findsOneWidget);
       expect(tester.getRect(watch).bottom, lessThan(455.5));
@@ -1012,7 +908,7 @@ void main() {
         'All history': byId('btn_all_history'),
       });
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ═══════════════════════ Status header (§5.13) ═══════════════════════
@@ -1107,7 +1003,9 @@ void main() {
       expect(title, findsOneWidget);
       expect(tester.getTopLeft(title).dx, 20);
       final account = _text('$kEmail · vault.example.com');
-      final watch = _text('Listening · vault.example.com · 12 s ago');
+      // §9.6 / B41: the host is on the account line; the watch line says
+      // "Listening · checked 12 s ago".
+      final watch = _text('Listening · checked 12 s ago');
       _expectTopDown(tester, {
         'title': title,
         'account': account,
@@ -1129,7 +1027,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-11: before any check has succeeded the header claims "last checked just now".
     testWidgets('offline before the first successful check does not claim one',
         (tester) async {
       final ui = await _pump(tester, requests: const []);
@@ -1141,7 +1038,7 @@ void main() {
       expect(header.actionLabel, 'Try again');
       expect(header.watchLine, isNot(contains(en.reqAgoNow)));
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ═══════════════════════════ Banners (§5.3) ═══════════════════════════
@@ -1289,16 +1186,14 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-16: §5.3 words the account banner "3 requests denied in 10 minutes."; the app says "Requests denied in 10 minutes: 3."
     testWidgets('account detail is the copy of §5.3', (tester) async {
       final ui =
           await _pump(tester, requests: [_a()], history: threeDenials());
       expect(banner(tester, BannerKind.account).detail,
           '3 requests denied in 10 minutes.');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-5: the account alert is computed when history changes and never again: it outlives its 10 minutes.
     testWidgets('account: the banner leaves when the ten minutes have passed',
         (tester) async {
       final clock = _Clock();
@@ -1315,7 +1210,7 @@ void main() {
       await _open(tester, 0);
       expect(find.byType(TypeWordField), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ══════════════ Friction follows risk (§3.2, RD-23) ══════════════
@@ -1375,8 +1270,9 @@ void main() {
           history: _knownHistory());
       await _open(tester, 1);
       expect(find.byType(TypeWordField), findsOneWidget);
+      // §5.2 / §6: "1 of N at once" for every request (B C-board too).
       expect(tester.widget<PaceStrip>(find.byType(PaceStrip)).text,
-          '2 of 2 at once — only one can be yours');
+          '1 of 2 at once — only one can be yours');
       expect(_dock(tester).state, DockState.locked);
       // The band still shows the IP level: both signals stay visible.
       expect(_band(tester).word, 'Seen before');
@@ -1412,8 +1308,9 @@ void main() {
 
       ui.spy.setItems([_a(), _known()]);
       await tester.pump();
+      // §5.2 / §6: "1 of N at once" for every request (B C-board too).
       expect(tester.widget<PaceStrip>(find.byType(PaceStrip)).text,
-          '2 of 2 at once — only one can be yours');
+          '1 of 2 at once — only one can be yours');
       expect(find.byType(TypeWordField), findsOneWidget);
       expect(_dock(tester).state, isNot(DockState.ready));
       // A tap aimed at the old, ready Approve sends nothing.
@@ -1539,7 +1436,7 @@ void main() {
           requests: [_a(), _b(), _c()], history: _answered());
       final expected = [
         (BandLevel.newIp, 'New IP', 'First sign-in from this IP', '4:32'),
-        (BandLevel.seenBefore, 'Seen before', en.bandSeenReason(1), '3:05'),
+        (BandLevel.seenBefore, 'Seen before', en.bandSeenReasonN(1), '3:05'),
         (
           BandLevel.deniedBefore,
           'Denied here before',
@@ -1725,7 +1622,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-4: rows that are already waiting when the list first loads flash as if they had just arrived.
     testWidgets('requests already waiting at the first load are not arrivals',
         (tester) async {
       final ui = await _pump(tester, requests: [_a(), _b(), _c()]);
@@ -1734,9 +1630,8 @@ void main() {
         expect(wash(id), findsNothing, reason: id);
       }
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-3: §3.8 row insert is a 250 ms height-in; the row appears at full height at once.
     testWidgets('the new row grows in over 250 ms (§3.8)', (tester) async {
       final ui = await _pump(tester, requests: [_b()]);
       await tester.pump(const Duration(seconds: 3));
@@ -1747,9 +1642,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(tester.getSize(_rowOf('A')).height, 72);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-3: §8.3 — when the list is scrolled an arrival must not move what is under the finger and a glass "1 new" capsule appears; neither exists.
     testWidgets('scrolled: nothing moves, a "1 new" capsule leads to the top',
         (tester) async {
       final many = [
@@ -1782,7 +1676,7 @@ void main() {
       expect(_rowOf('C'), findsOneWidget);
       expect(find.text(en.reqNewArrivals(2)), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ════ Expiry and the missing phrase in Verify (F5, A1, A2: old card tests) ════
@@ -1878,7 +1772,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-1: Verify trusts the list: a request whose 5 minutes are over but that is still listed keeps Deny and Approve, and "Expired" is never shown.
     testWidgets('expired but still listed: the Expired band, no Approve, no Deny',
         (tester) async {
       final clock = _Clock();
@@ -1905,9 +1798,8 @@ void main() {
       expect(ui.spy.approved, isEmpty);
       expect(ui.spy.denied, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-1: a request that timed out while open shows the generic "No longer pending", not "Expired · Timed out at …".
     testWidgets('timed out while open: the band says Expired and when',
         (tester) async {
       final clock = _Clock();
@@ -1925,9 +1817,8 @@ void main() {
           matches(r'^Timed out at 0?9:41\. Start again on the other device\.$'));
       expect(byId('btn_approve'), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-1: a request without a creation date is never actionable (A2), yet Verify offers Approve for it.
     testWidgets('a request without a creation date is never approvable (A2)',
         (tester) async {
       final request = AuthRequest(
@@ -1947,9 +1838,8 @@ void main() {
       expect(ui.bio.reasons, isEmpty);
       expect(ui.spy.approved, isEmpty);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-2: the badge, "WAITING · N" and the pace banner count every listed request, expired ones included, and do not follow the clock.
     testWidgets('the count is of requests that can still be answered',
         (tester) async {
       final clock = _Clock();
@@ -1972,7 +1862,7 @@ void main() {
       expect(find.byType(DsBadge), findsNothing);
       expect(find.textContaining('WAITING'), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   group('a request without a phrase (A1)', () {
@@ -2018,7 +1908,6 @@ void main() {
       });
     }
 
-    // GAP-T5-9: without a phrase Verify still says "Compare all 5 words with the other screen" above the warning.
     testWidgets('nothing asks to compare words that are not there',
         (tester) async {
       final ui = await _pump(tester,
@@ -2031,7 +1920,7 @@ void main() {
       expect(find.text(en.dockNoPhrase), findsWidgets);
       expect(find.text(en.verifyCompareAll), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   group('the phrase in Verify (old card: word by word)', () {
@@ -2108,7 +1997,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-8: on the iPhone the dock ends 8 pt above the screen edge, inside the home-indicator zone (§5.8 PH: buttons at y 782–832).
     testWidgets('the dock stays clear of the home indicator (§5.8 PH)',
         (tester) async {
       final ui = await _pump(tester,
@@ -2118,7 +2006,7 @@ void main() {
       expect((approve.top, approve.bottom), (782.0, 832.0));
       expect(tester.getRect(byId('btn_deny')).bottom, 832);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final brightness in Brightness.values) {
       testWidgets('the Approve fill is Approve\'s alone (${brightness.name})',
@@ -2210,7 +2098,6 @@ void main() {
       });
     }
 
-    // GAP-T5-10: the band and the dock do not scroll: when they outgrow the window (here 320 pt at 2.0 with the test font) the dock leaves the screen and Flutter reports an overflow.
     testWidgets('text scale 2.0 at 320 pt: the buttons stay on screen, no overflow',
         (tester) async {
       final ui = await _pump(tester,
@@ -2231,10 +2118,9 @@ void main() {
       await tapId(tester, 'btn_approve');
       expect(ui.spy.approved, ['r1']);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     for (final locale in const [Locale('en'), Locale('ar')]) {
-      // GAP-T5-7: btn_approve and btn_deny sit on a Semantics wrapper around the button: a container node without label or tap (DUO-46).
       testWidgets(
           'btn_approve / btn_deny are the buttons themselves '
           '(${locale.languageCode})', (tester) async {
@@ -2270,7 +2156,7 @@ void main() {
         handle.dispose();
         await _settle(tester);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
 
     testWidgets('the ids of the list are on their controls (DUO-46)',
@@ -2615,7 +2501,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-13: B39 — while a sheet is up the cover's strip must offer "Close" in its top lane; the strip is only dimmed.
     testWidgets('cover: the strip offers Close while the sheet is up (B39)',
         (tester) async {
       final ui = await _pump(tester, window: cover, requests: [_a()]);
@@ -2632,7 +2517,7 @@ void main() {
       expect(find.byType(DsSheetFrame), findsNothing);
       expect(find.text('Secure your account'), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('spread: the sheets open on the right page, off the fold (R8)',
         (tester) async {
@@ -2683,7 +2568,6 @@ void main() {
       });
     }
 
-    // GAP-T5-12: on Stand / Desk "Secure your account" does not fit the lower half and overflows (a Column that cannot scroll).
     testWidgets('Stand: Secure your account fits the lower half',
         (tester) async {
       final ui = await _pump(tester, window: stand, requests: [_a()]);
@@ -2702,9 +2586,8 @@ void main() {
       await tapId(tester, 'btn_secure_done');
       await _settle(tester);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-6: the Denied (and every outcome) band is read with the risk level's "Caution." / "Warning." and a doubled full stop.
     testWidgets('the Denied band reads "Denied. … was not signed in."',
         (tester) async {
       final handle = tester.ensureSemantics();
@@ -2718,7 +2601,7 @@ void main() {
           'Denied. Chrome · macOS was not signed in.');
       handle.dispose();
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ═════════════════════════ Deny all (B24) ═════════════════════════
@@ -2890,7 +2773,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-15: when no deny goes through, Deny all ends silently; the raw exception text is kept for the dock.
     testWidgets('when nothing could be denied the user is told, in words',
         (tester) async {
       final ui = await _pump(tester, requests: [_a(), _b()]);
@@ -2911,7 +2793,7 @@ void main() {
       await _open(tester, 0);
       expect(find.textContaining('Exception'), findsNothing);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('spread: the action sheet and the follow-up stay on the right '
         'page (R8)', (tester) async {
@@ -2932,7 +2814,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-16: the copy deck's Russian needs plural forms ("Отклонить все 3 запроса?", "Отклонить все 3", "3 запроса одновременно — ваш только один"); the app rewords them.
     testWidgets('Russian copy of the pace banner and the Deny all sheet (§6)',
         (tester) async {
       final ui = await _pump(tester,
@@ -2946,7 +2827,7 @@ void main() {
       expect(find.text('Отклонить все 3'), findsOneWidget);
       expect(find.text('Отмена'), findsOneWidget);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ═════════════════════ History list (B09, B35) ═════════════════════
@@ -3050,23 +2931,21 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-18: B09 — yesterday's rows show the time (18:21) under YESTERDAY; the app shows the date ("Dec 17").
     testWidgets('yesterday\'s rows show the time, as today\'s do',
         (tester) async {
       final ui = await _pump(tester, requests: [_a()], history: _answered());
       await _openHistory(tester);
       expect(tester.widget<HistoryRow>(_histOf('h1821')).time, '18:21');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-19: the answer time's unit is a hard-coded Latin "s" in every language.
     testWidgets('the answer time is localized', (tester) async {
       final ui = await _pump(tester,
           locale: const Locale('ru'), requests: [_a()], history: _answered());
       await _openHistory(tester);
       expect(tester.widget<HistoryRow>(_histOf('h0940')).answerTime, '4 с');
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('no history: a face, the filter stays, no footer',
         (tester) async {
@@ -3100,6 +2979,39 @@ void main() {
       expect(
           signalForIp('192.0.2.50', ui.c.read(historyProvider)).level,
           RiskLevel.seenBefore);
+      await finish(tester, ui);
+    });
+
+    // B09: filter track 106–138, "TODAY" 162, box end 308 → "YESTERDAY"
+    // 332 (24 apart); B35 / B43 / B52: 16 apart. Measured from the 32 track,
+    // not the control's 44 layout.
+    for (final (w, gap) in [(phone, 24.0), (cover, 16.0), (spread, 16.0)]) {
+      testWidgets('$w: the filter and the day groups are $gap apart',
+          (tester) async {
+        final ui = await _pump(tester,
+            window: w, requests: [_a(), _b(), _c()], history: _answered());
+        await _pushHistory(tester, ui);
+        final track = tester.getRect(_filter()).bottom - DsSegmented.margin;
+        expect(tester.getRect(find.text('TODAY')).top - track,
+            moreOrLessEquals(gap, epsilon: 0.5));
+        final today = tester.getRect(find.ancestor(
+            of: _histOf('h0940'), matching: find.byType(InsetBox)));
+        expect(tester.getRect(find.text('YESTERDAY')).top - today.bottom,
+            moreOrLessEquals(gap, epsilon: 0.5));
+        await finish(tester, ui);
+      });
+    }
+
+    // With the test font the segments wrap and the track grows; its top and
+    // the gap below it (test above) are what B09 fixes.
+    testWidgets('phone (B09): the filter track starts at 106, 8 under the '
+        'nav row', (tester) async {
+      final ui = await _pump(tester,
+          requests: [_a(), _b(), _c()], history: _answered());
+      await _pushHistory(tester, ui);
+      final layout = tester.getRect(_filter());
+      expect(layout.top + DsSegmented.margin,
+          moreOrLessEquals(106, epsilon: 0.5));
       await finish(tester, ui);
     });
 
@@ -3202,7 +3114,6 @@ void main() {
       });
     }
 
-    // GAP-T5-20: B52 — the Stand top bar has no ⋯: History cannot be cleared on Stand / Desk.
     testWidgets('Stand: ⋯ in the top bar opens Clear history…', (tester) async {
       final ui = await _pump(tester,
           window: stand, requests: [_a()], history: _answered());
@@ -3213,7 +3124,7 @@ void main() {
       await _settle(tester);
       expect(find.text('Clear history…'), findsOneWidget);
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 
   // ═════════ The History filter (old segmented tabs, still needed) ═════════
@@ -3484,7 +3395,6 @@ void main() {
     });
 
     for (final locale in const [Locale('en'), Locale('ar')]) {
-      // GAP-T5-21: at large text the four labels are cut after two lines; the control neither shrinks them nor grows enough.
       testWidgets(
           'text scale 2.0 at 320 pt: four segments, nothing clips '
           '(${locale.languageCode})', (tester) async {
@@ -3495,7 +3405,8 @@ void main() {
             locale: locale,
             requests: [_a()],
             history: _answered());
-        await _openHistory(tester);
+        // At ×2 "All history" is below the window's edge: open it directly.
+        await _pushHistory(tester, ui);
         expect(tester.takeException(), isNull);
         final control = tester.getRect(_filter());
         expect((control.left, control.right), (16.0, 304.0));
@@ -3518,7 +3429,7 @@ void main() {
         await _pickFilter(tester, l.histExpired);
         expect(ui.c.read(historyFilterProvider), HistoryFilter.expired);
         await finish(tester, ui);
-      }, skip: true);
+      });
     }
   });
 
@@ -3786,7 +3697,7 @@ void main() {
       // C waits from 198.51.100.18, the IP of this entry.
       final row = find.descendant(of: detail, matching: find.byType(NavRow));
       expect(row, findsOneWidget);
-      expect(tester.widget<NavRow>(row).label, en.histWaitingFromIp(1));
+      expect(tester.widget<NavRow>(row).label, en.histWaitingFromIpN(1));
       expect(tester.widget<NavRow>(row).link, isTrue);
       await tester.tap(row);
       await _settle(tester);
@@ -3819,12 +3730,11 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-16: B43 words the link "1 request waiting from this IP"; the app says "Requests waiting from this IP: 1".
     testWidgets('the waiting link is the copy of B43', (tester) async {
       final ui = await openDetail(tester, 'h0940');
       expect(find.text('1 request waiting from this IP'), findsOneWidget);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('"This wasn\'t me…" opens Secure your account, in the same half',
         (tester) async {
@@ -3861,7 +3771,7 @@ void main() {
       // B waits from this IP.
       expect(tester.widget<NavRow>(find.descendant(
               of: detail, matching: find.byType(NavRow))).label,
-          en.histWaitingFromIp(1));
+          en.histWaitingFromIpN(1));
       await finish(tester, ui);
     });
 
@@ -3929,7 +3839,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-22: "This wasn't me…" is offered for denied and expired entries only (and for every entry on Stand); an approved sign-in that was not yours is the case that needs it most.
     testWidgets('an approved entry offers "This wasn\'t me…" too',
         (tester) async {
       for (final w in [phone, spread]) {
@@ -3942,7 +3851,7 @@ void main() {
         await _settle(tester);
         await finish(tester, ui);
       }
-    }, skip: true);
+    });
 
     testWidgets('phone: the same detail as a pushed page; Back returns to the list',
         (tester) async {
@@ -3969,7 +3878,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-8: on the iPhone the detail's "This wasn't me…" sits 8 pt above the screen edge, inside the home-indicator zone (safe area ends at y 840).
     testWidgets('phone: "This wasn\'t me…" keeps clear of the home indicator',
         (tester) async {
       final ui = await openDetail(tester, 'h0940', window: phone);
@@ -3977,7 +3885,7 @@ void main() {
           of: find.text('This wasn’t me…'), matching: find.byType(DsButton)));
       expect(button.bottom, lessThanOrEqualTo(874 - 34));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('Stand (B52): band, phrase, three cells and an inline '
         '"This wasn\'t me…" above the fold', (tester) async {
@@ -4003,7 +3911,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-12: on Stand / Desk "Secure your account" does not fit its half and overflows; "This wasn't me…" opens it there.
     testWidgets('Stand: "This wasn\'t me…" opens Secure your account, whole',
         (tester) async {
       final ui = await openDetail(tester, 'h0940', window: stand);
@@ -4017,9 +3924,8 @@ void main() {
       await tapId(tester, 'btn_secure_done');
       await _settle(tester);
       await finish(tester, ui);
-    }, skip: true);
+    });
 
-    // GAP-T5-23: on Stand the third cell always says "New IP at the time", whatever the entry's signal was.
     testWidgets('Stand: the third cell tells the signal the entry had',
         (tester) async {
       final ui = await openDetail(tester, 'h0902', window: stand);
@@ -4029,7 +3935,7 @@ void main() {
       expect(find.text('New IP at the time'), findsNothing);
       expect(cells.historyGlyph, isNot(AppGlyph.triangleExclamation));
       await finish(tester, ui);
-    }, skip: true);
+    });
 
     testWidgets('text scale 2.0: the phrase words are whole, never cut '
         '(DUO-35)', (tester) async {
@@ -4054,7 +3960,6 @@ void main() {
       await finish(tester, ui);
     });
 
-    // GAP-T5-24: the "at the time" and "now" rows are 44 pt boxes with a rigid trailing count: at large text their copy is cut and the row overflows.
     testWidgets('text scale 2.0: the signal rows grow with their text',
         (tester) async {
       final ui = await openDetail(tester, 'h0940', window: phone, textScale: 2);
@@ -4077,6 +3982,6 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull, reason: 'no overflow');
       await finish(tester, ui);
-    }, skip: true);
+    });
   });
 }

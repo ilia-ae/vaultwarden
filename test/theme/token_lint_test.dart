@@ -72,17 +72,6 @@ final List<_Rule> _rules = [
 
 /// Allowed exceptions: file → line fragments that may match, with why.
 const Map<String, List<({String fragment, String reason})>> _allow = {
-  'lib/screens/pin/pin_viewport.dart': [
-    (
-      fragment: 'Color(0xFFFFFFFF)',
-      reason: 'alpha stops of a dstIn ShaderMask that fades the scroll '
-          'edge: only the alpha is used, the colour never shows',
-    ),
-    (
-      fragment: 'Color(0x00FFFFFF)',
-      reason: 'alpha stops of a dstIn ShaderMask (see above)',
-    ),
-  ],
   'lib/glass.dart': [
     (
       fragment: 'FontWeight.bold',

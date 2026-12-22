@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
-import 'package:vault_approver/screens/pin/pin_section.dart';
 import 'package:vault_approver/screens/pin/pin_session.dart';
 import 'package:vault_approver/services/duo_geometry.dart';
 
@@ -50,8 +49,10 @@ Future<ProviderContainer> _pump(WidgetTester tester, {bool? wipe}) async {
   addTearDown(() => messenger.setMockMethodCallHandler(_duo, null));
   final container = await pumpPin(tester,
       tool: PinTool.pin24,
-      // As RequestsScreen passes the setting (off unless turned on).
-      child: wipe == null ? null : PinSection(wipeOnFold: () => wipe),
+      // As the shell passes the setting (off unless turned on).
+      child: wipe == null
+          ? null
+          : PinTestArea(initial: PinTool.pin24, wipeOnFold: () => wipe),
       overrides: [
         duoGeometryServiceProvider.overrideWith((ref) {
           final service = DuoGeometryService(supported: true);
@@ -61,7 +62,7 @@ Future<ProviderContainer> _pump(WidgetTester tester, {bool? wipe}) async {
         }),
       ]);
   await enterPin24(tester, seed: abandon12, nickname: 'visa');
-  expect(displayedPin(tester), '0853');
+  expect(await revealedPin(tester), '0853');
   return container;
 }
 
@@ -77,10 +78,12 @@ void main() {
     expect(wipe.reason, PinWipeReason.folded);
     expect(wipe.scope, PinWipeScope.all);
     expect(find.text(_l.pinWipedFolded), findsOneWidget);
+    // The plate is hidden again (R11).
+    expect(displayedPin(tester), isEmpty);
   });
 
   testWidgets('off (the default): closing keeps the values', (tester) async {
-    // `PinSection()`: the default is off.
+    // No `wipeOnFold`: the default is off.
     final container = await _pump(tester);
     await _report(tester, 'closed', 2);
     expect(fieldText(tester, 'pin24_seed'), abandon12);

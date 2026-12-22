@@ -19,6 +19,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -604,7 +605,7 @@ class PinBlock extends StatelessWidget {
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (title != null) SectionHeader(title!, trailing: trailing),
+        if (title != null) _BlockHeader(title: title!, trailing: trailing),
         ...pinSpaced(children, DsPinSize.inner),
         if (footer != null) SectionFooter(footer!),
       ],
@@ -615,6 +616,126 @@ class PinBlock extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: column,
+    );
+  }
+}
+
+/// [SectionHeader]'s look (§5.14: `caps` `label2`, inset 16, 8 above the
+/// box); a trailing widget ("24 words", "From backup") moves under the
+/// title when both do not fit one line (large text, long translations).
+class _BlockHeader extends StatelessWidget {
+  const _BlockHeader({required this.title, this.trailing});
+
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    if (trailing == null) return SectionHeader(title);
+    final ds = Ds.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+          start: DsSize.s16, end: DsSize.s16, bottom: DsSize.s8),
+      child: Semantics(
+        header: true,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: DsSize.s8,
+          runSpacing: DsSize.s4,
+          children: [
+            Text(title.toUpperCase(),
+                style: ds.text.caps.copyWith(color: ds.colors.label2)),
+            trailing!,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A banner on ground (§5.3): tile 28 · `subhead` 600 text · optional
+/// [trailing] (a short action or a close button) on the text's line, and
+/// [actions] on a line of their own under it, at the end. With large text
+/// the trailing action joins that line too, so a label never squeezes or
+/// overflows the text. info = `page` fill with `info.circle`; caution /
+/// danger = their washes and tiles.
+class PinBannerBox extends StatelessWidget {
+  const PinBannerBox({
+    super.key,
+    required this.text,
+    this.kind = BannerKind.info,
+    this.trailing,
+    this.actions = const [],
+  });
+
+  final String text;
+  final BannerKind kind;
+  final Widget? trailing;
+  final List<Widget> actions;
+
+  /// Above this text scale the trailing action moves under the text.
+  static const double stackedScale = 1.3;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final (fill, tile, glyph) = switch (kind) {
+      BannerKind.pace => (c.cautionWash, SignalKind.pace, null),
+      BannerKind.caution => (c.cautionWash, SignalKind.caution, null),
+      BannerKind.account ||
+      BannerKind.danger =>
+        (c.dangerWash, SignalKind.danger, null),
+      BannerKind.info => (c.page, SignalKind.neutral, AppGlyph.infoCircle),
+    };
+    final large =
+        MediaQuery.textScalerOf(context).scale(1) > stackedScale;
+    final below = [
+      if (large && trailing != null) trailing!,
+      ...actions,
+    ];
+    final line = Row(children: [
+      SignalTile(tile, size: 28, glyph: glyph),
+      const SizedBox(width: DsSize.s12),
+      Expanded(
+        child: Text(text, style: ds.text.subheadStrong.copyWith(color: c.label)),
+      ),
+      if (!large && trailing != null) ...[
+        const SizedBox(width: DsSize.s8),
+        trailing!,
+      ],
+    ]);
+    return ClipRRect(
+      borderRadius: DsRadius.boxAll,
+      child: ColoredBox(
+        color: fill,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
+            child: below.isEmpty
+                ? line
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      line,
+                      const SizedBox(height: DsSize.s8),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: DsSize.s8,
+                          runSpacing: DsSize.s8,
+                          children: below,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -857,36 +978,55 @@ class _CustomPlate extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(caption.toUpperCase(),
-                  style: ds.text.caps.copyWith(color: c.label2)),
-            ),
-          ),
-          if (status != null) ...[const SizedBox(width: 8), status!],
-        ]),
-        const SizedBox(height: 8),
+        // Row 1 as in PinResultPlate: the status takes at most 60 % and
+        // overhangs the 18 caption line (large text scales it down).
         LayoutBuilder(
           builder: (context, box) => Row(children: [
             Expanded(
-              child: Align(
-                  alignment: AlignmentDirectional.centerStart, child: shown),
+              child: Semantics(
+                header: true,
+                child: Text(caption.toUpperCase(),
+                    style: ds.text.caps.copyWith(color: c.label2)),
+              ),
             ),
-            if (actions.isNotEmpty) ...[
+            if (status != null) ...[
               const SizedBox(width: 8),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: box.maxWidth / 2),
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: actions,
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6),
+                child: SizedBox(
+                  height: 18,
+                  child: OverflowBox(
+                    maxHeight: double.infinity,
+                    fit: OverflowBoxFit.deferToChild,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: status,
+                    ),
+                  ),
                 ),
               ),
             ],
           ]),
+        ),
+        const SizedBox(height: 8),
+        // Value and buttons share the line while they fit (UX #19: an
+        // 8-digit PIN stays on one line); otherwise the buttons go under
+        // the value, which then wraps only by whole groups.
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: ruled ? 48 : 41),
+          child: actions.isEmpty
+              ? Align(alignment: AlignmentDirectional.centerStart, child: shown)
+              : OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: 8,
+                  overflowSpacing: 8,
+                  children: [
+                    shown,
+                    Wrap(spacing: 8, runSpacing: 8, children: actions),
+                  ],
+                ),
         ),
         if (meta != null) ...[
           const SizedBox(height: 8),
@@ -954,12 +1094,14 @@ Future<T?> showPinSheet<T>({
 
 /// A Learn page in a large sheet: `title3` title, scrolling [children]
 /// (paragraphs, code blocks), "Done" at the bottom. Closed by every wipe.
+/// Done carries [doneIdentifier], else `<identifier>_done`.
 Future<void> showPinLearn({
   required BuildContext context,
   required PinSession session,
   required String title,
   required List<Widget> Function(BuildContext context) children,
   String? identifier,
+  String? doneIdentifier,
 }) {
   final l = AppLocalizations.of(context)!;
   return showPinSheet<void>(
@@ -995,7 +1137,8 @@ Future<void> showPinLearn({
               DsButton.neutral(
                 label: l.done,
                 maxWidth: DsButton.primaryMaxWidth,
-                semanticsIdentifier: identifier == null ? null : '${identifier}_done',
+                semanticsIdentifier: doneIdentifier ??
+                    (identifier == null ? null : '${identifier}_done'),
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ],
@@ -1142,6 +1285,9 @@ Future<bool> showPinAlert({
   BuildContext? alertContext;
   final unregister = _registerRoute(session, () => alertContext!);
   session.touch();
+  // The keyboard goes while the alert is up, and the page does not hand
+  // focus back to a field the answer may wipe.
+  FocusManager.instance.primaryFocus?.unfocus();
   final chosen = await navigator
       .push<bool>(RawDialogRoute<bool>(
         barrierDismissible: false,

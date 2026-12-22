@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
 import 'package:vault_approver/screens/pin/pin_widgets.dart';
-import 'package:vault_approver/theme/app_tokens.dart';
+import 'package:vault_approver/theme/ds.dart';
 
 /// WCAG 2.x contrast ratio of two opaque colours.
 double contrast(Color a, Color b) {
@@ -27,45 +27,35 @@ TextPainter layoutRtl(String text) => TextPainter(
     )..layout(maxWidth: 2000);
 
 void main() {
-  group('UX #7: text colours meet WCAG AA (4.5:1)', () {
-    // (text colour, source colour whose 10–14 % tint it may sit on)
-    AppPalette palette(Brightness b) =>
-        tokensFor(AppStyle.nightGlass, b).palette;
-    final pairs = <String, PinTone>{
-      'ok / output digits': PinTone.ok,
-      'warning / vector digits': PinTone.warning,
-      'info / input digits': PinTone.info,
-      'banner text': PinTone.warning,
-    };
-    for (final b in Brightness.values) {
-      // The opaque card surface the PIN content sits on.
-      final card = palette(b).cardOpaque;
-      for (final MapEntry(key: name, value: tone) in pairs.entries) {
-        final source = palette(b).pinSource(tone);
-        test('$name on the ${b.name} card and on its tint', () {
-          final fg = palette(b).pinText(tone);
-          expect(contrast(fg, card), greaterThanOrEqualTo(4.5),
-              reason: '$name on card');
-          for (final alpha in [0.10, 0.12, 0.14]) {
-            final tint =
-                Color.alphaBlend(source.withValues(alpha: alpha), card);
-            expect(contrast(fg, tint), greaterThanOrEqualTo(4.5),
-                reason: '$name on a ${(alpha * 100).round()} % tint');
-          }
-        });
-      }
+  group('UX #7: PIN text colours meet WCAG AA (4.5:1)', () {
+    // What the PIN pages draw: notices (success / caution / danger text,
+    // label2 captions and placeholders) on ground and page, field text on
+    // its field fill, caution/danger text on their washes (banners).
+    for (final MapEntry(key: name, value: c) in dsColorSets.entries) {
+      test(name, () {
+        final pairs = <String, (Color, Color)>{
+          for (final (bg, fill) in [
+            ('ground', c.ground),
+            ('page', c.page),
+          ]) ...{
+            'label2 on $bg': (c.label2, fill),
+            'success on $bg': (c.success, fill),
+            'caution on $bg': (c.caution, fill),
+            'danger on $bg': (c.danger, fill),
+          },
+          'label2 on field': (c.label2, c.field),
+          'label2 on control': (c.label2, c.control),
+          'label on control': (c.label, c.control),
+          'caution on cautionWash': (c.caution, c.cautionWash),
+          'danger on dangerWash': (c.danger, c.dangerWash),
+          'success on successWash': (c.success, c.successWash),
+        };
+        for (final MapEntry(key: what, value: (fg, bg)) in pairs.entries) {
+          expect(contrast(fg, bg), greaterThanOrEqualTo(4.5),
+              reason: '$name: $what');
+        }
+      });
     }
-
-    test('the raw source colours are what failed in the light theme', () {
-      final light = palette(Brightness.light);
-      final card = light.cardOpaque;
-      expect(card, const Color(0xFFFFFFFF));
-      expect(contrast(light.pinOk, card), lessThan(4.5));
-      expect(contrast(light.pinWarning, card), lessThan(4.5));
-      expect(light.pinText(PinTone.ok), light.pinOkText);
-      expect(palette(Brightness.dark).pinText(PinTone.info),
-          palette(Brightness.dark).pinInfoText);
-    });
   });
 
   group('UX #6: maths keeps its order in Arabic', () {

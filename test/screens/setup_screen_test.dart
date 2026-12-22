@@ -1,15 +1,19 @@
 // The Setup flow, step by step (DESIGN.md §8.3; RD-61, RD-61a, RD-61b):
-// Welcome → Server (+ certificate) → Account → [Two-step: method → code].
+// Welcome → Server (+ certificate) → Account → [Two-step: method → code] →
+// Touch ID (step 4 stores the keys; nothing reaches the keychain before).
 // Every behaviour of the former one-form screen is kept: server choice
 // (F16), two-step login (F12, A4, A6), new-device verification (F6, A3),
 // errors (F1, F9, A8), the session-ended notice (F11), plain http (security
 // review), biometrics before any server contact, demo builds (F7).
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:vault_approver/app.dart' show isLockedProvider;
 import 'package:vault_approver/demo_fixtures.dart';
 import 'package:vault_approver/models/api_error.dart';
 import 'package:vault_approver/models/server_environment.dart';
@@ -17,9 +21,11 @@ import 'package:vault_approver/providers/service_providers.dart';
 import 'package:vault_approver/providers/session_provider.dart';
 import 'package:vault_approver/screens/setup_screen.dart';
 import 'package:vault_approver/services/biometric_service.dart';
+import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
 
 import '../providers/provider_fakes.dart';
+import '../widgets/client_cert_section_test.dart' show FileNameCertService;
 import '../widgets/control_id_test.dart' show idsOnBareContainers;
 import 'pin/pin_harness.dart' show byId, fieldById;
 import 'screen_harness.dart';
@@ -42,7 +48,7 @@ Future<_Setup> _pump(WidgetTester tester,
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final certs = FakeClientCertService();
+  final certs = FileNameCertService();
   final picker = FakePicker(null);
   final h = await Harness.create(overrides: [
     biometricServiceProvider.overrideWithValue(biometrics ?? FakeBiometrics()),
@@ -105,10 +111,22 @@ Future<void> _signIn(WidgetTester tester) async {
 }
 
 /// The whole way to a sign-in attempt.
-Future<void> _signInWith(WidgetTester tester, {String? serverUrl = kServer}) async {
+Future<void> _signInWith(WidgetTester tester,
+    {String? serverUrl = kServer}) async {
   await _toAccount(tester, serverUrl: serverUrl);
   await _fillAccount(tester);
   await _signIn(tester);
+}
+
+/// Step 4: "Turn on Touch ID" (here: fingerprint) and let the keys be
+/// stored.
+Future<void> _touchId(WidgetTester tester) async {
+  expect(find.text(_l.setupUiStepOf(4, 4).toUpperCase()), findsOneWidget,
+      reason: 'the Touch ID step');
+  await tester.ensureVisible(byId('btn_setup_biometric'));
+  await tester.pump();
+  await tester.tap(byId('btn_setup_biometric'));
+  await _run(tester);
 }
 
 Future<void> _enterCode(WidgetTester tester, String code) async {
@@ -126,6 +144,47 @@ Future<void> _finish(WidgetTester tester, Harness h) async {
   await tester.pump(const Duration(seconds: 1));
   h.dispose();
 }
+
+/// Answers each Touch ID prompt in turn from [answers]: `true` / `false`,
+/// a [Future<bool>] (a prompt still open), or anything else to throw (a
+/// locked or missing sensor). Answers `true` once they run out.
+class _ScriptedBiometrics extends FakeBiometrics {
+  _ScriptedBiometrics(this.answers);
+
+  final List<Object> answers;
+  int prompts = 0;
+  bool available = true;
+  bool deviceSupported = true;
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<bool> isDeviceSupported() async => deviceSupported;
+
+  @override
+  Future<bool> authenticate({
+    String reason = 'Authenticate to access Vault Approver',
+    BiometricAlerts? alerts,
+  }) async {
+    prompts++;
+    final answer = answers.isEmpty ? true : answers.removeAt(0);
+    if (answer is bool) return answer;
+    if (answer is Future<bool>) return answer;
+    throw answer;
+  }
+}
+
+/// What a sign-in stores for the account (not the device id, certificates
+/// or preferences).
+Map<String, String> _accountEntries(Map<String, String> keychain) => {
+      for (final e in keychain.entries)
+        if (e.key == SecureStorageService.keySession ||
+            e.key == SecureStorageService.keyEncryptedUserKey ||
+            e.key == SecureStorageService.keyBiometricStorageKey ||
+            e.key.startsWith(SecureStorageService.twoFactorRememberPrefix))
+          e.key: e.value,
+    };
 
 class _NoBiometrics extends FakeBiometrics {
   int checks = 0;
@@ -185,7 +244,8 @@ void main() {
       expect(find.text(_l.serverUrlRequired), findsOneWidget);
       expect(find.text(_l.setupUiServerTitle), findsOneWidget);
 
-      await tester.enterText(fieldById('input_server_url'), 'ftp://vault.example.com');
+      await tester.enterText(
+          fieldById('input_server_url'), 'ftp://vault.example.com');
       await _tapId(tester, 'btn_continue');
       expect(find.text(_l.serverUrlInvalid), findsOneWidget);
 
@@ -234,23 +294,18 @@ void main() {
         expect(find.text(_l.setupUiCertHeader.toUpperCase()), findsNothing,
             reason: 'no mTLS for the cloud');
         // The chosen region is selected, the cloud is encrypted.
-        expect(
-            tester
-                .widget<Semantics>(byId(id))
-                .properties
-                .selected,
-            isTrue);
+        expect(tester.widget<Semantics>(byId(id)).properties.selected, isTrue);
         expect(find.text(_l.setupUiHttps), findsOneWidget);
 
         await _tapId(tester, 'btn_continue');
-        expect(
-            find.text(_l.setupUiSignInTo(_ltr(Uri.parse(env.baseUrl).host))),
+        expect(find.text(_l.setupUiSignInTo(_ltr(Uri.parse(env.baseUrl).host))),
             findsOneWidget);
         await _fillAccount(tester);
         await _signIn(tester);
 
         expect(s.h.api.preloginUrls, [env.baseUrl]);
         expect(s.h.api.loginCalls.single['serverUrl'], env.baseUrl);
+        await _touchId(tester);
         final session = s.h.container.read(sessionProvider).value!;
         expect(session.serverUrl, env.baseUrl);
         expect(session.environment, env);
@@ -264,6 +319,7 @@ void main() {
       protectedKey = await s.h.protectedUserKey();
       s.h.api.onLogin = (_) => ok();
       await _signInWith(tester, serverUrl: 'vault-test.example.org:2053/');
+      await _touchId(tester);
       final session = s.h.container.read(sessionProvider).value!;
       expect(session.serverUrl, 'https://vault-test.example.org:2053');
       expect(session.environment.region, ServerRegion.selfHosted);
@@ -289,6 +345,182 @@ void main() {
       await _tapId(tester, 'btn_biometric_cancel');
       expect(find.text(_l.biometricRequiredTitle), findsNothing);
       expect(s.h.api.serverCalls, isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      await _finish(tester, s.h);
+    });
+  });
+
+  group('Touch ID step (step 4 of 4, RD-61a)', () {
+    testWidgets('the keys are stored only once Touch ID succeeds',
+        (tester) async {
+      final bio = _ScriptedBiometrics([true]);
+      final s = await _pump(tester, biometrics: bio);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok(rememberToken: 'remember-me');
+      await _signInWith(tester);
+
+      // The server took it: step 4, and nothing stored or signed in yet.
+      expect(find.text(_l.setupUiStepOf(4, 4).toUpperCase()), findsOneWidget);
+      expect(find.text(_l.biometricFingerprintStart), findsOneWidget);
+      expect(find.text(_l.setupUiBioBody(_l.biometricFingerprint)),
+          findsOneWidget);
+      expect(find.text(_l.setupUiBioTurnOn(_l.biometricFingerprint)),
+          findsOneWidget);
+      expect(bio.prompts, 0, reason: 'asked only from the button');
+      expect(_accountEntries(await s.h.keychain()), isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      expect(s.h.container.read(userKeyProvider), isNull);
+      expect(s.h.api.session, isNull, reason: 'the API is not signed in');
+      expect(s.h.container.read(sessionProvider.notifier).hasPreparedSetup,
+          isTrue);
+
+      await _touchId(tester);
+      expect(bio.prompts, 1);
+      // The same end state as a one-go setup.
+      final keychain = await s.h.keychain();
+      expect(keychain[SecureStorageService.keySession], isNotNull);
+      expect(keychain[SecureStorageService.keyEncryptedUserKey], isNotNull);
+      expect(keychain[SecureStorageService.keyBiometricStorageKey], isNotNull);
+      expect(
+          await s.h.storage
+              .loadTwoFactorRememberToken(serverUrl: kServer, email: kEmail),
+          'remember-me');
+      final session = s.h.container.read(sessionProvider).value!;
+      expect(session.serverUrl, kServer);
+      expect(session.email, kEmail);
+      expect(session.accessToken, 'at');
+      expect(session.refreshToken, 'rt');
+      expect(s.h.api.session?.accessToken, 'at');
+      expect(s.h.container.read(userKeyProvider), Harness.userKey);
+      expect(s.h.container.read(isLockedProvider), isFalse);
+      expect(s.h.container.read(sessionProvider.notifier).hasPreparedSetup,
+          isFalse);
+      // What was stored opens with biometrics like after any setup.
+      final notifier = s.h.container.read(sessionProvider.notifier);
+      notifier.lock();
+      expect(await notifier.unlockWithBiometrics(), Harness.userKey);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets(
+        'cancel or failure keeps step 4 with a line and Try again; nothing '
+        'is stored', (tester) async {
+      final bio = _ScriptedBiometrics([false, true]);
+      final s = await _pump(tester, biometrics: bio);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok(rememberToken: 'remember-me');
+      await _signInWith(tester);
+
+      await tester.tap(byId('btn_setup_biometric'));
+      await _run(tester);
+      expect(bio.prompts, 1);
+      expect(find.text(_l.setupUiStepOf(4, 4).toUpperCase()), findsOneWidget);
+      expect(find.text(_l.setupUiBioNotConfirmed(_l.biometricFingerprintStart)),
+          findsOneWidget);
+      expect(find.text(_l.setupUiTryAgain), findsOneWidget);
+      expect(_accountEntries(await s.h.keychain()), isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      expect(s.h.container.read(userKeyProvider), isNull);
+
+      // Try again asks once more; the server is not asked again.
+      await _touchId(tester);
+      expect(bio.prompts, 2);
+      expect(s.h.container.read(sessionProvider).value, isNotNull);
+      expect(s.h.api.loginCalls, hasLength(1));
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('a locked or missing sensor says so; nothing is stored',
+        (tester) async {
+      final lockedOut = PlatformException(code: 'LockedOut');
+      final bio = _ScriptedBiometrics([lockedOut, lockedOut]);
+      final s = await _pump(tester, biometrics: bio);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok();
+      await _signInWith(tester);
+
+      // Locked after too many tries: the passcode still works.
+      bio.available = false;
+      await tester.tap(byId('btn_setup_biometric'));
+      await _run(tester);
+      expect(find.text(_l.setupUiBioLockedOut(_l.biometricFingerprintStart)),
+          findsOneWidget);
+
+      // No sensor and no passcode.
+      bio.deviceSupported = false;
+      await tester.tap(byId('btn_setup_biometric'));
+      await _run(tester);
+      expect(find.text(_l.setupUiBioUnavailable(_l.biometricFingerprintStart)),
+          findsOneWidget);
+      expect(_accountEntries(await s.h.keychain()), isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('Back while Touch ID is asked does nothing', (tester) async {
+      final prompt = Completer<bool>();
+      final bio = _ScriptedBiometrics([prompt.future]);
+      final s = await _pump(tester, biometrics: bio);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok();
+      await _signInWith(tester);
+
+      await tester.tap(byId('btn_setup_biometric'));
+      await _run(tester);
+      expect(find.text(_l.setupUiBioPending(_l.biometricFingerprintStart)),
+          findsOneWidget);
+      // No Back button meanwhile, and the system back gesture is ignored.
+      expect(byId('btn_back'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(find.text(_l.setupUiStepOf(4, 4).toUpperCase()), findsOneWidget);
+      expect(s.h.container.read(sessionProvider.notifier).hasPreparedSetup,
+          isTrue);
+
+      prompt.complete(true);
+      await _run(tester);
+      expect(s.h.container.read(sessionProvider).value, isNotNull);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('Back from step 4 drops the sign-in: nothing stays',
+        (tester) async {
+      final s = await _pump(tester);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok(rememberToken: 'remember-me');
+      await _signInWith(tester);
+      final notifier = s.h.container.read(sessionProvider.notifier);
+      expect(notifier.hasPreparedSetup, isTrue);
+
+      await _tapId(tester, 'btn_back');
+      expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
+      expect(notifier.hasPreparedSetup, isFalse);
+      await expectLater(notifier.commitSetup(), throwsStateError);
+      expect(_accountEntries(await s.h.keychain()), isEmpty);
+      expect(s.h.container.read(sessionProvider).value, isNull);
+      expect(s.h.container.read(userKeyProvider), isNull);
+
+      // Signing in again asks the server again.
+      await _signIn(tester);
+      expect(s.h.api.loginCalls, hasLength(2));
+      await _touchId(tester);
+      expect(s.h.container.read(sessionProvider).value, isNotNull);
+      await _finish(tester, s.h);
+    });
+
+    testWidgets('leaving Setup at step 4 drops the sign-in', (tester) async {
+      final s = await _pump(tester);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) => ok(rememberToken: 'remember-me');
+      await _signInWith(tester);
+      final notifier = s.h.container.read(sessionProvider.notifier);
+      expect(notifier.hasPreparedSetup, isTrue);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(notifier.hasPreparedSetup, isFalse);
+      await expectLater(notifier.commitSetup(), throwsStateError);
+      expect(_accountEntries(await s.h.keychain()), isEmpty);
       expect(s.h.container.read(sessionProvider).value, isNull);
       await _finish(tester, s.h);
     });
@@ -332,8 +564,8 @@ void main() {
       await _run(tester);
       // send-email-login ran before the code input appeared.
       expect(s.h.api.emailCodeRequests, [kServer]);
-      expect(find.text(_l.codeSentTo(_ltr('u***@example.com'))),
-          findsOneWidget);
+      expect(
+          find.text(_l.codeSentTo(_ltr('u***@example.com'))), findsOneWidget);
       expect(find.text(_l.twoFactorPromptEmailTo(_ltr('u***@example.com'))),
           findsOneWidget);
 
@@ -357,6 +589,7 @@ void main() {
       expect(logins.last['twoFactorRemember'], isTrue);
       // The same device id on every attempt (F6).
       expect(logins.map((c) => c['deviceId']).toSet(), hasLength(1));
+      await _touchId(tester);
       expect(s.h.container.read(sessionProvider).value, isNotNull);
       // "Remember this device" stored the server's token (F12/A6).
       expect(
@@ -413,6 +646,7 @@ void main() {
       expect(find.text(_l.setupUiCodeFromApp), findsNothing);
       expect(s.h.api.loginCalls.last['twoFactorProvider'], 0);
       expect(s.h.api.loginCalls.last['twoFactorRemember'], isFalse);
+      await _touchId(tester);
       expect(s.h.container.read(sessionProvider).value, isNotNull);
       await _finish(tester, s.h);
     });
@@ -439,10 +673,31 @@ void main() {
       await _run(tester);
       expect(find.text(_l.setupUiStepOf(2, 4).toUpperCase()), findsOneWidget);
       expect(s.h.api.loginCalls, hasLength(1));
+      // Nothing usable: the caution line says it, not the passkey footer.
+      expect(find.text(_l.setupUi2faPasskeyFooter), findsNothing);
       await _finish(tester, s.h);
     });
 
-    testWidgets('another method goes back to the list; Back from the list '
+    testWidgets(
+        'a passkey on the account is explained under the list (B21); the '
+        'other methods stay usable', (tester) async {
+      final s = await _pump(tester);
+      protectedKey = await s.h.protectedUserKey();
+      s.h.api.onLogin = (_) =>
+          throw const TwoFactorRequiredException(availableProviders: [0, 1, 7]);
+      await _signInWith(tester);
+      expect(find.text(_l.twoFactorTitle), findsOneWidget);
+      expect(find.text(_l.setupUi2faPasskeyFooter), findsOneWidget);
+      expect(find.text(_l.twoFactorNoSupportedMethod), findsNothing);
+      // The passkey row stays, inactive; the footer sits under the box.
+      expect(byId('twofactor_provider_7'), findsOneWidget);
+      expect(tester.getRect(find.text(_l.setupUi2faPasskeyFooter)).top,
+          greaterThan(tester.getRect(byId('twofactor_provider_8')).bottom));
+      await _finish(tester, s.h);
+    });
+
+    testWidgets(
+        'another method goes back to the list; Back from the list '
         'ends the attempt', (tester) async {
       final s = await _pump(tester);
       protectedKey = await s.h.protectedUserKey();
@@ -478,7 +733,8 @@ void main() {
         return ok();
       };
       await _signInWith(tester);
-      expect(find.text(_l.twoFactorProviderRecoveryCodeHint), findsOneWidget);
+      // B21: "Turns off two-step login".
+      expect(find.text(_l.setupUi2faRecoveryHint), findsOneWidget);
       await tester.tap(find.text(_l.twoFactorProviderRecoveryCode));
       await _run(tester);
       expect(find.text(_l.twoFactorPromptRecoveryCode), findsOneWidget);
@@ -532,6 +788,7 @@ void main() {
           logins.map((c) => c['newDeviceOtp']), [null, '111111', '24680135']);
       expect(logins.map((c) => c['deviceId']).toSet(), hasLength(1));
       expect(s.h.api.newDeviceOtpResends.single, logins.first['deviceId']);
+      await _touchId(tester);
       expect(s.h.container.read(sessionProvider).value, isNotNull);
       await _finish(tester, s.h);
     });
@@ -651,10 +908,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(s.certs.stored.keys, ['https://vault-test.example.org:2053']);
       expect(find.text('ilia-android'), findsOneWidget);
+      expect(find.text('ilia-android.p12'), findsOneWidget);
 
-      // Back on the server step the row shows it.
+      // Back on the server step the row names the file (B18).
       await _tapId(tester, 'btn_back');
-      expect(find.text('ilia-android'), findsOneWidget);
+      expect(find.text('ilia-android.p12'), findsOneWidget);
       await _finish(tester, s.h);
     });
   });
@@ -738,6 +996,7 @@ void main() {
       await _fillAccount(tester);
       await _signIn(tester);
       expect(s.h.api.loginCalls, hasLength(1));
+      await _touchId(tester);
       expect(s.h.container.read(sessionProvider).value?.serverUrl,
           'http://vault.example.com');
       await _finish(tester, s.h);
@@ -813,8 +1072,7 @@ void main() {
   });
 
   group('accessibility', () {
-    testWidgets(
-        'every step: targets ≥ 44, labelled, ids on their controls',
+    testWidgets('every step: targets ≥ 44, labelled, ids on their controls',
         (tester) async {
       final handle = tester.ensureSemantics();
       final s = await _pump(tester);
@@ -868,10 +1126,10 @@ void main() {
   group('store screenshots (DEMO_MODE previews)', () {
     testWidgets('setup → the server step (B18) with the demo certificate',
         (tester) async {
-      final s =
-          await _pump(tester, preview: SetupPreview.forDemoMode('setup'));
+      final s = await _pump(tester, preview: SetupPreview.forDemoMode('setup'));
       expect(find.text(_l.setupUiServerTitle), findsOneWidget);
-      expect(find.text('alex@example.com'), findsOneWidget);
+      // B18 names the file: "client.p12".
+      expect(find.text('client.p12'), findsOneWidget);
       expect(find.text(_l.setupUiCertExpiresIn(9)), findsOneWidget);
       // Nothing reaches a server or the keychain from a preview.
       await tester.tap(byId('btn_continue'));

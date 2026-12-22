@@ -353,6 +353,11 @@ void main() {
         'no link ever answers a request; pending opens the one waiting '
         'request\'s Verify after Touch ID', (tester) async {
       final app = await _pumpApp(tester);
+      // §8.1: the cold start opened the one waiting request's Verify; Back
+      // leads to the tabs.
+      expect(app.nav.top, const VerifyPage('r1'));
+      await tester.tap(byId('btn_back'));
+      await tester.pump(const Duration(seconds: 1));
       // On the PIN tab when the widget is tapped.
       await tester.tap(byId('tab_pin'));
       await tester.pump(const Duration(seconds: 1));

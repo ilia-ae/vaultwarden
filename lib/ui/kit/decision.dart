@@ -17,6 +17,8 @@ class EvidenceCells extends StatelessWidget {
     required this.ip,
     this.history,
     this.historyGlyph = AppGlyph.clock,
+    this.historyTone,
+    this.deviceGlyph = AppGlyph.laptopcomputer,
     this.stand = false,
     this.dimmed = false,
   });
@@ -29,6 +31,14 @@ class EvidenceCells extends StatelessWidget {
   /// Stand only: "No approvals yet" / "6 approvals" / "1 denied".
   final String? history;
   final AppGlyph historyGlyph;
+
+  /// The third cell's glyph colour (`label2` when null; `caution` / `danger`
+  /// for a History entry's signal at the time).
+  final Color? historyTone;
+
+  /// The device cell's glyph on Stand / Desk (`deviceGlyph` of the request:
+  /// laptop, desktop or phone).
+  final AppGlyph deviceGlyph;
   final bool stand;
   final bool dimmed;
 
@@ -38,39 +48,48 @@ class EvidenceCells extends StatelessWidget {
     final c = ds.colors;
     final value = dimmed ? c.label2 : c.label;
     if (stand) {
-      Widget cell(AppGlyph g, String text, {bool mono = false, String? label}) =>
+      // One line, 36 tall (§5.7). A value wider than its cell (an IPv6
+      // address) is drawn whole, a little smaller — never cut.
+      Widget cell(AppGlyph g, String text,
+              {bool mono = false, String? label, Color? tone}) =>
           Expanded(
             child: Semantics(
               label: label == null ? text : '$label, $text',
               excludeSemantics: true,
               child: Container(
-                height: DsSize.cellStand,
+                constraints: const BoxConstraints(minHeight: DsSize.cellStand),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                     color: c.control,
                     borderRadius: const BorderRadius.all(DsRadius.cellStand)),
                 child: Row(children: [
-                  Glyph(g, size: 16, color: c.label2),
+                  Glyph(g, size: 16, color: tone ?? c.label2),
                   const SizedBox(width: 6),
                   Expanded(
-                    child: Text(text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: mono ? TextDirection.ltr : null,
-                        style: (mono ? ds.text.monoDataRow : ds.text.footnoteStrong)
-                            .copyWith(color: value)),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(text,
+                          maxLines: 1,
+                          softWrap: false,
+                          textDirection: mono ? TextDirection.ltr : null,
+                          style: (mono
+                                  ? ds.text.monoDataRow
+                                  : ds.text.footnoteStrong)
+                              .copyWith(color: value)),
+                    ),
                   ),
                 ]),
               ),
             ),
           );
       return Row(children: [
-        cell(AppGlyph.laptopcomputer, device, label: deviceLabel),
+        cell(deviceGlyph, device, label: deviceLabel),
         const SizedBox(width: 9),
         cell(AppGlyph.network, ip, mono: true, label: networkLabel),
         if (history != null) ...[
           const SizedBox(width: 9),
-          cell(historyGlyph, history!),
+          cell(historyGlyph, history!, tone: historyTone),
         ],
       ]);
     }
@@ -81,12 +100,14 @@ class EvidenceCells extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: DsSize.cell),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(color: c.control, borderRadius: DsRadius.wellAll),
+              decoration: BoxDecoration(
+                  color: c.control, borderRadius: DsRadius.wellAll),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: ds.text.footnote.copyWith(color: c.label2)),
+                  Text(label,
+                      style: ds.text.footnote.copyWith(color: c.label2)),
                   const SizedBox(height: 2),
                   Text(text,
                       textDirection: mono ? TextDirection.ltr : null,
@@ -224,49 +245,62 @@ class DecisionDock extends StatelessWidget {
           );
 
     if (state == DockState.outcome) {
-      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        hint,
-        _Capsule(
-          label: copy.backToRequests,
-          fill: c.control,
-          pressed: c.controlPressed,
-          fg: c.label,
-          onTap: onBack,
-          identifier: 'btn_back_to_requests',
-        ),
-      ]);
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            hint,
+            _Slot(
+              identifier: 'btn_back_to_requests',
+              label: copy.backToRequests,
+              onTap: onBack,
+              child: _Capsule(
+                label: copy.backToRequests,
+                fill: c.control,
+                pressed: c.controlPressed,
+                fg: c.label,
+                onTap: onBack,
+              ),
+            ),
+          ]);
     }
 
     final denyLive = state != DockState.approving;
-    final deny = _Capsule(
-      label: copy.deny,
-      fill: c.control,
-      pressed: c.controlPressed,
-      fg: c.label,
-      onTap: denyLive ? onDeny : null,
-      dimmed: !denyLive,
+    final deny = _Slot(
+      key: const ValueKey('dock_deny'),
       identifier: 'btn_deny',
+      label: copy.deny,
+      onTap: denyLive ? onDeny : null,
+      child: _Capsule(
+        label: copy.deny,
+        fill: c.control,
+        pressed: c.controlPressed,
+        fg: c.label,
+        onTap: denyLive ? onDeny : null,
+        dimmed: !denyLive,
+      ),
     );
 
-    final Widget approve = switch (state) {
-      DockState.captured => Semantics(
-          identifier: 'text_approve_blocked_capture',
-          label: copy.offWhileShared,
-          excludeSemantics: true,
-          child: Container(
-            height: DsSize.button,
-            decoration: BoxDecoration(color: c.control, borderRadius: DsRadius.capsule(DsSize.button)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Glyph(AppGlyph.rectangleSlash, size: 17, color: c.label2),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(copy.offWhileShared,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ds.text.subheadStrong.copyWith(color: c.label2)),
-              ),
-            ]),
-          ),
+    final approveTap = state == DockState.ready ||
+            state == DockState.failed ||
+            state == DockState.biometricFailed
+        ? onApprove
+        : null;
+    final Widget approveVisual = switch (state) {
+      DockState.captured => Container(
+          height: DsSize.button,
+          decoration: BoxDecoration(
+              color: c.control, borderRadius: DsRadius.capsule(DsSize.button)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Glyph(AppGlyph.rectangleSlash, size: 17, color: c.label2),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(copy.offWhileShared,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ds.text.subheadStrong.copyWith(color: c.label2)),
+            ),
+          ]),
         ),
       DockState.locked || DockState.lockedOut => _Capsule(
           label: copy.approve,
@@ -274,13 +308,11 @@ class DecisionDock extends StatelessWidget {
           pressed: c.control,
           fg: c.label2,
           onTap: null,
-          identifier: 'btn_approve',
         ),
       DockState.arming => _ArmingApprove(
           label: copy.approve,
           glyph: approveGlyph,
           progress: arming,
-          semanticsLabel: copy.approveA11y,
         ),
       _ => _Capsule(
           label: switch (state) {
@@ -289,30 +321,55 @@ class DecisionDock extends StatelessWidget {
             DockState.failed => copy.tryAgain,
             _ => copy.approve,
           },
-          semanticsLabel: state == DockState.ready || state == DockState.biometricFailed
-              ? copy.approveA11y
-              : null,
           glyph: state == DockState.failed ? null : approveGlyph,
           busy: state == DockState.approving,
           fill: c.approve,
           pressed: c.approvePressed,
           fg: c.onApprove,
-          onTap: state == DockState.ready ||
-                  state == DockState.failed ||
-                  state == DockState.biometricFailed
-              ? onApprove
-              : null,
+          onTap: approveTap,
           keepFill: true,
-          identifier: 'btn_approve',
         ),
     };
+    // One slot, kept in place while Approve changes state (arming → ready
+    // keeps a keyboard focus), carrying the semantics of what is in it.
+    final captured = state == DockState.captured;
+    final approve = _Slot(
+      key: const ValueKey('dock_approve'),
+      identifier: captured ? 'text_approve_blocked_capture' : 'btn_approve',
+      label: switch (state) {
+        DockState.captured => copy.offWhileShared,
+        DockState.ready ||
+        DockState.biometricFailed ||
+        DockState.arming =>
+          copy.approveA11y,
+        DockState.touchIdPending => copy.touchIdPending,
+        DockState.approving => copy.approving,
+        DockState.failed => copy.tryAgain,
+        _ => copy.approve,
+      },
+      button: !captured,
+      onTap: approveTap,
+      focusable: switch (state) {
+        DockState.ready ||
+        DockState.arming ||
+        DockState.failed ||
+        DockState.biometricFailed ||
+        DockState.touchIdPending =>
+          true,
+        _ => false,
+      },
+      child: approveVisual,
+    );
 
     final buttons = ax
-        ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            deny,
-            const SizedBox(height: 12),
-            approve,
-          ])
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+                deny,
+                const SizedBox(height: 12),
+                approve,
+              ])
         : Row(children: [
             Expanded(child: deny),
             const SizedBox(width: 12),
@@ -331,7 +388,8 @@ class DecisionDock extends StatelessWidget {
   }
 }
 
-/// A 50-tall dock capsule.
+/// A 50-tall dock capsule (the visual and the tap; its [_Slot] carries the
+/// semantics).
 class _Capsule extends StatelessWidget {
   const _Capsule({
     required this.label,
@@ -343,8 +401,6 @@ class _Capsule extends StatelessWidget {
     this.busy = false,
     this.dimmed = false,
     this.keepFill = false,
-    this.semanticsLabel,
-    this.identifier,
   });
 
   final String label;
@@ -356,8 +412,6 @@ class _Capsule extends StatelessWidget {
 
   /// Keep the fill when not tappable (Touch ID…, Approving…).
   final bool keepFill;
-  final String? semanticsLabel;
-  final String? identifier;
 
   @override
   Widget build(BuildContext context) {
@@ -378,22 +432,90 @@ class _Capsule extends StatelessWidget {
             style: ds.text.headline.copyWith(color: fg)),
       ),
     ]);
-    final visual = SizedBox(
-      height: DsSize.button,
-      child: Center(child: content),
-    );
     Widget button = Pressable(
       onTap: onTap,
       color: fill,
       pressedColor: pressed,
       borderRadius: DsRadius.capsule(DsSize.button),
-      semanticLabel: semanticsLabel ?? label,
+      semanticLabel: label,
       excludeChildSemantics: true,
-      child: visual,
+      child: SizedBox(height: DsSize.button, child: Center(child: content)),
     );
     if (dimmed) button = Opacity(opacity: Ds.disabledOpacity, child: button);
-    if (identifier == null) return button;
-    return Semantics(identifier: identifier, child: MergeSemantics(child: button));
+    return button;
+  }
+}
+
+/// One place of the dock: a single semantics node with the pipeline id,
+/// the label, button and the tap on the control itself (not an empty
+/// container above it, DUO-46), and a keyboard focus stop while it can be
+/// reached (Tab: field → Deny → Approve). No key presses it: Return, Space
+/// and Tab never decide (R2), and nothing is focused when Verify opens.
+/// Screen readers and Full Keyboard Access act through the semantics tap.
+/// Draws the `tint` focus ring (R5).
+class _Slot extends StatefulWidget {
+  const _Slot({
+    super.key,
+    required this.identifier,
+    required this.label,
+    required this.onTap,
+    required this.child,
+    this.button = true,
+    bool? focusable,
+  }) : focusable = focusable ?? onTap != null;
+
+  final String identifier;
+  final String label;
+  final VoidCallback? onTap;
+  final bool button;
+  final bool focusable;
+  final Widget child;
+
+  @override
+  State<_Slot> createState() => _SlotState();
+}
+
+class _SlotState extends State<_Slot> {
+  bool _ring = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    Widget child = w.child;
+    if (_ring && w.focusable) {
+      child = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: DsRadius.capsule(DsSize.button),
+          border: Border.all(
+              color: Ds.of(context).colors.tint, width: Ds.focusRing),
+        ),
+        child: child,
+      );
+    }
+    child = Focus(
+      canRequestFocus: w.focusable,
+      skipTraversal: !w.focusable,
+      includeSemantics: false,
+      onFocusChange: (v) {
+        final show = v &&
+            FocusManager.instance.highlightMode ==
+                FocusHighlightMode.traditional;
+        if (mounted && show != _ring) setState(() => _ring = show);
+      },
+      child: child,
+    );
+    final live = w.onTap != null;
+    return Semantics(
+      container: true,
+      identifier: w.identifier,
+      button: w.button ? true : null,
+      enabled: w.button ? live : null,
+      label: w.label,
+      onTap: live ? w.onTap : null,
+      excludeSemantics: true,
+      child: child,
+    );
   }
 }
 
@@ -404,13 +526,11 @@ class _ArmingApprove extends StatelessWidget {
     required this.label,
     required this.glyph,
     required this.progress,
-    required this.semanticsLabel,
   });
 
   final String label;
   final AppGlyph? glyph;
   final Animation<double>? progress;
-  final String semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -419,7 +539,9 @@ class _ArmingApprove extends StatelessWidget {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     Widget fillFor(double t) {
-      final f = reduce ? (t < 1 ? 0.4 : 1.0) : t;
+      // Reduce Motion: a static 40 % while the guard runs; the live Approve
+      // (full fill) replaces this widget when it ends (§3.8).
+      final f = reduce ? 0.4 : t;
       return Align(
         alignment: rtl ? Alignment.centerRight : Alignment.centerLeft,
         child: FractionallySizedBox(
@@ -430,41 +552,33 @@ class _ArmingApprove extends StatelessWidget {
       );
     }
 
-    return Semantics(
-      identifier: 'btn_approve',
-      button: true,
-      enabled: false,
-      label: semanticsLabel,
-      excludeSemantics: true,
-      child: ClipRRect(
-        borderRadius: DsRadius.capsule(DsSize.button),
-        child: SizedBox(
-          height: DsSize.button,
-          child: Stack(fit: StackFit.expand, children: [
-            ColoredBox(color: c.approveTrack),
-            if (progress != null)
-              AnimatedBuilder(
-                  animation: progress!,
-                  builder: (_, __) => fillFor(progress!.value))
-            else
-              fillFor(0.6),
-            Center(
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (glyph != null) ...[
-                  Glyph(glyph!, size: 20, color: ds.armingLabel),
-                  const SizedBox(width: 8),
-                ],
-                Flexible(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          ds.text.headline.copyWith(color: ds.armingLabel)),
-                ),
-              ]),
-            ),
-          ]),
-        ),
+    return ClipRRect(
+      borderRadius: DsRadius.capsule(DsSize.button),
+      child: SizedBox(
+        height: DsSize.button,
+        child: Stack(fit: StackFit.expand, children: [
+          ColoredBox(color: c.approveTrack),
+          if (progress != null)
+            AnimatedBuilder(
+                animation: progress!,
+                builder: (_, __) => fillFor(progress!.value))
+          else
+            fillFor(0.6),
+          Center(
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (glyph != null) ...[
+                Glyph(glyph!, size: 20, color: ds.armingLabel),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ds.text.headline.copyWith(color: ds.armingLabel)),
+              ),
+            ]),
+          ),
+        ]),
       ),
     );
   }

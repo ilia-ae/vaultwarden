@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../app.dart' show storeScreenshotBuild;
 import '../../demo_fixtures.dart' show demoActive;
 import '../../l10n/app_localizations.dart';
 import '../../models/auth_request.dart';
@@ -17,6 +18,7 @@ import '../kit/faces.dart';
 import '../kit/rows.dart';
 import '../kit/signal.dart';
 import '../kit/surface.dart';
+import '../frame.dart';
 import '../kit/tick.dart';
 import 'request_view.dart';
 
@@ -40,6 +42,11 @@ String agoText(AppLocalizations l, DateTime? then, DateTime now) {
   if (d.inMinutes < 1) return l.reqAgoSeconds(d.inSeconds);
   return l.reqAgoMinutes(d.inMinutes);
 }
+
+/// Titled header: the room "Check now" takes on the watch line, and how far
+/// its 44 pt box reaches below that line ((44 − 18) / 2).
+const double _checkRoom = 96;
+const double _checkSlack = 13;
 
 class RequestsList extends ConsumerStatefulWidget {
   const RequestsList({
@@ -85,6 +92,54 @@ class _RequestsListState extends ConsumerState<RequestsList> {
   final Set<String> _fresh = {};
   bool _first = true;
 
+  /// Arrivals while the list is scrolled (§8.3): held above the visible
+  /// rows, so nothing under the finger moves, until the user goes to the
+  /// top (the "N new" capsule, or a scroll back up).
+  final Set<String> _held = {};
+  ScrollController? _own;
+  ScrollController get _scroll =>
+      widget.controller ?? (_own ??= ScrollController());
+
+  bool get _scrolled =>
+      _scroll.hasClients && _scroll.positions.length == 1 && _scroll.offset > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(RequestsList old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      (old.controller ?? _own)?.removeListener(_onScroll);
+      _scroll.addListener(_onScroll);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _own?.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    // Back at the top by hand: the held arrivals come in.
+    if (_held.isNotEmpty && !_scrolled) _release();
+  }
+
+  void _release() {
+    if (!mounted) return;
+    setState(() {
+      _fresh.addAll(_held);
+      _held.clear();
+    });
+  }
+
+  /// Notes arrivals. Requests already waiting when the list first loads
+  /// are not arrivals (no flash, no grow-in).
   void _track(List<AuthRequest> requests) {
     final ids = requests.map((r) => r.id).toSet();
     if (_first) {
@@ -92,11 +147,24 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       _first = false;
       return;
     }
+    final scrolled = _scrolled;
     for (final id in ids) {
-      if (_known.add(id)) _fresh.add(id);
+      if (_known.add(id)) (scrolled ? _held : _fresh).add(id);
     }
     _known.retainAll(ids);
     _fresh.retainAll(ids);
+    _held.retainAll(ids);
+  }
+
+  void _toTop() {
+    _release();
+    if (!_scroll.hasClients) return;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0, duration: DsMotion.push, curve: Curves.easeOut);
+    }
   }
 
   @override
@@ -109,25 +177,57 @@ class _RequestsListState extends ConsumerState<RequestsList> {
     final ds = Ds.of(context);
     final c = ds.colors;
     final async = ref.watch(authRequestsProvider);
-    final pending = async.valueOrNull ?? const <AuthRequest>[];
-    _track(pending);
-    final history = ref.watch(historyProvider);
     final now = ref.watch(signalClockProvider)();
+    // What can still be answered: a request whose window closed leaves the
+    // rows and the counts by the clock, before the list drops it (F5). One
+    // without a creation date stays listed (its Verify says it cannot be
+    // approved, A2) but counts for nothing.
+    final answerable = ref.watch(answerableRequestsProvider);
+    final listed = [
+      for (final r in async.valueOrNull ?? const <AuthRequest>[])
+        if (!r.hasCreationDate || r.isActionableAt(now)) r,
+    ];
+    // Only a settled list counts: while the provider (re)loads it still
+    // holds the previous value (the empty list of a locked or signed-out
+    // container), and taking that as the first load would make the rows
+    // of the real first load look like arrivals (§3.8: no flash, no
+    // grow-in for what was already waiting).
+    if (async.hasValue && !async.isLoading) _track(listed);
+    final pending = [
+      for (final r in listed)
+        if (!_held.contains(r.id)) r,
+    ];
+    final history = ref.watch(historyProvider);
     final watch = ref.watch(requestsWatchProvider);
     final session = ref.watch(sessionProvider).valueOrNull;
     final email = session?.email ?? '';
-    final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
+    final host =
+        session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
     final alert = ref.watch(accountAlertProvider);
     final locale = Localizations.localeOf(context).toLanguageTag();
 
     final children = <Widget>[];
+    // The header's own space below its last line (titled: the "Check now"
+    // hit area); the first gap after the header takes it back.
+    var slack = 0.0;
+    void gap(double h) {
+      children.add(SizedBox(height: (h - slack).clamp(0.0, h)));
+      slack = 0;
+    }
 
     // ── Header ──
+    // Never claim a check that did not happen (offline before the first
+    // successful one).
     final watchLine = watch.offline
-        ? l.reqOffline(agoText(l, watch.lastChecked, now))
+        ? (watch.lastChecked == null
+            ? l.reqOfflineNoCheck
+            : l.reqOffline(agoText(l, watch.lastChecked, now)))
         : watch.checking && watch.lastChecked == null
             ? l.reqChecking
-            : l.reqListening(ltr(host), agoText(l, watch.lastChecked, now));
+            : widget.header == RequestsHeaderStyle.titled
+                // The spread says the host on the account line above (B41).
+                ? l.reqListeningChecked(agoText(l, watch.lastChecked, now))
+                : l.reqListening(ltr(host), agoText(l, watch.lastChecked, now));
     final watchState = watch.offline
         ? WatchState.offline
         : (watch.checking && watch.lastChecked == null
@@ -146,63 +246,118 @@ class _RequestsListState extends ConsumerState<RequestsList> {
           demoLabel: demoActive ? l.reqDemoPill.toUpperCase() : null,
         ));
       case RequestsHeaderStyle.titled:
-        children.add(Semantics(
-          header: true,
-          child: Text(l.tabRequests, style: ds.text.title3),
-        ));
-        children.add(const SizedBox(height: 4));
-        children.add(Text('${ltr(email)} · ${ltr(host)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ds.text.subhead.copyWith(color: c.label2)));
-        children.add(const SizedBox(height: 4));
-        // Watch line with "Check now" trailing on the same line (§9.6).
-        children.add(Row(children: [
-          if (watchState == WatchState.checking)
-            const DsSpinner(size: 14)
-          else
-            Glyph(
-                watchState == WatchState.offline
-                    ? AppGlyph.wifiSlash
-                    : AppGlyph.radiowaves,
-                size: 14,
-                color: watchState == WatchState.offline ? c.caution : c.label2),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(watchLine,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ds.text.footnote.copyWith(
-                    color: watchState == WatchState.offline ? c.caution : c.label2)),
+        // B41: title3, the account line, then the watch line with "Check
+        // now" trailing on the same line. The button keeps its 44 pt hit
+        // area (A3) without making the header taller: the box overlaps the
+        // account line above and the gap below ([slack]).
+        final watchColor =
+            watchState == WatchState.offline ? c.caution : c.label2;
+        children.add(Stack(clipBehavior: Clip.none, children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: _checkSlack),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(l.tabRequests, style: ds.text.title3),
+                ),
+                const SizedBox(height: 4),
+                Text(ltr('$email · $host'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ds.text.subhead.copyWith(color: c.label2)),
+                const SizedBox(height: 4),
+                Row(children: [
+                  if (watchState == WatchState.checking)
+                    const DsSpinner(size: 14)
+                  else
+                    Glyph(
+                        watchState == WatchState.offline
+                            ? AppGlyph.wifiSlash
+                            : AppGlyph.radiowaves,
+                        size: 14,
+                        color: watchColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(watchLine,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ds.text.footnote.copyWith(color: watchColor)),
+                  ),
+                  // Room for the button drawn over this line.
+                  const SizedBox(width: _checkRoom),
+                ]),
+              ],
+            ),
           ),
-          DsButton.text(
-            label: watch.offline ? l.reqTryAgain : l.reqCheckNow,
-            onPressed: refresh,
-            semanticsIdentifier: 'btn_refresh',
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: SizedBox(
+              height: DsSize.hit,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: DsButton.text(
+                  label: watch.offline ? l.reqTryAgain : l.reqCheckNow,
+                  onPressed: refresh,
+                  semanticsIdentifier: 'btn_refresh',
+                ),
+              ),
+            ),
           ),
         ]));
+        slack = _checkSlack;
       case RequestsHeaderStyle.none:
         break;
     }
 
+    // ── Demo: a fresh incoming request on demand (RD-29a; never in store
+    // screenshots) ──
+    if (demoActive && !storeScreenshotBuild) {
+      gap(12);
+      children.add(Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DsButton.inline(
+          label: '+ ${l.demoAddRequest}',
+          semanticsIdentifier: 'btn_add_demo',
+          onPressed: () =>
+              ref.read(authRequestsProvider.notifier).addDemoRequest(),
+        ),
+      ));
+    }
+
+    // ── A Deny all that sent nothing: said in words ──
+    final denyAllError = ref.watch(denyAllFailureProvider);
+    if (denyAllError != null) {
+      gap(16);
+      children.add(Semantics(
+        liveRegion: true,
+        child: DsBanner(
+            kind: BannerKind.danger, text: denyErrorText(l, denyAllError)),
+      ));
+    }
+
     // ── Errors ──
     if (async.hasError && pending.isEmpty) {
-      children.add(const SizedBox(height: 16));
+      gap(16);
       children.add(DsBanner(
         kind: BannerKind.danger,
         text: l.reqLoadFailed,
         detail: async.error.toString().contains('401') ? l.reqStopped : null,
-        trailing: DsButton.inline(label: l.reqTryAgain, onPressed: refresh, onBanner: true),
+        trailing: DsButton.inline(
+            label: l.reqTryAgain, onPressed: refresh, onBanner: true),
       ));
     }
 
     // ── Banners ──
     if (alert) {
-      children.add(const SizedBox(height: 16));
+      gap(16);
       children.add(DsBanner(
         kind: BannerKind.account,
         text: l.reqAccountBanner,
-        detail: l.reqAccountDetail(recentDenials(history, now)),
+        detail: l.reqAccountDetailN(recentDenials(history, now)),
         trailing: Semantics(
           button: true,
           child: GestureDetector(
@@ -219,11 +374,12 @@ class _RequestsListState extends ConsumerState<RequestsList> {
         ),
       ));
     }
-    if (widget.showWaiting && pending.length >= 2) {
-      children.add(const SizedBox(height: 16));
+    final atOnce = answerable.where((r) => !_held.contains(r.id)).length;
+    if (widget.showWaiting && atOnce >= 2) {
+      gap(16);
       children.add(DsBanner(
         kind: BannerKind.pace,
-        text: l.reqPaceBanner(pending.length),
+        text: l.reqPaceBannerN(atOnce),
         trailing: DsButton.inline(
           label: l.reqDenyAll,
           destructive: true,
@@ -236,7 +392,7 @@ class _RequestsListState extends ConsumerState<RequestsList> {
 
     // ── Waiting ──
     if (widget.showWaiting && pending.isNotEmpty) {
-      children.add(const SizedBox(height: 16));
+      gap(16);
       children.add(SectionHeader(l.reqWaiting(pending.length)));
       children.add(InsetBox(dividerIndent: 60, children: [
         for (var i = 0; i < pending.length; i++)
@@ -247,7 +403,9 @@ class _RequestsListState extends ConsumerState<RequestsList> {
     // ── Empty ──
     if (pending.isEmpty && widget.emptyFace && !async.isLoading) {
       final week = ref.watch(weeklyStatsProvider);
-      children.add(const SizedBox(height: 40));
+      // Status header to the face: 40 on the iPhone (B03, 106 → 146), 32 on
+      // the cover (B33, 56 → 88).
+      gap(FrameGeometry.fromContext(context).frame == UiFrame.cover ? 32 : 40);
       children.add(Semantics(
         identifier: 'verify_empty',
         container: true,
@@ -262,43 +420,126 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       ));
     }
 
-    // ── Answered today ──
+    // ── Answered today (Stand: today, yesterday, then All history in its
+    // own box, B51) ──
     if (widget.showAnswered && history.isNotEmpty) {
-      final today = history
-          .where((e) {
-            final t = e.respondedAt.toLocal();
-            return t.year == now.year && t.month == now.month && t.day == now.day;
-          })
-          .take(2)
-          .toList();
-      children.add(SizedBox(height: pending.isEmpty ? 32 : 16));
+      bool onDay(HistoryEntry e, int daysAgo) {
+        final t = e.respondedAt.toLocal();
+        final d = DateTime(now.year, now.month, now.day - daysAgo);
+        return t.year == d.year && t.month == d.month && t.day == d.day;
+      }
+
+      final stand = widget.header == RequestsHeaderStyle.none;
+      final today = history.where((e) => onDay(e, 0)).take(2).toList();
+      final yesterday = stand
+          ? history.where((e) => onDay(e, 1)).take(2).toList()
+          : const <HistoryEntry>[];
+      Widget row(HistoryEntry e) => historyRow(context, l, e, locale, now,
+          onTap: () => widget.onOpenHistoryEntry(e.requestId));
+      // The link starts under the row text (B02: x 62 = box + 46).
+      final allHistory = NavRow(
+        label: l.reqAllHistory,
+        link: true,
+        onTap: widget.onAllHistory,
+        identifier: 'btn_all_history',
+        padding: EdgeInsetsDirectional.only(
+            start: stand ? 16 : HistoryRow.dividerIndent, end: 12),
+      );
+      gap(pending.isEmpty && widget.emptyFace ? 32 : 16);
       if (today.isNotEmpty) children.add(SectionHeader(l.reqAnsweredToday));
-      children.add(InsetBox(dividerIndent: 46, children: [
-        for (final e in today)
-          historyRow(context, l, e, locale, now,
-              onTap: () => widget.onOpenHistoryEntry(e.requestId)),
-        NavRow(
-          label: l.reqAllHistory,
-          link: true,
-          onTap: widget.onAllHistory,
-          identifier: 'btn_all_history',
-        ),
-      ]));
+      if (stand) {
+        if (today.isNotEmpty) {
+          children.add(InsetBox(
+              dividerIndent: 46, children: [for (final e in today) row(e)]));
+        }
+        if (yesterday.isNotEmpty) {
+          if (today.isNotEmpty) children.add(const SizedBox(height: 24));
+          children.add(SectionHeader(l.histYesterday));
+          children.add(InsetBox(
+              dividerIndent: 46,
+              children: [for (final e in yesterday) row(e)]));
+        }
+        if (today.isNotEmpty || yesterday.isNotEmpty) {
+          children.add(const SizedBox(height: 24));
+        }
+        children.add(InsetBox(children: [allHistory]));
+      } else {
+        children.add(InsetBox(dividerIndent: 46, children: [
+          for (final e in today) row(e),
+          allHistory,
+        ]));
+      }
     }
 
-    return ListView(
-      controller: widget.controller,
+    final list = ListView(
+      controller: _scroll,
       padding: widget.padding,
       children: children,
     );
+    if (_held.isEmpty) return list;
+    return Stack(children: [
+      list,
+      Positioned(
+        top: 8,
+        left: 0,
+        right: 0,
+        child: Center(
+          child: _NewArrivals(
+            label: l.reqNewArrivals(_held.length),
+            onTap: _toTop,
+          ),
+        ),
+      ),
+    ]);
   }
 
   Widget _row(AppLocalizations l, AuthRequest r, int i,
-      List<HistoryEntry> history, DateTime now) =>
-      requestRow(l, r, i, history, now,
-          selected: widget.selectedId == r.id,
-          highlight: _fresh.remove(r.id),
-          onTap: () => widget.onOpen(r.id));
+      List<HistoryEntry> history, DateTime now) {
+    final fresh = _fresh.remove(r.id);
+    return requestRow(l, r, i, history, now,
+        selected: widget.selectedId == r.id,
+        highlight: fresh,
+        growIn: fresh,
+        onTap: () => widget.onOpen(r.id));
+  }
+}
+
+/// The glass "1 new ↑" capsule at the top of a scrolled list (§8.3): 36
+/// tall; a tap goes to the top.
+class _NewArrivals extends StatelessWidget {
+  const _NewArrivals({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    const h = 36.0;
+    return Pressable(
+      onTap: onTap,
+      semanticLabel: label,
+      excludeChildSemantics: true,
+      child: Glass(
+        borderRadius: DsRadius.capsule(h),
+        child: SizedBox(
+          height: h,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label,
+                  style:
+                      ds.text.subheadStrong.copyWith(color: ds.colors.label)),
+              const SizedBox(width: 6),
+              Text('↑',
+                  style:
+                      ds.text.subheadStrong.copyWith(color: ds.colors.label)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// One waiting request (§5.10); [alsoWaiting] = the Stand variant.
@@ -306,6 +547,7 @@ Widget requestRow(AppLocalizations l, AuthRequest r, int i,
     List<HistoryEntry> history, DateTime now,
     {bool selected = false,
     bool highlight = false,
+    bool growIn = false,
     bool alsoWaiting = false,
     VoidCallback? onTap}) {
   final s = signalFor(r, history);
@@ -320,10 +562,11 @@ Widget requestRow(AppLocalizations l, AuthRequest r, int i,
     left: left,
     chip: DsChip(chip.kind, chip.text),
     semanticLabel: '$title, ${ipText(r)}, ${chip.text}, '
-        '${l.bandTimeLeftA11y(left.inMinutes, left.inSeconds % 60)}',
+        '${timeLeftA11y(l, left)}',
     identifier: 'request_row_$i',
     selected: selected,
     highlight: highlight,
+    growIn: growIn,
     alsoWaiting: alsoWaiting,
     onTap: onTap,
   );
@@ -339,7 +582,8 @@ class AlsoWaiting extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context)!;
-    final pending = (ref.watch(authRequestsProvider).valueOrNull ?? const <AuthRequest>[])
+    final pending = ref
+        .watch(answerableRequestsProvider)
         .where((r) => r.id != exceptId)
         .toList();
     if (pending.isEmpty) return const SizedBox.shrink();
@@ -364,8 +608,12 @@ Widget historyRow(BuildContext context, AppLocalizations l, HistoryEntry e,
     String locale, DateTime now,
     {VoidCallback? onTap, bool selected = false, bool showDate = false}) {
   final t = e.respondedAt.toLocal();
-  final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
-  final time = sameDay || !showDate
+  // Today and yesterday show the time (their group says the day, B09);
+  // older days the date.
+  final day = DateTime(t.year, t.month, t.day);
+  final today = DateTime(now.year, now.month, now.day);
+  final recent = !day.isBefore(today.subtract(const Duration(days: 1)));
+  final time = recent || !showDate
       ? DateFormat.Hm(locale).format(t)
       : DateFormat.MMMd(locale).format(t);
   final outcome = e.expired
@@ -378,7 +626,9 @@ Widget historyRow(BuildContext context, AppLocalizations l, HistoryEntry e,
   };
   final title = deviceTitle(l, e.deviceType, e.deviceTypeValue);
   final secs = e.expired ? null : e.responseTime.inSeconds;
-  final answer = secs == null || secs < 0 || secs > 3600 ? null : '$secs s';
+  final answer = secs == null || secs < 0 || secs > 3600
+      ? null
+      : l.histAnswerSeconds(secs);
   return HistoryRow(
     key: ValueKey('hist_${e.requestId}'),
     outcome: outcome,

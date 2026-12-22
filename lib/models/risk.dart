@@ -115,6 +115,21 @@ int recentDenials(Iterable<HistoryEntry> history, DateTime now) {
 bool accountAlertAt(Iterable<HistoryEntry> history, DateTime now) =>
     recentDenials(history, now) >= kAccountAlertDenials;
 
+/// When the alert showing at [now] ends by itself: the moment the denials
+/// inside the window drop below [kAccountAlertDenials]. Null when no alert
+/// shows.
+DateTime? accountAlertEndsAt(Iterable<HistoryEntry> history, DateTime now) {
+  final from = now.subtract(kAccountAlertWindow);
+  final times = [
+    for (final e in history)
+      if (!e.approved && !e.expired && e.respondedAt.isAfter(from))
+        e.respondedAt,
+  ]..sort((a, b) => b.compareTo(a)); // newest first
+  if (times.length < kAccountAlertDenials) return null;
+  // The alert holds while the newest three are inside the window.
+  return times[kAccountAlertDenials - 1].add(kAccountAlertWindow);
+}
+
 /// Friction follows risk (§1.6): type word N for New IP, Denied before, an
 /// unknown IP, 2+ pending at once, or while the account alert shows.
 bool needsTypeWord({

@@ -382,7 +382,7 @@ void main() {
           const Rect.fromLTWH(16, 150, 56, 56));
       final title = find.text(en.lockTitle);
       expect(tester.getTopLeft(title), const Offset(16, 222));
-      final count = find.text(en.lockWaiting(3));
+      final count = find.text(en.lockWaitingCount(3));
       expect(count, findsOneWidget);
       expect(tester.getRect(count).top,
           greaterThanOrEqualTo(tester.getRect(title).bottom));
@@ -409,7 +409,7 @@ void main() {
           _shown(tester),
           unorderedEquals([
             en.lockTitle,
-            en.lockWaiting(3),
+            en.lockWaitingCount(3),
             en.lockUnlockWith('Face ID'),
           ]));
       await _finish(tester, app);
@@ -429,7 +429,7 @@ void main() {
           const Rect.fromLTWH(16, 96, 56, 56));
       final title = find.text(en.lockTitle);
       expect(tester.getTopLeft(title), const Offset(16, 168));
-      final count = find.text(en.lockWaiting(3));
+      final count = find.text(en.lockWaitingCount(3));
       expect(tester.getRect(count).top,
           greaterThanOrEqualTo(tester.getRect(title).bottom));
 
@@ -470,7 +470,7 @@ void main() {
           _shown(tester),
           unorderedEquals([
             en.lockTitle,
-            en.lockWaiting(3),
+            en.lockWaitingCount(3),
             en.lockSideButton,
             en.lockUnlockWith('Touch ID'),
             'Touch ID',
@@ -499,7 +499,7 @@ void main() {
           const Rect.fromLTWH(20, 96, 56, 56));
       final title = find.text(en.lockTitle);
       expect(tester.getTopLeft(title), const Offset(20, 168));
-      final count = find.text(en.lockWaiting(3));
+      final count = find.text(en.lockWaitingCount(3));
       expect(tester.getRect(count).top,
           greaterThanOrEqualTo(tester.getRect(title).bottom));
       expect(tester.getRect(count).right, lessThanOrEqualTo(g.fold!.left));
@@ -551,7 +551,7 @@ void main() {
             const Rect.fromLTWH(24, 136, 56, 56));
         expect(tester.getTopLeft(find.text(en.lockTitle)),
             const Offset(24, 208));
-        expect(find.text(en.lockWaiting(3)), findsOneWidget);
+        expect(find.text(en.lockWaitingCount(3)), findsOneWidget);
 
         // The decision column x 68.5–600.5, buttons 861–911 (§5.8).
         expect(tester.getRect(byId('btn_unlock')),
@@ -570,7 +570,6 @@ void main() {
     }
 
     for (final w in [stand, desk]) {
-      // GAP-T7-3: on Stand / Desk the lock shows the side-button hint but no Touch ID cue (§5.24 INP/DESK: a 64×6 bar on the top edge + "Touch ID").
       testWidgets(
           '$w: the Touch ID cue is the 64×6 bar on the top edge with its '
           'label (§5.24)', (tester) async {
@@ -587,10 +586,9 @@ void main() {
         expect(tester.getRect(label).top, 10);
         expect(tester.getRect(label).bottom, 23);
         await _finish(tester, app);
-      }, variant: _iOS, skip: true);
+      }, variant: _iOS);
     }
 
-    // GAP-T7-4: cover: the cue label is centred in the strip minus the cue (x 417.5), not on the app column (420.5; glyph x 409.5–431.5); spread: the hint is centred, B47 says leading.
     testWidgets(
         'B32 / B47 details: the cue glyph sits on the strip\'s app column; '
         'the spread\'s hint is leading-aligned', (tester) async {
@@ -604,7 +602,7 @@ void main() {
       expect(tester.widget<Text>(hint).textAlign,
           isIn([null, TextAlign.start, TextAlign.left]));
       await _finish(tester, app);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
     for (final brightness in Brightness.values) {
       testWidgets(
@@ -639,7 +637,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: '$locale, $w');
           final l = lookupAppLocalizations(Locale(locale));
           expect(find.text(l.lockTitle), findsOneWidget, reason: '$locale, $w');
-          expect(find.text(l.lockWaiting(3)), findsOneWidget);
+          expect(find.text(l.lockWaitingCount(3)), findsOneWidget);
           expect(find.text(l.unlockFailedMessage(l.errorBiometricFailed)),
               findsOneWidget);
           await _finish(tester, app);
@@ -647,7 +645,6 @@ void main() {
       }
     }, variant: _iOS);
 
-    // GAP-T7-5: at accessibility text sizes the lock overflows: the count Row does not wrap (unlock_shell.dart:411) and the column neither fits nor scrolls.
     testWidgets('no overflow at accessibility text sizes (Dynamic Type to AX)',
         (tester) async {
       for (final scale in [2.0, 3.0]) {
@@ -669,7 +666,7 @@ void main() {
           }
         }
       }
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
     for (final w in [cover, spread]) {
       testWidgets(
@@ -805,7 +802,6 @@ void main() {
       await check('key missing', keyMissing: true);
     }, variant: _iOS);
 
-    // GAP-T7-6: with biometrics unavailable the lock's title is l.biometricUnavailable, which names "Face ID, Touch ID, or fingerprint" on every device.
     testWidgets(
         'biometrics unavailable on the Duo: the copy says Touch ID, never '
         'Face ID (R12, §10.11)', (tester) async {
@@ -817,9 +813,8 @@ void main() {
       expect(shown.where((t) => t.contains('Face ID')), isEmpty);
       expect(shown.where((t) => t.contains('Touch ID')), isNotEmpty);
       await _finish(tester, app);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
-    // GAP-T7-7: the cue (and the side-button hint) show whenever the lock is up on a strip frame, also when no prompt is pending (refused, biometrics unavailable).
     testWidgets(
         'the Touch ID cue shows only while the prompt is pending (§5.24)',
         (tester) async {
@@ -853,9 +848,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(TouchIdCue), findsNothing);
       await _finish(tester, none);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
 
-    // GAP-T7-8: the hint and the cue follow "Touch ID and not the phone frame", so an iPad with Touch ID (no hinge, wide window) gets the Duo's side-button hint and cue.
     testWidgets(
         'an iPad with Touch ID is not a Duo: no side-button hint, no cue '
         '(§5.24 "Duo only")', (tester) async {
@@ -873,7 +867,7 @@ void main() {
           glyph: AppGlyph.touchid);
       _expectNoCue(tester);
       await _finish(tester, app);
-    }, variant: _iOS, skip: true);
+    }, variant: _iOS);
   });
 
   group('what the lock shows', () {
@@ -905,7 +899,7 @@ void main() {
           _shown(tester),
           unorderedEquals([
             en.lockTitle,
-            en.lockWaiting(3),
+            en.lockWaitingCount(3),
             en.lockUnlockWith('fingerprint'),
           ]));
       for (final secret in [
@@ -922,7 +916,7 @@ void main() {
             reason: 'screen readers: $secret');
       }
       // The count is read out too, once.
-      expect(find.bySemanticsLabel(en.lockWaiting(3)), findsOneWidget);
+      expect(find.bySemanticsLabel(en.lockWaitingCount(3)), findsOneWidget);
       semantics.dispose();
       await _finish(tester, app);
     });
@@ -963,7 +957,7 @@ void main() {
 
       await _lock(tester);
       expect(app.locked, isTrue);
-      expect(find.text(en.lockWaiting(3)), findsOneWidget);
+      expect(find.text(en.lockWaitingCount(3)), findsOneWidget);
       final atLock = app.h.api.pendingCalls;
       final connects = app.h.hub.connects.length;
 
@@ -977,7 +971,7 @@ void main() {
       expect(app.h.hub.connects, hasLength(connects));
       expect(app.h.hub.pauses, greaterThan(app.h.hub.resumes),
           reason: 'the hub stays paused');
-      expect(find.text(en.lockWaiting(3)), findsOneWidget,
+      expect(find.text(en.lockWaitingCount(3)), findsOneWidget,
           reason: 'the last known count');
 
       // Their five minutes ran out meanwhile: they are not "waiting".
@@ -992,12 +986,16 @@ void main() {
       await _finish(tester, app);
     });
 
-    // GAP-T7-1: the lock overlay watches authRequestsProvider; on a cold start that builds the notifier, which fetches the list, starts the poll timer and connects the hub while the app is still locked.
     testWidgets(
         'cold start: nothing is fetched, polled or connected before the '
         'unlock; no count (RD-60a)', (tester) async {
       final bio = UiBio(answer: Completer<bool>());
-      final app = await _pumpApp(tester, realRequests: true, bio: bio);
+      // Two waiting: the unlock stays on the list (with one, §8.1 opens its
+      // Verify).
+      final app = await _pumpApp(tester,
+          realRequests: true,
+          bio: bio,
+          requests: [testRequest('r1'), testRequest('r2', ip: '192.0.2.50')]);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(seconds: 15));
       }
@@ -1016,9 +1014,13 @@ void main() {
       expect(app.locked, isFalse);
       expect(app.h.api.pendingCalls, greaterThanOrEqualTo(1));
       expect(app.h.hub.connects, hasLength(1));
+      // The shell mounts and starts the fetch in the frame after the unlock;
+      // the reply is drawn in the next frame, already at full height (the
+      // first load does not animate, §3.8).
+      await tester.pump();
       expect(byId('request_row_0'), findsOneWidget);
       await _finish(tester, app);
-    }, skip: true);
+    });
   });
 
   group('unlocking', () {
@@ -1189,7 +1191,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(app.locked, isTrue);
       expect(bio.reasons, isEmpty, reason: 'nothing to prompt with');
-      expect(find.text(en.biometricUnavailable), findsOneWidget);
+      // The method by name (R12): never "Face ID, Touch ID, or fingerprint".
+      expect(find.text(en.lockMethodUnavailable(en.biometricFingerprintStart)),
+          findsOneWidget);
       expect(find.text(en.lockTitle), findsNothing);
       // A caution tile takes the mark's place (status = glyph + word).
       expect(find.byType(AppMark), findsNothing);
@@ -1437,7 +1441,6 @@ void main() {
     }
 
     for (final w in [phone, spread]) {
-      // GAP-T7-2: only an entry from outside (vaultapprover://pending) opens the single request; a plain unlock or cold start stays on the Requests root.
       testWidgets('$w, exactly one waits: its Verify opens; Back → Requests',
           (tester) async {
         final app = await _pumpApp(tester, window: w, bio: UiBio(answer: true));
@@ -1460,7 +1463,7 @@ void main() {
           expect(byId('request_row_0'), findsOneWidget);
         }
         await _finish(tester, app);
-      }, skip: true);
+      });
     }
   });
 }

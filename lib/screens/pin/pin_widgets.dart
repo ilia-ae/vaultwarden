@@ -1,7 +1,7 @@
 /// Building blocks shared by the PIN tools: a hardened text field for
-/// secrets, the BIP39 word-cell mirror, big digit cells, notices, the orange
-/// banner, warning chips, a tap-to-copy output, the clipboard reminder and
-/// the dialogs a wipe closes.
+/// secrets, notices, the caution banner, the confirmation a wipe closes and
+/// the copy result. (Layout, plate, sheets and pickers: lib/ui/pin/pin_kit.dart;
+/// PIN 24's BIP39 word-cell mirror: `pin24_word_cells.dart`.)
 ///
 /// Every widget that shows digits or words forces left-to-right layout, so
 /// they read correctly in Arabic. Cells size themselves from the user's text
@@ -9,76 +9,30 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../glass.dart';
 import '../../l10n/app_localizations.dart';
-import '../../pin_tools/bip39.dart';
 import '../../pin_tools/python_text.dart' show hasLoneSurrogate;
 import '../../services/privacy_service.dart';
-import '../../theme/app_tokens.dart';
 import '../../widgets/keyboard_dismiss.dart';
 import '../../theme/ds.dart';
-import '../../theme/ds_pin.dart';
 import '../../ui/kit/rows.dart' show SwitchRow;
 import '../../ui/kit/signal.dart' show SignalTile;
-import '../../ui/kit/surface.dart' show SectionHeader;
 import '../../ui/pin/pin_kit.dart';
 import 'pin_session.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Colours (from the source page, tuned for both themes)
+// Text direction
 // ─────────────────────────────────────────────────────────────────────────────
-
-/// A PIN tool status colour: the source page's palette (cells' fills,
-/// borders and icons) with a text variant each ([AppPalette.pinOk] …
-/// [AppPalette.pinInfoText]). [empty] is an empty cell's grey.
-enum PinTone { ok, warning, info, empty }
-
-/// The colours of a [PinTone] in a palette.
-extension PinTonePalette on AppPalette {
-  /// Fill, border and icon colour.
-  Color pinSource(PinTone tone) => switch (tone) {
-        PinTone.ok => pinOk,
-        PinTone.warning => pinWarning,
-        PinTone.info => pinInfo,
-        PinTone.empty => pinEmptyText,
-      };
-
-  /// Text colour: ≥ 4.5:1 on the card and on the tone's own tint.
-  Color pinText(PinTone tone) => switch (tone) {
-        PinTone.ok => pinOkText,
-        PinTone.warning => pinWarningText,
-        PinTone.info => pinInfoText,
-        PinTone.empty => pinEmptyText,
-      };
-}
 
 /// Wraps [text] in a left-to-right isolate (U+2066 … U+2069), so maths,
 /// arrows, number lists and codes inserted into an Arabic sentence keep
 /// their order (`10^4` would otherwise read `4^10`). Invisible elsewhere.
 String ltrIsolate(String text) => '\u2066$text\u2069';
-
-/// Monospace text style used for words, digits and passwords
-/// ([AppTypography.monoStyle]); [size] defaults to [AppTypography.body].
-TextStyle pinMono(BuildContext context,
-    {double? size, FontWeight? weight, Color? color, double? letterSpacing}) {
-  final type = AppTokens.of(context).text;
-  return type.monoStyle(
-    size: size ?? type.body,
-    weight: weight,
-    color: color ?? Theme.of(context).colorScheme.onSurface,
-    letterSpacing: letterSpacing,
-  );
-}
-
-/// The type tokens at [context] (shorthand for the PIN tools' sizes).
-AppTypography pinType(BuildContext context) => AppTokens.of(context).text;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hardened text field
@@ -113,6 +67,11 @@ AppTypography pinType(BuildContext context) => AppTokens.of(context).text;
 /// * A keyboard without a return key (the iOS number pad) gets a Done pill
 ///   from the enclosing [KeyboardDismissRegion]; the field keeps clear of it
 ///   when the keyboard scrolls it into view.
+/// * [mask] makes it the long secure field of §5.17 (PIN 24's seed): while
+///   [obscure], the value is drawn as `mask(text)` (one dot group per word,
+///   several lines) over the field's own obscured line, whose ink and caret
+///   are cleared; the box grows with the groups (at least [minHeight]) and a
+///   tap anywhere in it focuses the field. The value never reaches VoiceOver.
 class PinSecretField extends StatefulWidget {
   const PinSecretField({
     super.key,
@@ -136,6 +95,8 @@ class PinSecretField extends StatefulWidget {
     this.maxLines = 1,
     this.wipeGeneration = 0,
     this.errorText,
+    this.mask,
+    this.minHeight = DsSize.field,
   });
 
   final TextEditingController controller;
@@ -182,6 +143,13 @@ class PinSecretField extends StatefulWidget {
 
   /// Shown under the field with a `danger` edge (§5.17); null = none.
   final String? errorText;
+
+  /// The long secure field's mask of the value (see the class comment):
+  /// e.g. one "•••••" group per word. Used only while [obscure].
+  final String Function(String text)? mask;
+
+  /// The least height of the box: [DsSize.field] (48), 96 for a long field.
+  final double minHeight;
 
   /// An insertion this long in one edit is treated as a paste.
   static const pasteThreshold = 8;
@@ -281,6 +249,10 @@ class _PinSecretFieldState extends State<PinSecretField> {
         (widget.obscure ? TextInputType.text : TextInputType.visiblePassword);
     final style = (widget.monospace ? ds.text.monoTyped : ds.text.body)
         .copyWith(color: c.label);
+    // A long secure field: the single obscured line is ink-free under the
+    // mask (Flutter cannot obscure several lines), so neither its bullets
+    // nor a caret at an unrelated place show through.
+    final masked = widget.obscure && widget.mask != null;
     final field = TextField(
       // A new key per generation: a fresh EditableText and UndoHistory.
       key: ValueKey<int>(widget.wipeGeneration),
@@ -319,12 +291,20 @@ class _PinSecretFieldState extends State<PinSecretField> {
           ? null
           : [_DropLoneSurrogates(widget.onBrokenCharactersRemoved)],
       onChanged: widget.onChanged,
-      style: style,
-      cursorColor: c.tint,
+      style: masked ? style.copyWith(color: Colors.transparent) : style,
+      cursorColor: masked ? Colors.transparent : c.tint,
       keyboardAppearance: ds.brightness,
       decoration: InputDecoration(
         isCollapsed: true,
+        // The box around draws the field (fill, focus ring, error edge):
+        // none of the app theme's outlines or fills may show inside it.
+        filled: false,
         border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        errorBorder: InputBorder.none,
+        focusedErrorBorder: InputBorder.none,
         contentPadding: const EdgeInsets.symmetric(vertical: 11),
         hintText: widget.hintText,
         hintStyle: ds.text.body.copyWith(color: c.label2),
@@ -335,16 +315,44 @@ class _PinSecretFieldState extends State<PinSecretField> {
       ),
     );
     final error = widget.errorText;
-    final box = ListenableBuilder(
+    Widget input = Semantics(label: widget.labelText, child: field);
+    if (masked) {
+      // The mask is a second unpositioned child: the box grows with it,
+      // and the field keeps its place in the tree (and its focus).
+      input = Stack(
+        alignment: AlignmentDirectional.topStart,
+        children: [
+          input,
+          IgnorePointer(
+            child: ExcludeSemantics(
+              child: ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, _) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  child: Text(
+                    widget.mask!(widget.controller.text),
+                    textDirection: widget.textDirection,
+                    style: ds.text.monoData.copyWith(color: c.label2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    Widget box = ListenableBuilder(
       listenable: focus,
       builder: (context, child) => Container(
-        constraints: const BoxConstraints(minHeight: DsSize.field),
-        alignment: AlignmentDirectional.centerStart,
+        constraints: BoxConstraints(minHeight: widget.minHeight),
+        alignment: masked
+            ? AlignmentDirectional.topStart
+            : AlignmentDirectional.centerStart,
         padding: EdgeInsetsDirectional.only(
           start: DsSize.s16,
           end: widget.suffixIcon == null ? DsSize.s16 : 2,
-          top: 2,
-          bottom: 2,
+          top: masked ? 7 : 2,
+          bottom: masked ? 7 : 2,
         ),
         decoration: BoxDecoration(
           color: onPage ? c.control : c.field,
@@ -360,13 +368,25 @@ class _PinSecretFieldState extends State<PinSecretField> {
         ),
         child: child,
       ),
-      child: Row(children: [
-        Expanded(
-          child: Semantics(label: widget.labelText, child: field),
-        ),
-        if (widget.suffixIcon != null) widget.suffixIcon!,
-      ]),
+      child: Row(
+        crossAxisAlignment:
+            masked ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+        children: [
+          Expanded(child: input),
+          if (widget.suffixIcon != null) widget.suffixIcon!,
+        ],
+      ),
     );
+    if (masked) {
+      // A tap anywhere in the tall box (not only on the one-line field at
+      // its top) focuses the field.
+      box = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: widget.enabled ? focus.requestFocus : null,
+        child: box,
+      );
+    }
     final helper = widget.helperText;
     return Semantics(
       identifier: widget.identifier,
@@ -447,367 +467,6 @@ class _DropLoneSurrogates extends TextInputFormatter {
       selection: TextSelection.collapsed(
         offset: cursor.clamp(0, cleaned.length),
       ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Word-cell mirror
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Mirror of the typed BIP39 words: [target] cells in groups of four, each
-/// with its 1-based index and a validation colour.
-///
-/// With [reveal] off every typed word shows the same fixed mask (`••••`), so
-/// neither the word nor its length leaks; colours stay visible. Screen
-/// readers get "Word 3, valid" — never the word.
-///
-/// Cells grow with the text scale; the index sits on its own line above the
-/// word, and when a group of four no longer fits one line it wraps to two
-/// (or one) cells per line.
-class PinWordCells extends StatelessWidget {
-  const PinWordCells({
-    super.key,
-    required this.words,
-    required this.states,
-    required this.target,
-    required this.reveal,
-  });
-
-  final List<String> words;
-  final List<Bip39WordState> states;
-  final int target;
-  final bool reveal;
-
-  /// Fixed-width mask for every typed word.
-  static const mask = '••••';
-
-  @override
-  Widget build(BuildContext context) {
-    final type = AppTokens.of(context).text;
-    final baseWordSize = type.footnote;
-    // The index annotates a cell that shows the word itself.
-    final baseIndexSize = type.micro;
-    const cellGap = 6.0;
-    const groupGap = 12.0;
-    final scaler = MediaQuery.textScalerOf(context);
-    final wordSize = scaler.scale(baseWordSize);
-    final indexSize = scaler.scale(baseIndexSize);
-    // An 8-letter word at the user's text size (cells may shrink 10 %; the
-    // word then scales down a little).
-    final minCell = 62.0 * wordSize / baseWordSize;
-    final cellHeight = math.max(42.0, 6 + indexSize * 1.3 + wordSize * 1.4 + 4);
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          double need(int n) => n * minCell * 0.9 + (n - 1) * cellGap;
-          final perLine = need(4) <= width ? 4 : (need(2) <= width ? 2 : 1);
-          final groupsPerRow = perLine < 4
-              ? 1
-              : ((width + groupGap) / (4 * minCell + 3 * cellGap + groupGap))
-                  .floor()
-                  .clamp(1, 4);
-          final groupWidth =
-              (width - (groupsPerRow - 1) * groupGap) / groupsPerRow;
-          final cellWidth = (groupWidth - (perLine - 1) * cellGap) / perLine;
-          Widget cell(int i) => _WordCell(
-                index: i,
-                width: cellWidth,
-                height: cellHeight,
-                wordSize: baseWordSize,
-                indexSize: baseIndexSize,
-                word: i < words.length ? words[i] : null,
-                state: i < states.length ? states[i] : null,
-                reveal: reveal,
-              );
-          final groups = <Widget>[];
-          for (var g = 0; g < target; g += 4) {
-            final end = math.min(g + 4, target);
-            final lines = <Widget>[];
-            for (var l = g; l < end; l += perLine) {
-              lines.add(Row(
-                children: [
-                  for (var i = l; i < l + perLine && i < end; i++) ...[
-                    if (i > l) const SizedBox(width: cellGap),
-                    cell(i),
-                  ],
-                ],
-              ));
-            }
-            groups.add(SizedBox(
-              width: groupWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < lines.length; i++) ...[
-                    if (i > 0) const SizedBox(height: cellGap),
-                    lines[i],
-                  ],
-                ],
-              ),
-            ));
-          }
-          return Wrap(
-            spacing: groupGap,
-            runSpacing: perLine < 4 ? groupGap : cellGap,
-            children: groups,
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _WordCell extends StatelessWidget {
-  const _WordCell({
-    required this.index,
-    required this.width,
-    required this.height,
-    required this.wordSize,
-    required this.indexSize,
-    required this.word,
-    required this.state,
-    required this.reveal,
-  });
-
-  final int index;
-  final double width;
-  final double height;
-  final double wordSize;
-  final double indexSize;
-  final String? word;
-  final Bip39WordState? state;
-  final bool reveal;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final t = AppTokens.of(context);
-    final p = t.palette;
-    final Color border;
-    final Color fill;
-    final String stateLabel;
-    switch (state) {
-      case Bip39WordState.valid:
-        border = p.pinOk;
-        fill = p.pinOk.withValues(alpha: p.statusTintAlpha);
-        stateLabel = l.pinWordStateValid;
-      case Bip39WordState.partial:
-        border = p.pinWarning;
-        fill = p.pinWarning.withValues(alpha: p.statusTintAlpha);
-        stateLabel = l.pinWordStatePartial;
-      case Bip39WordState.invalid:
-        border = p.pinDanger;
-        fill = p.pinDanger.withValues(alpha: p.statusTintAlpha);
-        stateLabel = l.pinWordStateInvalid;
-      case null:
-        border = p.pinEmptyBorder;
-        fill = Colors.transparent;
-        stateLabel = l.pinWordStateEmpty;
-    }
-    final text = word == null ? '•' : (reveal ? word! : PinWordCells.mask);
-    return Semantics(
-      label: l.pinWordCellSemantics(index + 1, stateLabel),
-      container: true,
-      child: ExcludeSemantics(
-        child: Container(
-          width: width,
-          height: height,
-          padding: const EdgeInsets.fromLTRB(5, 3, 5, 3),
-          decoration: ShapeDecoration(
-            color: fill,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(t.shapes.cellSmall),
-              side: BorderSide(color: border, width: 1.2),
-            ),
-          ),
-          // Index on its own line: it never overlaps the word, at any scale.
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${index + 1}',
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: indexSize,
-                  height: 1.1,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      style: pinMono(
-                        context,
-                        size: wordSize,
-                        color: word == null ? p.pinEmptyText : null,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Digit cells
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Large digit (or character) cells, left-to-right, in groups of four.
-///
-/// Cells grow with the text scale and shrink (down to what the glyph needs)
-/// so that as many whole groups as possible share a line: an 8-digit PIN
-/// fits one line on a phone. Groups on the same line are joined by a dash;
-/// a group that starts a new line gets none, so no dash is left alone.
-class PinDigitCells extends StatelessWidget {
-  PinDigitCells({
-    super.key,
-    required String value,
-    this.cellWidth = 40,
-    this.cellHeight = 56,
-    this.fontSize,
-    this.tone = PinTone.ok,
-  }) : chars = [for (final r in value.runes) String.fromCharCode(r)];
-
-  /// One cell per entry (code points, so an emoji is one cell).
-  const PinDigitCells.chars({
-    super.key,
-    required this.chars,
-    this.cellWidth = 40,
-    this.cellHeight = 56,
-    this.fontSize,
-    this.tone = PinTone.ok,
-  });
-
-  final List<String> chars;
-
-  /// Width at text scale 1.0 when there is room.
-  final double cellWidth;
-  final double cellHeight;
-
-  /// Null = [AppTypography.title1].
-  final double? fontSize;
-
-  /// The cells' colours: [PinTonePalette.pinSource] for the fill and border,
-  /// [PinTonePalette.pinText] for the text.
-  final PinTone tone;
-
-  static const _cellGap = 4.0;
-
-  /// The single line's key ([AppComponents.digitLine]).
-  static const Key lineKey = ValueKey('pin_digit_line');
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = Ds.of(context);
-    final c = ds.colors;
-    final fontSize = this.fontSize ?? ds.text.title2.fontSize!;
-    final textColor = switch (tone) {
-      PinTone.empty => c.label2,
-      PinTone.warning => c.caution,
-      _ => c.label,
-    };
-    final scaler = MediaQuery.textScalerOf(context);
-    final fs = scaler.scale(fontSize);
-    final factor = fs / fontSize;
-    final height = math.max(cellHeight * math.min(factor, 1.5), fs * 1.5 + 4);
-    // Monospace digit ≈ 0.62 em, plus a little air.
-    final minWidth = fs * 0.62 + 6;
-    final maxWidth = math.max(cellWidth, minWidth);
-    final dashWidth = math.max(12.0, fs * 0.45);
-    const dashGap = 6.0;
-    final style = ds.text.monoDataStrong
-        .copyWith(fontSize: fontSize, height: 1.2, color: textColor);
-    final groups = <List<String>>[
-      for (var g = 0; g < chars.length; g += 4)
-        chars.sublist(g, math.min(g + 4, chars.length)),
-    ];
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        var perLine = 1;
-        var cell = maxWidth;
-        for (var k = groups.length; k >= 1; k--) {
-          final n = groups.take(k).fold<int>(0, (a, g) => a + g.length);
-          final w = (width -
-                  (n - k) * _cellGap -
-                  (k - 1) * (dashWidth + 2 * dashGap)) /
-              n;
-          if (w >= minWidth || k == 1) {
-            perLine = k;
-            cell = math.min(w, maxWidth);
-            break;
-          }
-        }
-        Widget groupRow(List<String> group) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < group.length; i++) ...[
-                  if (i > 0) const SizedBox(width: _cellGap),
-                  Container(
-                    width: cell,
-                    height: height,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: ds.pinCellFill,
-                      borderRadius: const BorderRadius.all(DsPinRadius.cell),
-                      border: Border.all(color: ds.pinCellEdge),
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(group[i], maxLines: 1, style: style),
-                    ),
-                  ),
-                ],
-              ],
-            );
-        final dash = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: dashGap),
-          child: Container(
-            width: dashWidth,
-            height: math.max(3.0, fs * 0.1),
-            decoration: BoxDecoration(
-              color: c.label2,
-              borderRadius: DsRadius.capsule(3),
-            ),
-          ),
-        );
-        final lines = <Widget>[];
-        for (var g = 0; g < groups.length; g += perLine) {
-          lines.add(Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = g; i < g + perLine && i < groups.length; i++) ...[
-                if (i > g) dash,
-                groupRow(groups[i]),
-              ],
-            ],
-          ));
-        }
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < lines.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              lines[i],
-            ],
-          ],
-        );
-      }),
     );
   }
 }
@@ -909,171 +568,9 @@ class PinBanner extends StatelessWidget {
   }
 }
 
-/// A caution chip for a soft, non-blocking warning (§5.12 look; wraps).
-class PinWarningChip extends StatelessWidget {
-  const PinWarningChip(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = Ds.of(context);
-    final c = ds.colors;
-    return Container(
-      constraints: const BoxConstraints(minHeight: DsSize.chip),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: c.cautionWash,
-        borderRadius: const BorderRadius.all(DsRadius.well),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Glyph(AppGlyph.triangleExclamation,
-                size: 12, color: c.caution, strokeWidth: 2),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(text,
-                style: ds.text.footnoteStrong.copyWith(color: c.caution)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Interim: a section box of a tool not yet laid out with PinToolLayout
-/// (caps title over a `page` box, r 16, padding 16).
-class PinCard extends StatelessWidget {
-  const PinCard({
-    super.key,
-    this.title,
-    this.trailing,
-    this.result = false,
-    this.resultFrame = false,
-    required this.children,
-  });
-
-  final bool result;
-  final bool resultFrame;
-  final String? title;
-  final String? trailing;
-  final List<Widget> children;
-
-  /// Horizontal margin of every card (the cards' gutter).
-  static const double gutter = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = Ds.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: DsSize.s16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null)
-            SectionHeader(
-              title!,
-              trailing: trailing == null
-                  ? null
-                  : Text(trailing!,
-                      style: ds.text.footnote.copyWith(color: ds.colors.label2)),
-            ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-                color: ds.colors.page, borderRadius: DsRadius.boxAll),
-            child: Padding(
-              padding: const EdgeInsets.all(DsSize.s16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A caption: `footnote` `label2`.
-class PinCaption extends StatelessWidget {
-  const PinCaption(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ds = Ds.of(context);
-    return Text(text, style: ds.text.footnote.copyWith(color: ds.colors.label2));
-  }
-}
-
-/// A collapsible block (passphrase, threat model). Children are built only
-/// while expanded. It opens and closes with the app's spring ([appSpring]),
-/// instantly when the system asks to reduce motion. An optional [badge]
-/// next to the title says what is inside while it is collapsed.
-class PinDisclosure extends StatelessWidget {
-  const PinDisclosure({
-    super.key,
-    required this.title,
-    required this.children,
-    this.identifier,
-    this.initiallyExpanded = false,
-    this.badge,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final String? identifier;
-  final bool initiallyExpanded;
-  final String? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final instant = MediaQuery.disableAnimationsOf(context);
-    final titleText = Text(title, style: theme.textTheme.titleSmall);
-    return Theme(
-      data: theme.copyWith(dividerColor: Colors.transparent),
-      child: Semantics(
-        identifier: identifier,
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          expansionAnimationStyle: instant
-              ? AnimationStyle.noAnimation
-              : const AnimationStyle(
-                  curve: appSpring,
-                  reverseCurve: appSpring,
-                  duration: Duration(milliseconds: 450),
-                  reverseDuration: Duration(milliseconds: 350),
-                ),
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 8),
-          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-          shape: const Border(),
-          collapsedShape: const Border(),
-          title: badge == null
-              ? titleText
-              : Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [titleText, PinWarningChip(badge!)],
-                ),
-          children: children,
-        ),
-      ),
-    );
-  }
-}
-
 /// A switch row (§5.16) with an optional caption under it (≤ 2 lines).
-/// [icon] is ignored (rows carry no glyphs, §5.16).
+/// Only the pre-shell settings sheet (lib/screens/requests_screen.dart)
+/// still uses it; [icon] is ignored (rows carry no glyphs, §5.16).
 class PinSwitchRow extends StatelessWidget {
   const PinSwitchRow({
     super.key,
@@ -1114,143 +611,8 @@ class PinSwitchRow extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Tap-to-copy output
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Wraps an output: a tap runs [onCopy] (which copies through the privacy
-/// channel and reports success) and flashes "✓ Copied!" or "✗ Failed" for
-/// 1.2 s.
-class PinCopyable extends StatefulWidget {
-  const PinCopyable({
-    super.key,
-    required this.child,
-    required this.onCopy,
-    required this.semanticLabel,
-    this.identifier,
-  });
-
-  final Widget child;
-  final Future<bool> Function() onCopy;
-
-  /// Read by screen readers instead of the (secret) content.
-  final String semanticLabel;
-  final String? identifier;
-
-  @override
-  State<PinCopyable> createState() => _PinCopyableState();
-}
-
-class _PinCopyableState extends State<PinCopyable> {
-  bool? _result;
-  Timer? _timer;
-
-  Future<void> _copy() async {
-    HapticFeedback.lightImpact();
-    final ok = await widget.onCopy();
-    if (!mounted) return;
-    _timer?.cancel();
-    setState(() => _result = ok);
-    _timer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _result = null);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return Semantics(
-      identifier: widget.identifier,
-      button: true,
-      label: widget.semanticLabel,
-      hint: l.pinCopyHint,
-      container: true,
-      child: Pressable(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _copy,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              ExcludeSemantics(child: widget.child),
-              if (_result != null)
-                Positioned.fill(
-                  child: Container(
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface.withValues(
-                          alpha: AppTokens.of(context).palette.scrimAlpha),
-                      borderRadius: BorderRadius.circular(
-                          AppTokens.of(context).shapes.banner),
-                    ),
-                    child: Builder(builder: (context) {
-                      final color = _result!
-                          ? AppTokens.of(context).palette.pinOkText
-                          : theme.colorScheme.error;
-                      return Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_result! ? Icons.check : Icons.close,
-                              color: color),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              _result! ? l.pinCopied : l.pinCopyFailed,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: color,
-                                fontWeight: AppTokens.of(context).text.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Dialogs
 // ─────────────────────────────────────────────────────────────────────────────
-
-/// [showDialog] for the PIN tools: the dialog is registered with [session],
-/// so every full wipe (inactivity, background, 🚨, leaving the tab) closes
-/// it and its future completes with `null` — no dialog can act on values
-/// that were wiped underneath it.
-Future<T?> showPinDialog<T>({
-  required BuildContext context,
-  required PinSession session,
-  required WidgetBuilder builder,
-}) {
-  BuildContext? dialogContext;
-  final unregister = session.registerDialog(() {
-    final c = dialogContext;
-    if (c == null || !c.mounted) return;
-    final route = ModalRoute.of(c);
-    if (route != null && route.isActive) {
-      route.navigator?.removeRoute(route);
-    }
-  });
-  return showDialog<T>(
-    context: context,
-    builder: (context) {
-      dialogContext = context;
-      return builder(context);
-    },
-  ).whenComplete(unregister);
-}
 
 /// How a confirmation looks: [destructive] (red icon and button: the values
 /// are gone for good) or [sensitive] (amber warning, normal button: the
@@ -1295,7 +657,7 @@ String pinClipboardPrivacyNote(AppLocalizations l) =>
 /// Tells the user how a copy through [PrivacyService.copySensitive] went: a
 /// failure always, a success only where the system does not confirm it
 /// itself. Android 13+ shows its own clipboard overlay for every copy, and a
-/// SnackBar on top of it would say the same thing twice (the tapped control's
+/// banner on top of it would say the same thing twice (the tapped control's
 /// own "Copied!" flash stays).
 Future<void> showPinCopyResult(
   BuildContext context,
@@ -1314,23 +676,3 @@ Future<void> showPinCopyResult(
       ));
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Clipboard reminder
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Kept for older call sites: the PIN area itself shows "The pasted text
-/// is still on the clipboard — Clear clipboard" above every tool while
-/// [PinSession.clipboardHoldsPaste] is set (it survives wipes).
-class PinClipboardReminder extends StatelessWidget {
-  const PinClipboardReminder({
-    super.key,
-    required this.session,
-    required this.identifier,
-  });
-
-  final PinSession session;
-  final String identifier;
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}

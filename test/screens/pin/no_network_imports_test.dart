@@ -1,12 +1,12 @@
 // Guard: nothing reachable from the PIN tools may talk to the network, share
-// or log. Walks the import graph of lib/screens/pin and lib/pin_tools
+// or log. Walks the import graph of lib/screens/pin, lib/pin_tools and lib/ui/pin
 // (following relative and package:vault_approver imports) and checks every
 // external import against a deny list.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-const _roots = ['lib/screens/pin', 'lib/pin_tools'];
+const _roots = ['lib/screens/pin', 'lib/pin_tools', 'lib/ui/pin'];
 
 /// External libraries that can reach the network, share data or read files.
 const _deniedPrefixes = [

@@ -184,15 +184,6 @@ class SetupLine extends StatelessWidget {
   }
 }
 
-/// [child] with Material's field decoration theme cleared: the kit's
-/// fields draw their own box and focus ring (§5.17), and the app theme's
-/// outlined focus border would be drawn over them.
-Widget plainFields(BuildContext context, Widget child) => Theme(
-      data: Theme.of(context)
-          .copyWith(inputDecorationTheme: const InputDecorationThemeData()),
-      child: child,
-    );
-
 /// One Setup step in the current frame.
 class SetupFrame extends StatelessWidget {
   const SetupFrame({
@@ -242,23 +233,22 @@ class SetupFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = FrameGeometry.fromContext(context);
-    return plainFields(
-      context,
-      Material(
-        type: MaterialType.transparency,
-        child: switch (g.frame) {
-          UiFrame.phone => _phone(context, g),
-          UiFrame.cover => _cover(context, g),
-          UiFrame.spread => _spread(context, g),
-          UiFrame.stand || UiFrame.desk => _stand(context, g),
-        },
-      ),
+    return Material(
+      type: MaterialType.transparency,
+      child: switch (g.frame) {
+        UiFrame.phone => _phone(context, g),
+        UiFrame.cover => _cover(context, g),
+        UiFrame.spread => _spread(context, g),
+        UiFrame.stand || UiFrame.desk => _stand(context, g),
+      },
     );
   }
 
   // ── Pieces ──
 
-  List<Widget> _header(Ds ds) {
+  /// [gap]: from the subtitle to the form (16; 24 on the spread's right
+  /// page, B46: subhead 88–108, first caps 132).
+  List<Widget> _header(Ds ds, {double gap = DsSize.s16}) {
     final c = ds.colors;
     return [
       if (stepLabel != null) ...[
@@ -276,17 +266,23 @@ class SetupFrame extends StatelessWidget {
         Text(subtitle!, style: ds.text.subhead.copyWith(color: c.label2)),
       ],
       if (stepLabel != null || title != null || subtitle != null)
-        const SizedBox(height: DsSize.s16),
+        SizedBox(height: gap),
     ];
   }
 
-  Widget _scroll(Ds ds, EdgeInsets padding, {List<Widget> before = const []}) =>
+  Widget _scroll(Ds ds, EdgeInsets padding,
+          {List<Widget> before = const [], double headerGap = DsSize.s16}) =>
       SingleChildScrollView(
         padding: padding,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [...before, ...lead, ..._header(ds), ...body],
+          children: [
+            ...before,
+            ...lead,
+            ..._header(ds, gap: headerGap),
+            ...body
+          ],
         ),
       );
 
@@ -560,7 +556,8 @@ class SetupFrame extends StatelessWidget {
               ds,
               sideLtr.copyWith(
                   top: pageTitle == null ? DsSize.s24 : DsSize.s16,
-                  bottom: DsSize.s16)),
+                  bottom: DsSize.s16),
+              headerGap: DsSize.s24),
         ),
         if (status != null)
           Padding(padding: sideLtr.copyWith(bottom: DsSize.s8), child: status),
@@ -575,8 +572,10 @@ class SetupFrame extends StatelessWidget {
           rect: Rect.fromLTRB(0, 0, left.right, g.size.height),
           child: ColoredBox(color: c.ground),
         ),
+        // Left page content x 20–435 (§3.5): 20 from the fold's band.
         Positioned.fromRect(
-          rect: Rect.fromLTRB(left.left, 0, left.right, bottom),
+          rect: Rect.fromLTRB(
+              left.left, 0, math.min(left.right, g.fold!.left), bottom),
           child: _bare(
               context,
               _SpreadSteps(
@@ -778,8 +777,15 @@ class _SpreadSteps extends StatelessWidget {
             const SizedBox(height: DsSize.s12),
             Text(l.appTitle, style: ds.text.title2.copyWith(color: c.label)),
             const SizedBox(height: 6),
-            Text(l.setupUiTagline,
-                style: ds.text.subhead.copyWith(color: c.label2)),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: DsSetupSize.spreadTagline),
+                child: Text(l.setupUiTagline,
+                    style: ds.text.subhead.copyWith(color: c.label2)),
+              ),
+            ),
             if (progress != null) ...[
               const SizedBox(height: DsSize.s32),
               SetupStepsList(progress: progress),
@@ -885,9 +891,14 @@ class _StepRow extends StatelessWidget {
           ),
           if (trailing != null && state == _StepState.done) ...[
             const SizedBox(width: DsSize.s8),
+            // At the row's trailing end (B46), sharing the width with the
+            // label.
             Flexible(
-              child: MiddleEllipsisText(trailing!,
-                  style: ds.text.monoDataRow.copyWith(color: c.label2)),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: MiddleEllipsisText(trailing!,
+                    style: ds.text.monoDataRow.copyWith(color: c.label2)),
+              ),
             ),
           ],
         ]),

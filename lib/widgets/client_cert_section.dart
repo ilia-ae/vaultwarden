@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../l10n/app_localizations.dart';
 import '../providers/service_providers.dart';
@@ -304,6 +304,7 @@ class _ClientCertificateSectionState
       }
       if (file == null) return;
       final bytes = file.bytes;
+      final fileName = file.name;
       if (!mounted) {
         wipeCertificateBytes(bytes);
         return;
@@ -325,10 +326,11 @@ class _ClientCertificateSectionState
         anchorPoint: _anchor(),
         onSubmit: (password) async {
           try {
-            imported = await _service.importCertificate(
+            imported = await _service.importCertificateFile(
               serverUrl: origin,
               pkcs12: bytes,
               password: password,
+              fileName: fileName,
             );
             return null;
           } on ClientCertException catch (e) {
@@ -453,11 +455,12 @@ class _ClientCertificateSectionState
     final state = _state;
     final info = _info;
     final (word, _) = _words(l, state);
+    // The file it came from ("client.p12", B18), else whom it is issued to.
     final title = info == null
         ? (state == ClientCertState.needsUrl || state == ClientCertState.loading
             ? l.setClientCert
             : l.setupUiCertNone)
-        : _name(l, info);
+        : info.fileName ?? _name(l, info);
     final Widget? second = switch (state) {
       ClientCertState.loading => null,
       ClientCertState.needsUrl => Text(l.clientCertNeedsUrl,
@@ -490,7 +493,9 @@ class _ClientCertificateSectionState
         subtitle: second == null
             ? null
             : Padding(
-                padding: const EdgeInsets.only(top: DsSize.s4),
+                // 56 either way (B18): a chip (22) sits right under the
+                // name, a footnote line (18) 4 below it.
+                padding: EdgeInsets.only(top: second is DsChip ? 0 : DsSize.s4),
                 child: Semantics(identifier: 'text_cert_expiry', child: second),
               ),
         trailing: state == ClientCertState.loading
@@ -583,6 +588,10 @@ class _ClientCertificateSectionState
       if (info != null) _ValueLine(l.setupUiCertIssuedTo, _name(l, info)),
       if (info != null && issuer != null && issuer.isNotEmpty)
         _ValueLine(l.setupUiCertIssuedBy, certificateDisplayName(issuer)),
+      // Older imports kept no file name: no row then.
+      if (info?.fileName case final fileName?)
+        _ValueLine(l.setupUiCertFile, fileName,
+            data: true, identifier: 'text_cert_file'),
     ];
 
     final actions = <Widget>[
@@ -638,12 +647,17 @@ class _ClientCertificateSectionState
   }
 }
 
-/// "Issued to · alex@example.com": `body` label, `body` `label2` value.
+/// "Issued to · alex@example.com": `body` label, `body` `label2` value; a
+/// [data] value (a file name) in `monoData`, left to right in every
+/// language.
 class _ValueLine extends StatelessWidget {
-  const _ValueLine(this.label, this.value);
+  const _ValueLine(this.label, this.value,
+      {this.data = false, this.identifier});
 
   final String label;
   final String value;
+  final bool data;
+  final String? identifier;
 
   @override
   Widget build(BuildContext context) {
@@ -651,6 +665,7 @@ class _ValueLine extends StatelessWidget {
     final c = ds.colors;
     return Semantics(
       container: true,
+      identifier: identifier,
       label: '$label, $value',
       excludeSemantics: true,
       child: ConstrainedBox(
@@ -665,9 +680,11 @@ class _ValueLine extends StatelessWidget {
               child: Text(
                 value,
                 textAlign: TextAlign.end,
+                textDirection: data ? TextDirection.ltr : null,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: ds.text.body.copyWith(color: c.label2),
+                style: (data ? ds.text.monoData : ds.text.body)
+                    .copyWith(color: c.label2),
               ),
             ),
           ]),
@@ -691,8 +708,8 @@ Future<void> showCertificatePasswordSheet(
       context,
       isDismissible: false,
       anchorPoint: anchorPoint,
-      builder: (context) => plainFields(context,
-          CertificatePasswordSheet(fileName: fileName, onSubmit: onSubmit)),
+      builder: (context) =>
+          CertificatePasswordSheet(fileName: fileName, onSubmit: onSubmit),
     );
 
 /// See [showCertificatePasswordSheet].

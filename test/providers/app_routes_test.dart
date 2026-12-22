@@ -111,9 +111,13 @@ Future<void> _openSettings(WidgetTester tester) async {
 
 Future<void> _openLogoutSheet(WidgetTester tester) async {
   await tester.scrollUntilVisible(byId('btn_logout'), 200,
-      scrollable: find.descendant(
-          of: find.byType(SettingsRootView),
-          matching: find.byType(Scrollable)));
+      // On Stand / Desk the list is two scroll views, above and below the
+      // fold band (R8); Log out is in the lower one.
+      scrollable: find
+          .descendant(
+              of: find.byType(SettingsRootView),
+              matching: find.byType(Scrollable))
+          .last);
   await tester.pump();
   await tester.tap(byId('btn_logout'));
   await _settle(tester);
@@ -267,7 +271,10 @@ void main() {
       (tester) async {
     final h = await _signedInApp(tester,
         window: phone, pending: [testRequest('r1')]);
-    await tester.tap(byId('request_row_0'));
+    // §8.1: with exactly one waiting, the open event shows its Verify.
+    if (byId('request_row_0').evaluate().isNotEmpty) {
+      await tester.tap(byId('request_row_0'));
+    }
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
     expect(byId('btn_approve'), findsOneWidget);

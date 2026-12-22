@@ -21,7 +21,8 @@ enum WellGrid {
 /// Picks the phrase size (§5.5 auto-fit): the largest of {22, 24, 28, 30}
 /// not above [maxSize] with `0.6 × size × 9 + 42 ≤ wellWidth` (Desk:
 /// + 37 with padding 10).
-double fitPhraseSize(double wellWidth, {double maxSize = 24, bool desk = false}) {
+double fitPhraseSize(double wellWidth,
+    {double maxSize = 24, bool desk = false}) {
   for (final s in const [30.0, 28.0, 24.0, 22.0]) {
     if (s > maxSize) continue;
     if (0.6 * s * 9 + (desk ? 37 : 42) <= wellWidth) return s;
@@ -83,9 +84,13 @@ class PhraseWells extends StatelessWidget {
     final grid = MediaQuery.textScalerOf(context).scale(17) > 17 * 1.6
         ? WellGrid.single
         : this.grid;
+    // The phrase is LTR in every locale (R3), for screen readers too: its
+    // container orders the wells left to right (1 … 5), not the locale's
+    // way.
     return Semantics(
       identifier: 'fingerprint_phrase',
       container: true,
+      textDirection: TextDirection.ltr,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: LayoutBuilder(builder: (context, box) {
@@ -96,7 +101,8 @@ class PhraseWells extends StatelessWidget {
           };
           final colGap = grid == WellGrid.stand ? 9.0 : 8.0;
           final w = (box.maxWidth - colGap * (cols - 1)) / cols;
-          final size = typing ? 22.0 : fitPhraseSize(w, maxSize: maxSize, desk: desk);
+          final size =
+              typing ? 22.0 : fitPhraseSize(w, maxSize: maxSize, desk: desk);
           final h = wellHeightFor(size, typing: typing);
           final rows = <Widget>[];
           for (var i = 0; i < words.length; i += cols) {
@@ -228,7 +234,8 @@ class _MaskedWell extends StatelessWidget {
                   style: ds.text.monoNumeral.copyWith(color: c.label2)),
             ),
             const SizedBox(width: 6),
-            Text('?', style: ds.text.monoPhrase(size).copyWith(color: c.label2)),
+            Text('?',
+                style: ds.text.monoPhrase(size).copyWith(color: c.label2)),
             const SizedBox(width: 8),
             Flexible(
               child: Text(hint,
@@ -451,24 +458,33 @@ class _TypeWordFieldState extends State<TypeWordField> {
                     style: ds.text.body.copyWith(color: c.label2)),
               ),
             TextField(
-            controller: widget.controller,
-            focusNode: widget.focusNode,
-            autocorrect: false,
-            enableSuggestions: false,
-            textCapitalization: TextCapitalization.none,
-            keyboardType: TextInputType.visiblePassword,
-            textInputAction: TextInputAction.done,
-            inputFormatters: [LengthLimitingTextInputFormatter(32)],
-            textDirection: TextDirection.ltr,
-            style: ds.text.monoTyped,
-            cursorColor: c.tint,
-            onSubmitted: (_) => setState(() => _submitted = true),
-            // The hint stays for screen readers; the visible one is above.
-            decoration: InputDecoration.collapsed(
-              hintText: widget.placeholder,
-              hintStyle: const TextStyle(color: Colors.transparent),
-            ).copyWith(filled: false),
-          ),
+              controller: widget.controller,
+              focusNode: widget.focusNode,
+              autocorrect: false,
+              enableSuggestions: false,
+              textCapitalization: TextCapitalization.none,
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [LengthLimitingTextInputFormatter(32)],
+              textDirection: TextDirection.ltr,
+              style: ds.text.monoTyped,
+              cursorColor: c.tint,
+              onSubmitted: (_) => setState(() => _submitted = true),
+              // The hint stays for screen readers; the visible one is above.
+              // The field draws its own ring: no theme border reaches the
+              // collapsed TextField (no second outline inside the ring).
+              decoration: InputDecoration.collapsed(
+                hintText: widget.placeholder,
+                hintStyle: const TextStyle(color: Colors.transparent),
+              ).copyWith(
+                filled: false,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                errorBorder: InputBorder.none,
+                focusedErrorBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+              ),
+            ),
           ]),
         ),
         if (_matched) Glyph(AppGlyph.circleCheck, size: 20, color: c.success),
