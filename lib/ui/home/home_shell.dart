@@ -283,17 +283,33 @@ class _HomeShellState extends ConsumerState<HomeShell>
         _nav.selectTab(HomeTab.requests);
         final waiting = ref.read(answerableRequestsProvider);
         if (waiting.isNotEmpty) {
-          _nav.openVerify(waiting.first.id);
+          _openDemoVerify(waiting.first);
         } else {
           ProviderSubscription<List<AuthRequest>>? sub;
           sub = ref.listenManual(answerableRequestsProvider, (_, next) {
             if (next.isEmpty || !mounted) return;
             sub?.close();
-            _nav.openVerify(next.first.id);
+            _openDemoVerify(next.first);
           });
         }
     }
     _syncPinVisibility();
+  }
+
+  /// `DEMO_TAB=verify`: Verify of [r]; with `DEMO_VERIFY=typed` its word
+  /// is typed in already, as a person would type it (nothing is answered).
+  void _openDemoVerify(AuthRequest r) {
+    if (ref.read(demoVerifyTypedProvider)) {
+      final words = phraseWords(r.fingerprint);
+      if (words.length >= 2) {
+        final n = ref
+            .read(wordIndexProvider)
+            .indexFor(r.id, wordCount: words.length);
+        _inputs.textFor(r.id).text = words[n - 1];
+        _inputs.setMatched(r.id, true);
+      }
+    }
+    _nav.openVerify(r.id);
   }
 
   /// FLAG_SECURE (Android) and the PIN wipe-on-leave follow the PIN tab.

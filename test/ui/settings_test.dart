@@ -55,6 +55,7 @@ import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/ui/kit/surface.dart';
 import 'package:vault_approver/ui/requests/history_views.dart';
 import 'package:vault_approver/ui/requests/requests_list.dart';
+import 'package:vault_approver/ui/requests/request_view.dart' show phraseWords;
 import 'package:vault_approver/ui/requests/verify_view.dart';
 import 'package:vault_approver/ui/settings/settings_views.dart';
 import 'package:vault_approver/widgets/client_cert_section.dart';
@@ -1192,6 +1193,48 @@ void main() {
           await finish(tester, ui);
         });
       }
+    }
+  });
+
+  // DEMO_VERIFY=typed (store captures): the word typed in, the masked word
+  // shown, Approve live only after the guard; nothing is answered.
+  group('DEMO_VERIFY', () {
+    test('only in a compile-time demo build', () {
+      expect(demoVerifyTypedFor('typed', demo: true), isTrue);
+      expect(demoVerifyTypedFor(' TYPED ', demo: true), isTrue);
+      expect(demoVerifyTypedFor('', demo: true), isFalse);
+      expect(demoVerifyTypedFor('typed', demo: false), isFalse);
+    });
+
+    for (final w in [phone, spread]) {
+      testWidgets('$w: Verify opens with its word typed, Approve waits for '
+          'the guard', (tester) async {
+        final requests = _three();
+        final ui = await pumpShell(tester,
+            window: w,
+            requests: requests,
+            words: {for (final r in requests) r.id: 3},
+            overrides: [
+              demoStartTabProvider.overrideWith((ref) => DemoStartTab.verify),
+              demoVerifyTypedProvider.overrideWithValue(true),
+            ]);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(ui.nav.top, VerifyPage(requests.first.id));
+        final word = phraseWords(requests.first.fingerprint)[2];
+        expect(find.byKey(const ValueKey('masked_revealed')), findsOneWidget);
+        expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            word);
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(
+            find.byWidgetPredicate(
+                (x) => x.runtimeType.toString() == '_ArmingApprove'),
+            findsNothing);
+        expect(ui.spy.approved, isEmpty);
+        expect(ui.spy.denied, isEmpty);
+        await finish(tester, ui);
+      });
     }
   });
 

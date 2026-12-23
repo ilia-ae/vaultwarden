@@ -127,6 +127,21 @@ bool demoPinFillFor(String define, {required bool demo}) =>
 /// This build's `DEMO_PIN`, see [demoPinFillFor].
 bool get demoPinFill => demoPinFillFor(_demoPinDefine, demo: isDemoMode);
 
+/// `--dart-define=DEMO_VERIFY=typed` (with `DEMO_TAB=verify`).
+const String _demoVerifyDefine = String.fromEnvironment('DEMO_VERIFY');
+
+/// Whether [define] asks the Verify that `DEMO_TAB=verify` opens to have
+/// its word typed already (`typed`, case-insensitive): the store's request
+/// screen then shows the word in place and, past the guard, a live
+/// Approve. Only in a compile-time demo build ([demo]); the tester's
+/// runtime demo never reads it. Nothing is approved by it.
+bool demoVerifyTypedFor(String define, {required bool demo}) =>
+    demo && define.trim().toLowerCase() == 'typed';
+
+/// This build's `DEMO_VERIFY`, see [demoVerifyTypedFor].
+bool get demoVerifyTyped =>
+    demoVerifyTypedFor(_demoVerifyDefine, demo: isDemoMode);
+
 /// PIN Shift's demo base PIN (`DEMO_PIN=fill`). §7 draws the base as
 /// "••••" next to an 8-digit vector, but the tool shifts position by
 /// position and needs both of the same length ([kDemoShiftVector]): the

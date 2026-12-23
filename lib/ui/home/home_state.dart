@@ -231,6 +231,10 @@ final homeNavProvider = StateNotifierProvider<HomeNavNotifier, HomeNav>((ref) {
 final demoStartTabProvider =
     StateProvider<DemoStartTab?>((ref) => demoStartTab);
 
+/// `DEMO_VERIFY=typed` (see [demoVerifyTyped]); a provider so tests can
+/// set it.
+final demoVerifyTypedProvider = Provider<bool>((ref) => demoVerifyTyped);
+
 /// Marks a [HomeShell] that the lock put on screen (lib/widgets/unlock_shell
 /// .dart): its mount is an open event of DESIGN.md §8.1 — a cold start, an
 /// unlock or a resume — so with exactly one request waiting it opens that
