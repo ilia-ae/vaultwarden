@@ -1119,6 +1119,7 @@ void main() {
       expect(demoStartTabFor(' PIN ', demo: true), DemoStartTab.pin);
       expect(demoStartTabFor('history', demo: true), DemoStartTab.history);
       expect(demoStartTabFor('vault', demo: true), DemoStartTab.vault);
+      expect(demoStartTabFor('Verify', demo: true), DemoStartTab.verify);
       expect(demoStartTabFor('', demo: true), isNull);
       expect(demoStartTabFor('nope', demo: true), isNull);
       // Security rule 9: a production build takes no demo flag.
@@ -1159,6 +1160,12 @@ void main() {
                 const SettingsRoot() as HomePage,
                 'btn_open_settings'
               ),
+            // The store's request screen: Verify of the first waiting one.
+            DemoStartTab.verify => (
+                HomeTab.requests,
+                VerifyPage(_three().first.id) as HomePage,
+                'tab_vault'
+              ),
           };
           expect(ui.nav.tab, home);
           expect(ui.nav.top, top);
@@ -1168,8 +1175,13 @@ void main() {
               tab == DemoStartTab.history ? findsOneWidget : findsNothing);
           expect(byId('pin_tool_shift'),
               tab == DemoStartTab.pin ? findsWidgets : findsNothing);
-          expect(byId('request_row_0'),
-              tab == DemoStartTab.vault ? findsOneWidget : findsNothing);
+          // (Verify keeps the list beside it on the inner display.)
+          if (tab != DemoStartTab.verify) {
+            expect(byId('request_row_0'),
+                tab == DemoStartTab.vault ? findsOneWidget : findsNothing);
+          }
+          expect(find.byType(VerifyView),
+              tab == DemoStartTab.verify ? findsOneWidget : findsNothing);
           // (The iPhone hides its tab bar on the pushed History page.)
           if (byId(tabId).evaluate().isNotEmpty) {
             expect(_selected(tester, tabId), isTrue);

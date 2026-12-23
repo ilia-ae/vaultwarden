@@ -282,7 +282,10 @@ class _RequestsListState extends ConsumerState<RequestsList> {
           actionLabel: watch.offline ? l.reqTryAgain : l.reqCheckNow,
           onAction: refresh,
           actionIdentifier: 'btn_refresh',
-          demoLabel: demoActive ? l.reqDemoPill.toUpperCase() : null,
+          // Store screenshots show the app as it is used, no DEMO pill.
+          demoLabel: demoActive && !storeScreenshotBuild
+              ? l.reqDemoPill.toUpperCase()
+              : null,
         ));
       case RequestsHeaderStyle.titled:
         // B41 / §13 A11: title3; under it the account and the watch line

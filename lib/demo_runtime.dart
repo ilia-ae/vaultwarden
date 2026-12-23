@@ -53,10 +53,14 @@ enum DemoStartTab {
 
   /// The Settings tab.
   settings,
+
+  /// Requests with Verify of the first waiting request open (the store's
+  /// request screen: Maestro cannot tap the Duo's inner display).
+  verify,
 }
 
-/// `--dart-define=DEMO_TAB=requests|history|pin|settings` (plan RD-29; the
-/// old name `vault` stays a synonym of `requests`).
+/// `--dart-define=DEMO_TAB=requests|history|pin|settings|verify` (plan
+/// RD-29; the old name `vault` stays a synonym of `requests`).
 const String _demoTabDefine = String.fromEnvironment('DEMO_TAB');
 
 /// The [DemoStartTab] named by [define] (case-insensitive), only in a

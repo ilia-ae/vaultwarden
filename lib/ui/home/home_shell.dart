@@ -278,6 +278,20 @@ class _HomeShellState extends ConsumerState<HomeShell>
         }
       case DemoStartTab.settings:
         _nav.selectTab(HomeTab.settings);
+      case DemoStartTab.verify:
+        // Verify of the first waiting request, as soon as the list has one.
+        _nav.selectTab(HomeTab.requests);
+        final waiting = ref.read(answerableRequestsProvider);
+        if (waiting.isNotEmpty) {
+          _nav.openVerify(waiting.first.id);
+        } else {
+          ProviderSubscription<List<AuthRequest>>? sub;
+          sub = ref.listenManual(answerableRequestsProvider, (_, next) {
+            if (next.isEmpty || !mounted) return;
+            sub?.close();
+            _nav.openVerify(next.first.id);
+          });
+        }
     }
     _syncPinVisibility();
   }
