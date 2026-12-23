@@ -447,7 +447,8 @@ class _DuoProbePanel extends StatelessWidget {
             '${layout.foldMeasured ? ' (measured)' : ''}, rail '
             '${layout.railEdge.name}'
             '${layout.rail == null ? '' : ' ${_rect(layout.rail!.column)} '
-                'top ${layout.rail!.top.toStringAsFixed(1)}'
+                'top ${layout.rail!.top.toStringAsFixed(1)} '
+                'bottom ${layout.rail!.bottom.toStringAsFixed(1)}'
                 '${layout.rail!.inSystemBar ? ' in bar' : ''}'}',
       for (final MapEntry(:key, :value)
           in _stateFields(service?.state.value).entries)

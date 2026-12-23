@@ -250,8 +250,39 @@ void main() {
       expect(rail.column, const Rect.fromLTRB(375, 0, 466, 678));
       expect(rail.top,
           kVerticalIslandEstimate + kVerticalStatusExtent + kSideRailGap);
+      // Nothing below it: the rail ends at the home-indicator inset.
+      expect(rail.bottom, 678 - 21);
       expect(layout.contentPadding, bar);
       expect(layout.panes.single.width, 375);
+    });
+
+    // G4: the cover in landscape with the camera edge down. Apple: closed
+    // in landscape the bar follows the camera, so the camera (portrait
+    // x 394.5–446.5, y 10–62, §4.2) ends up at the bottom of the bar.
+    test(
+        'a camera in the lower half of the column ends the rail above it; '
+        'the top keeps the status only', () {
+      const landscape = Size(678, 466);
+      const inset = EdgeInsets.only(right: 84, bottom: 21);
+      SideRail rail(Rect camera) => sideRailFor(
+          landscape,
+          inset,
+          DuoGeometry(
+              verticalBarEdge: VerticalBarEdge.trailing,
+              occlusion: [camera]))!;
+      const low = Rect.fromLTWH(610, 394.5, 52, 52);
+      final below = rail(low);
+      // Before: top 526.5, under the window's bottom edge.
+      expect(below.top, lessThanOrEqualTo(466 - 21 - 112));
+      expect(below.top, kVerticalStatusExtent + kSideRailGap);
+      expect(below.bottom, low.top - kSideRailGap);
+      expect(below.bottom, lessThanOrEqualTo(386.5));
+      // The same camera at the top keeps today's rule, and the rail ends at
+      // the inset.
+      final above = rail(const Rect.fromLTWH(610, 19.5, 52, 52));
+      expect(above.top, 71.5 + kVerticalStatusExtent + kSideRailGap);
+      expect(above.top, 151.5);
+      expect(above.bottom, 466 - 21);
     });
 
     test('the camera the bridge reports sets the top, in the column only', () {

@@ -23,7 +23,10 @@ const double kContentMaxWidth = 560;
 /// (iPad, or a Duo below iOS 27.1): a plain gutter.
 const double kPaneGap = 24;
 
-/// The Duo's fold (reserved division region) is reported as 40 pt wide [R].
+/// The Duo's fold (reserved division region) is reported as 40 pt wide [R]
+/// while the phone is partly open. Flat, UIKit reports it as an inactive,
+/// zero-width line (Apple's kit); the bridge widens such a line to this
+/// width (`DuoState.geometry`), so the band stays the same in every pose.
 const double kFoldWidth = 40;
 
 /// Tier thresholds (pt). The height rule keeps short, wide windows (the
@@ -100,6 +103,7 @@ class SideRail {
     required this.edge,
     required this.column,
     required this.top,
+    required this.bottom,
     required this.inSystemBar,
   });
 
@@ -116,6 +120,11 @@ class SideRail {
   /// occlusion regions in [column]) and, inside the system's strip, under
   /// the vertical status too. Grows with the Dynamic Island (DUO-68).
   final double top;
+
+  /// The lowest y the rail may end at: the window's bottom safe edge, or
+  /// above a camera at the bottom of its column (the cover turned so that
+  /// the bar, which follows the camera, has it below; Apple's pose table).
+  final double bottom;
 
   /// The rail sits in the system's own vertical-bar inset: the content
   /// keeps its width.
@@ -139,14 +148,15 @@ class SideRail {
       other.edge == edge &&
       other.column == column &&
       other.top == top &&
+      other.bottom == bottom &&
       other.inSystemBar == inSystemBar;
 
   @override
-  int get hashCode => Object.hash(edge, column, top, inSystemBar);
+  int get hashCode => Object.hash(edge, column, top, bottom, inSystemBar);
 
   @override
-  String toString() => 'SideRail(${edge.name}, $column, top: $top'
-      '${inSystemBar ? ', in the system bar' : ''})';
+  String toString() => 'SideRail(${edge.name}, $column, top: $top, '
+      'bottom: $bottom${inSystemBar ? ', in the system bar' : ''})';
 }
 
 /// The Duo's hinge as UIKit reports it (`UIHinge.Status`: `.unknown`,
@@ -170,8 +180,9 @@ class DuoGeometry {
   });
 
   /// The fold's reserved division region in window coordinates (pt),
-  /// including the inactive one when the phone is flat, or null when the
-  /// window does not span the fold.
+  /// including the inactive one when the phone is flat (reported as a line,
+  /// widened to [kFoldWidth]), or null when the window does not span the
+  /// fold.
   final Rect? fold;
 
   final HingeStatus hinge;
@@ -402,10 +413,12 @@ AdaptiveLayout computeLayout(
 /// The rail takes the bar's own inset when it is at least
 /// [kSideRailMinWidth] wide (the Duo's outer display: ~91 pt, so the
 /// content keeps its 375 pt), else a [kSideRailMinWidth] column at the
-/// edge. It starts under the lowest camera region in its column; wherever
-/// the column overlaps the system's strip (any inset on its edge, even one
-/// narrower than the rail) also under the vertical status the system draws
-/// there ([kVerticalIslandEstimate] stands in for an unreported camera).
+/// edge. It starts under the lowest camera region in the upper half of its
+/// column; wherever the column overlaps the system's strip (any inset on
+/// its edge, even one narrower than the rail) also under the vertical
+/// status the system draws there ([kVerticalIslandEstimate] stands in for
+/// an unreported camera). A camera in the lower half ends it instead
+/// ([SideRail.bottom]).
 /// Every input is re-read on each report, so a growing Dynamic Island (a Live
 /// Activity widens the bar and lengthens the island, DUO-68) moves it.
 SideRail? sideRailFor(Size size, EdgeInsets padding, DuoGeometry? geometry) {
@@ -417,27 +430,40 @@ SideRail? sideRailFor(Size size, EdgeInsets padding, DuoGeometry? geometry) {
   final column = edge == RailEdge.left
       ? Rect.fromLTWH(0, 0, width, size.height)
       : Rect.fromLTWH(size.width - width, 0, width, size.height);
+  // A camera in the column's upper half is above the rail; one in its
+  // lower half (the cover in landscape with the camera edge down: the bar
+  // follows the camera) is below it and ends the rail there.
   double? camera;
+  double? low;
   for (final region in geometry!.occlusion) {
     if (region.isEmpty || !region.overlaps(column)) continue;
-    camera = math.max(camera ?? 0, region.bottom);
+    if (region.center.dy < size.height / 2) {
+      camera = math.max(camera ?? 0, region.bottom);
+    } else {
+      low = math.min(low ?? size.height, region.top);
+    }
   }
   // Wherever the rail's column overlaps the system's strip (any inset at
   // all, not only one wide enough to hold the rail), the camera and the
   // vertical status are above it: `verticalBarEdge` names the preferred
-  // edge even for a narrower bar, so a 1..79 pt inset is possible.
+  // edge even for a narrower bar, so a 1..79 pt inset is possible. With the
+  // camera below, only the status is above ([U]: where the system draws it
+  // in that pose is unmeasured; the estimate assumes the top of the bar).
   final inStrip = inset > 0;
   final top = inStrip
-      ? math.max(padding.top, camera ?? kVerticalIslandEstimate) +
+      ? math.max(padding.top,
+              camera ?? (low == null ? kVerticalIslandEstimate : 0)) +
           kVerticalStatusExtent +
           kSideRailGap
       : (camera == null
           ? padding.top
           : math.max(padding.top, camera + kSideRailGap));
+  final end = size.height - padding.bottom;
   return SideRail(
     edge: edge,
     column: column,
     top: top,
+    bottom: low == null ? end : math.min(end, low - kSideRailGap),
     inSystemBar: inSystemBar,
   );
 }

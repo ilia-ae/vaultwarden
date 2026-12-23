@@ -149,4 +149,31 @@ void main() {
       });
     }
   }
+
+  // G11 (device-only: the half-open division width is unmeasured, §11): a
+  // division wider than the 40 pt band moves Unlock with it, 16 from its
+  // edge (x 511 at the 40 pt band, §3.5).
+  testWidgets('spread, a 100 pt division: Unlock keeps 16 from it',
+      (tester) async {
+    const wide = UiWindow(
+      'spread 951×669, 100 pt division',
+      Size(951, 669),
+      EdgeInsets.only(right: 84, bottom: 20),
+      DuoGeometry(
+        fold: Rect.fromLTRB(425.5, 0, 525.5, 669),
+        verticalBarEdge: VerticalBarEdge.trailing,
+        hinge: HingeStatus.halfOpen,
+      ),
+    );
+    for (final (w, left) in [(spread, 511.5), (wide, 541.5)]) {
+      final ui = await pumpShell(tester, window: w);
+      await _home(
+          tester, ui, const UnlockShell(locked: true, child: LockSkeleton()));
+      final unlock = tester.getRect(byId('btn_unlock').first);
+      expect(unlock.left, moreOrLessEquals(left, epsilon: 0.01), reason: '$w');
+      _expectOffFold(byId('btn_unlock'), w, tester, 'Unlock');
+      expect(tester.takeException(), isNull);
+      await finish(tester, ui);
+    }
+  });
 }

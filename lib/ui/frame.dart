@@ -176,7 +176,16 @@ class FrameGeometry {
   /// The y where the strip's lanes may start: below the camera and the
   /// vertical status the system draws. DESIGN.md §4.2 draws that zone to
   /// 104 (lanes from 112); the bridge's measured rail top wins when lower.
-  double get stripTop => math.max(layout.rail?.top ?? 112, 112);
+  /// Never so low that the top lane ([DsSize.stripTopLane]) would pass
+  /// [stripBottom]: the lane stays in the window.
+  double get stripTop => math.min(math.max(layout.rail?.top ?? 112, 112),
+      math.max(0.0, stripBottom - DsSize.stripTopLane));
+
+  /// The y where the strip ends: the window's bottom safe edge, or above a
+  /// camera at the bottom of the bar ([SideRail.bottom]: the cover in
+  /// landscape with the camera edge down). The tab capsule sits on it.
+  double get stripBottom =>
+      layout.rail?.bottom ?? size.height - padding.bottom;
 
   Size get size => layout.size;
   EdgeInsets get padding => layout.padding;

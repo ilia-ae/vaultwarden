@@ -294,6 +294,14 @@ abstract final class DsSize {
   static const double band = 64, bandTwoLine = 82, bandStand = 56;
   static const double bandCompact = 44;
   static const double pace = 36, paceStand = 32;
+
+  /// §5.9 compare-and-type: the pace strip stays while the keyboard's top
+  /// edge is at least this far down the window (OUT 418 and PH 538 in
+  /// portrait, Stand / Desk 611 keep it); above it (the cover and the
+  /// iPhone in landscape, 266 / 232) the band, the field and the dock take
+  /// the room.
+  static const double typingPaceRoom = 400;
+
   static const double cell = 56, cellStand = 36;
   static const double hintLine = 18;
 
@@ -303,6 +311,10 @@ abstract final class DsSize {
   static const double stripItemW = 52, stripItemH = 52;
   static const double stripTabsH = 148;
   static const double stripTabItemW = 44, stripTabItemH = 44;
+
+  /// §4.2 / §13 A8: the strip's top lane holds up to two items 8 apart
+  /// (2 × 52 + 8): the room it always keeps above the strip's end.
+  static const double stripTopLane = 2 * stripItemH + s8;
 
   /// iPhone tab bar.
   static const double tabBarW = 360, tabBarH = 62;

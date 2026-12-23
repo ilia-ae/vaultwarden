@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -628,6 +630,52 @@ void main() {
           isSemantics(label: 'Security', isSelected: true));
       final row = t.getRect(find.byType(CategoryRow));
       expect(t.getRect(find.text('Security')).left - row.left, 56);
+      h.dispose();
+    });
+
+    // Spread (§0 rule 5: as a selected Category row): the account card is
+    // marked while Account fills the right page.
+    testWidgets('account row: selected wash + tint email; none by default',
+        (t) async {
+      final h = t.ensureSemantics();
+      Color emailColor() => t
+          .widget<MiddleEllipsisText>(find.byType(MiddleEllipsisText))
+          .style
+          .color!;
+      await t.pumpWidget(host(AccountRow(
+          initial: 'A',
+          email: 'alex@example.com',
+          subtitle: 'vault.example.com',
+          compact: true,
+          selected: true,
+          onTap: () {})));
+      expect(washes(t, find.byType(AccountRow), dark.selectWash), hasLength(1));
+      expect(emailColor(), dark.tint);
+      Tristate selected() =>
+          t.getSemantics(find.byType(AccountRow)).flagsCollection.isSelected;
+      expect(selected(), Tristate.isTrue);
+      expect(t.getSize(find.byType(AccountRow)).height, 64);
+
+      await t.pumpWidget(host(AccountRow(
+          initial: 'A',
+          email: 'alex@example.com',
+          subtitle: 'vault.example.com',
+          compact: true,
+          selected: false,
+          onTap: () {})));
+      expect(washes(t, find.byType(AccountRow), dark.selectWash), isEmpty);
+      expect(emailColor(), dark.label);
+      expect(selected(), Tristate.isFalse);
+
+      // Compact frames: the card opens a page; it has no selected state.
+      await t.pumpWidget(host(AccountRow(
+          initial: 'A',
+          email: 'alex@example.com',
+          subtitle: 'vault.example.com',
+          onTap: () {})));
+      expect(washes(t, find.byType(AccountRow), dark.selectWash), isEmpty);
+      expect(emailColor(), dark.label);
+      expect(selected(), Tristate.none);
       h.dispose();
     });
 

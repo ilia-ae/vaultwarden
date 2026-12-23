@@ -677,6 +677,9 @@ class _PinShiftViewState extends ConsumerState<PinShiftView> {
     await showPinSheet<void>(
       context: _at,
       session: _session,
+      // The name field takes the keyboard at once: on Stand / Desk the
+      // form opens in the top half, clear of it.
+      anchorPoint: pinInputAnchorPoint(_at),
       builder: (_) => _FormSheet(view: this, form: form),
     );
     // Cancelled or swiped away (a wipe has already dropped it, a save has

@@ -364,7 +364,10 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
   static bool _isSetupIncomplete(Object e) =>
       e is StateError && e.message == 'Setup not completed';
 
-  Future<void> _logout() => confirmLogout(context, ref);
+  // R8: the sheet opens where the button is: the right page on the
+  // spread, the bottom half on Stand / Desk.
+  Future<void> _logout() => confirmLogout(context, ref,
+      anchorPoint: FrameGeometry.fromContext(context).right?.center);
 
   @override
   void dispose() {
@@ -672,7 +675,8 @@ class _LockOverlayState extends ConsumerState<_LockOverlay>
         final actionsArea = stacked
             ? Rect.fromLTRB(right.left + 68.5, fold.bottom, right.right - 68.5,
                 g.size.height - pad.bottom - 20)
-            : Rect.fromLTRB(right.left + 36, 0, right.right - 16,
+            // §3.5: 16 from the fold band (x 511 at the 40 pt band).
+            : Rect.fromLTRB(fold.right + DsSize.s16, 0, right.right - 16,
                 g.size.height - pad.bottom - 8);
         return Stack(children: [
           Positioned.fromRect(

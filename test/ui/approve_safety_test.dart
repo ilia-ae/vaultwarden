@@ -33,6 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart' show BiometricType;
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/l10n/app_localizations.dart';
+import 'package:vault_approver/layout/adaptive.dart';
 import 'package:vault_approver/models/auth_request.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/services/biometric_service.dart';
@@ -1666,6 +1667,74 @@ void main() {
       await _land(tester);
       expect(find.byType(TouchIdCue), findsNothing);
       await finish(tester, ui);
+    }, variant: _iOS);
+
+    // G6: §5.24 places the side button only for the cover in portrait
+    // (closed, the bar on the right) and the spread (the bar on the right):
+    // "Unknown pose: hint text only".
+    const coverLandscape = UiWindow(
+      'cover landscape 678×466',
+      Size(678, 466),
+      EdgeInsets.only(right: 84, bottom: 21),
+      DuoGeometry(
+          verticalBarEdge: VerticalBarEdge.trailing,
+          hinge: HingeStatus.closed),
+    );
+
+    testWidgets(
+        'cover in landscape: no cue (the side button is not beside the '
+        'strip); the dock\'s hint says where to touch', (tester) async {
+      final pending = Completer<bool>();
+      final ui = await _open(tester,
+          window: coverLandscape,
+          bio: UiBio(answer: pending),
+          overrides: [duoBridge(tester)]);
+      await _press(tester, _approve);
+      expect(_state(tester), DockState.touchIdPending);
+      expect(find.byType(TouchIdCue), findsNothing);
+      expect(find.byType(TouchIdCueLabel), findsNothing);
+      expect(_hint(tester), en.dockSideButton);
+      pending.complete(false);
+      await _land(tester);
+      await finish(tester, ui);
+    }, variant: _iOS);
+
+    testWidgets(
+        'the owner check in Settings (tabs shown): the cue only on the cover '
+        'in portrait and on the spread with the bar on the right',
+        (tester) async {
+      const spreadLeftBar = UiWindow(
+        'spread 951×669, the bar on the left',
+        Size(951, 669),
+        EdgeInsets.only(left: 84, bottom: 20),
+        DuoGeometry(
+          fold: Rect.fromLTRB(455.5, 0, 495.5, 669),
+          verticalBarEdge: VerticalBarEdge.leading,
+          hinge: HingeStatus.flat,
+        ),
+      );
+      for (final (w, cue) in [
+        (cover, const Rect.fromLTRB(460, 300, 466, 364)),
+        (spread, const Rect.fromLTRB(945, 140, 951, 204)),
+        (coverLandscape, null),
+        (spreadLeftBar, null),
+      ]) {
+        final ui = await pumpShell(tester,
+            window: w,
+            nav: const HomeNav(tab: HomeTab.settings),
+            overrides: [
+              duoBridge(tester),
+              ownerCheckPendingProvider.overrideWith((ref) => true),
+            ]);
+        if (cue == null) {
+          expect(find.byType(TouchIdCue), findsNothing, reason: '$w');
+          expect(find.byType(TouchIdCueLabel), findsNothing, reason: '$w');
+        } else {
+          expect(tester.getRect(find.byType(TouchIdCue)), cue, reason: '$w');
+        }
+        expect(tester.takeException(), isNull, reason: '$w');
+        await finish(tester, ui);
+      }
     }, variant: _iOS);
 
     testWidgets(

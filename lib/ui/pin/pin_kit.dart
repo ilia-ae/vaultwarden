@@ -1059,6 +1059,16 @@ Offset? pinAnchorPoint(BuildContext context) {
   return box.localToGlobal(box.size.center(Offset.zero));
 }
 
+/// Where a sheet that asks for text opens: on Stand / Desk the top half,
+/// which the keyboard (it rises in the bottom half, §1.10, §4.5) leaves
+/// free; elsewhere as [pinAnchorPoint].
+Offset? pinInputAnchorPoint(BuildContext context) {
+  final g = FrameGeometry.fromContext(context);
+  final top = g.left;
+  if (g.frame.isStacked && top != null) return top.center;
+  return pinAnchorPoint(context);
+}
+
 /// Registers a route opened by the PIN tools with [session]: every full
 /// wipe removes it (its future completes with null), so no sheet or alert
 /// outlives the values it is about.
@@ -1070,19 +1080,22 @@ VoidCallback _registerRoute(PinSession session, BuildContext Function() at) =>
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
     });
 
-/// [showDsSheet] for the PIN tools (closed by every full wipe).
+/// [showDsSheet] for the PIN tools (closed by every full wipe). It opens in
+/// the half of the unfolded Duo given by [anchorPoint] (window point), by
+/// default the half that holds [context].
 Future<T?> showPinSheet<T>({
   required BuildContext context,
   required PinSession session,
   required WidgetBuilder builder,
   bool large = false,
+  Offset? anchorPoint,
 }) {
   BuildContext? sheetContext;
   final unregister = _registerRoute(session, () => sheetContext!);
   return showDsSheet<T>(
     context,
     large: large,
-    anchorPoint: pinAnchorPoint(context),
+    anchorPoint: anchorPoint ?? pinAnchorPoint(context),
     dismissLabel: AppLocalizations.of(context)!.pinDismiss,
     builder: (context) {
       sheetContext = context;
@@ -1267,6 +1280,8 @@ Future<T?> showPinPicker<T>({
 /// The PIN tools' confirmation alert (§5.19: no default, never OK/Yes/No):
 /// Cancel and the named action, side by side (stacked when long). `true`
 /// only when [confirmLabel] is chosen; every full wipe closes it (false).
+/// It opens in the half of the unfolded Duo given by [anchorPoint] (window
+/// point), by default the half that holds [context].
 Future<bool> showPinAlert({
   required BuildContext context,
   required PinSession session,
@@ -1276,6 +1291,7 @@ Future<bool> showPinAlert({
   required String confirmId,
   required String cancelId,
   bool destructive = true,
+  Offset? anchorPoint,
 }) async {
   final l = AppLocalizations.of(context)!;
   final ds = Ds.of(context);
@@ -1292,7 +1308,7 @@ Future<bool> showPinAlert({
       .push<bool>(RawDialogRoute<bool>(
         barrierDismissible: false,
         barrierColor: ds.colors.scrim,
-        anchorPoint: pinAnchorPoint(context),
+        anchorPoint: anchorPoint ?? pinAnchorPoint(context),
         transitionDuration:
             reduce ? DsMotion.reducedFade : const Duration(milliseconds: 250),
         pageBuilder: (context, _, __) {

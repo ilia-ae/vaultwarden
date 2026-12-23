@@ -6,6 +6,9 @@ import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vault_approver/layout/adaptive.dart';
+import 'package:vault_approver/services/duo_geometry.dart'
+    show DuoState, duoDisplayFeatures;
 import 'package:vault_approver/theme/ds.dart';
 import 'package:vault_approver/theme/ds_overlays.dart';
 import 'package:vault_approver/ui/kit/controls.dart';
@@ -31,6 +34,7 @@ Future<void> pumpApp(
   Size size = phone,
   EdgeInsets safe = EdgeInsets.zero,
   List<DisplayFeature> features = const [],
+  AdaptiveLayout? layout,
 }) async {
   // The view itself (not only the surface), so MediaQuery agrees with the
   // layout: the sub-screen maths reads MediaQuery's size.
@@ -46,13 +50,17 @@ Future<void> pumpApp(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
     theme: ThemeData(brightness: b, extensions: [Ds.resolve(b)]),
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(scale),
-        displayFeatures: features,
-      ),
-      child: Directionality(textDirection: dir, child: child!),
-    ),
+    builder: (context, child) {
+      final app = MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          displayFeatures: features,
+        ),
+        child: Directionality(textDirection: dir, child: child!),
+      );
+      // The app's frame (Stand / Desk) when the test gives one.
+      return layout == null ? app : AdaptiveScope(layout: layout, child: app);
+    },
     home: Scaffold(
       body: Builder(
         builder: (context) => Align(
@@ -513,6 +521,171 @@ void main() {
           .first);
       expect(card.left, greaterThanOrEqualTo(495));
       expect(card.center.dx, closeTo((495 + 951) / 2, 0.5));
+    });
+
+    // G9: flat, UIKit reports the division as an inactive zero-width line
+    // (Apple's kit). What the bridge makes of it still splits the window.
+    testWidgets(
+        'flat Duo: the zero-width division the bridge reports keeps it in '
+        'the anchored half', (tester) async {
+      final flat = DuoState.fromMap(const {
+        'hinge': 'fullyOpen',
+        'window': [951.0, 669.0],
+        'division': [
+          {'x': 475.5, 'y': 0.0, 'width': 0.0, 'height': 669.0},
+        ],
+      })!;
+      await pumpApp(
+        tester,
+        (ctx) => showDsAlert(ctx,
+            title: 'Clear history?',
+            cancelLabel: 'Keep',
+            actionLabel: 'Clear',
+            destructive: true,
+            anchorPoint: const Offset(951, 0)),
+        size: spread,
+        features: duoDisplayFeatures(flat.geometry, spread),
+      );
+      await openIt(tester);
+      final card = tester.getRect(find
+          .ancestor(
+              of: find.text('Clear history?'), matching: find.byType(DecoratedBox))
+          .first);
+      expect(card.left, greaterThanOrEqualTo(495.5));
+      expect(card.center.dx, closeTo((495.5 + 951) / 2, 0.5));
+    });
+  });
+
+  // R8 on Stand / Desk: an overlay opened without an anchor takes the
+  // bottom half (the decide zone, where the finger is), not Flutter's
+  // fallback (the top sub-screen). An anchor still wins.
+  group('Stand / Desk: no anchor, the bottom half', () {
+    const size = Size(669, 951);
+    const safe = EdgeInsets.only(top: 40, bottom: 20);
+    const division = Rect.fromLTRB(0, 455.5, 669, 495.5);
+    const horizontal = DisplayFeature(
+      bounds: division,
+      type: DisplayFeatureType.fold,
+      state: DisplayFeatureState.postureHalfOpened,
+    );
+    for (final hinge in [HingeStatus.flat, HingeStatus.halfOpen]) {
+      // The band the app keeps clear: 455.5–495.5 (Stand), 443.5–507.5
+      // (Desk).
+      final band = hinge == HingeStatus.flat
+          ? division
+          : const Rect.fromLTRB(0, 443.5, 669, 507.5);
+      final name = hinge == HingeStatus.flat ? 'stand' : 'desk';
+      Future<void> pump(WidgetTester tester, void Function(BuildContext) open) =>
+          pumpApp(tester, open,
+              size: size,
+              safe: safe,
+              features: const [horizontal],
+              layout: computeLayout(size, safe,
+                  DuoGeometry(fold: division, hinge: hinge)));
+
+      testWidgets('$name: a sheet', (tester) async {
+        await pump(
+            tester,
+            (ctx) => showDsSheet<void>(ctx,
+                builder: (_) => const Text('Sheet body')));
+        await openIt(tester);
+        final rect = tester.getRect(find.byType(BottomSheet));
+        expect(rect.top, greaterThanOrEqualTo(band.bottom));
+        expect(rect.bottom, size.height);
+        expect(tester.getRect(find.text('Sheet body')).top,
+            greaterThanOrEqualTo(band.bottom));
+      });
+
+      testWidgets('$name: a large sheet keeps off the band', (tester) async {
+        await pump(
+            tester,
+            (ctx) => showDsSheet<void>(ctx,
+                large: true,
+                builder: (_) => const Column(children: [
+                      Text('Secure your account'),
+                      Spacer(),
+                      Text('Done'),
+                    ])));
+        await openIt(tester);
+        expect(tester.getRect(find.text('Secure your account')).top,
+            greaterThanOrEqualTo(band.bottom));
+        expect(tester.getRect(find.text('Done')).bottom,
+            lessThanOrEqualTo(size.height - safe.bottom));
+      });
+
+      testWidgets('$name: an action sheet', (tester) async {
+        await pump(
+            tester,
+            (ctx) => showDsActionSheet<String>(ctx,
+                title: 'Log out?',
+                actions: const [DsSheetAction('Log out', 'logout')],
+                cancelLabel: 'Cancel'));
+        await openIt(tester);
+        expect(tester.getRect(find.text('Log out?')).top,
+            greaterThanOrEqualTo(band.bottom));
+        expect(tester.getRect(find.text('Cancel')).bottom,
+            lessThanOrEqualTo(size.height - safe.bottom));
+      });
+
+      testWidgets('$name: an alert', (tester) async {
+        await pump(
+            tester,
+            (ctx) => showDsAlert(ctx,
+                title: 'Turn off?',
+                cancelLabel: 'Keep',
+                actionLabel: 'Off',
+                destructive: true));
+        await openIt(tester);
+        final card = tester.getRect(find
+            .ancestor(
+                of: find.text('Turn off?'), matching: find.byType(DecoratedBox))
+            .first);
+        expect(card.top, greaterThanOrEqualTo(band.bottom));
+        expect(card.bottom, lessThanOrEqualTo(size.height - safe.bottom));
+      });
+
+      testWidgets('$name: an anchor in the top half still wins',
+          (tester) async {
+        await pump(
+            tester,
+            (ctx) => showDsAlert(ctx,
+                title: 'Turn off?',
+                cancelLabel: 'Keep',
+                actionLabel: 'Off',
+                anchorPoint: const Offset(334.5, 100)));
+        await openIt(tester);
+        final card = tester.getRect(find
+            .ancestor(
+                of: find.text('Turn off?'), matching: find.byType(DecoratedBox))
+            .first);
+        expect(card.bottom, lessThanOrEqualTo(band.top));
+      });
+    }
+
+    testWidgets('the spread keeps Flutter\'s choice without an anchor',
+        (tester) async {
+      const safe = EdgeInsets.only(right: 84, bottom: 20);
+      await pumpApp(
+        tester,
+        (ctx) => showDsAlert(ctx,
+            title: 'Turn off?', cancelLabel: 'Keep', actionLabel: 'Off'),
+        size: spread,
+        safe: safe,
+        features: const [fold],
+        layout: computeLayout(
+            spread,
+            safe,
+            const DuoGeometry(
+                fold: Rect.fromLTRB(455.5, 0, 495.5, 669),
+                verticalBarEdge: VerticalBarEdge.trailing,
+                hinge: HingeStatus.flat)),
+      );
+      await openIt(tester);
+      final card = tester.getRect(find
+          .ancestor(of: find.text('Turn off?'), matching: find.byType(DecoratedBox))
+          .first);
+      // Left-to-right: the first sub-screen, the left page.
+      expect(card.right, lessThanOrEqualTo(455.5));
     });
   });
 

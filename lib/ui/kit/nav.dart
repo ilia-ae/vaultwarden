@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
-import '../../layout/adaptive.dart' show RailEdge;
+import '../../layout/adaptive.dart' show HingeStatus, RailEdge;
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
 import '../frame.dart';
@@ -577,6 +577,13 @@ class TouchIdCueLabel extends StatelessWidget {
 /// glyph and [label] centred on the strip's app column; on Stand / Desk the
 /// 64×6 bar on the top edge at x 40 with [label] under it. Nothing on the
 /// phone frame (R12). The caller decides when (Duo only, while pending).
+///
+/// The strip's cue only in the poses §5.24 places the side button for: the
+/// cover in portrait, closed, with the bar on the right, and the spread
+/// with the bar on the right. Anywhere else (the cover in landscape, a bar
+/// on the left, a cover-sized window on the open phone) the button is not
+/// beside the strip: nothing, the dock's hint says where to touch ("Unknown
+/// pose: hint text only").
 List<Widget> touchIdCuePlaced(FrameGeometry g, {required String label}) {
   switch (g.frame) {
     case UiFrame.phone:
@@ -585,14 +592,19 @@ List<Widget> touchIdCuePlaced(FrameGeometry g, {required String label}) {
     case UiFrame.spread:
       final strip = g.strip;
       if (strip == null) return const [];
+      final rightBar = g.layout.rail?.edge == RailEdge.right;
+      final measured = g.frame == UiFrame.cover
+          ? rightBar &&
+              g.layout.hinge == HingeStatus.closed &&
+              g.size.height > g.size.width
+          : rightBar;
+      if (!measured) return const [];
       final top = g.frame == UiFrame.cover
           ? DsNavSize.cueTopCover
           : DsNavSize.cueTopSpread;
-      final onLeft = g.layout.rail?.edge == RailEdge.left;
       return [
         Positioned(
-          left: onLeft ? strip.left : null,
-          right: onLeft ? null : g.size.width - strip.right,
+          right: g.size.width - strip.right,
           top: top,
           child: const TouchIdCue(),
         ),

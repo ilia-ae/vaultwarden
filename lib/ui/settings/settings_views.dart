@@ -156,7 +156,8 @@ bool _hasHinge(WidgetRef ref) =>
     ref.watch(duoGeometryServiceProvider).state.value?.hasHinge ?? false;
 
 /// Turning a protection off: an alert without a default, then the device
-/// owner (biometrics or passcode). The demo skips the owner check.
+/// owner (biometrics or passcode). The demo skips the owner check. On the
+/// spread the alert opens on the page of the switch ([context]'s, R8).
 bool _turnOffPending = false;
 Future<bool> _confirmTurnOff(BuildContext context, WidgetRef ref,
     {required String title, required String body}) async {
@@ -167,7 +168,8 @@ Future<bool> _confirmTurnOff(BuildContext context, WidgetRef ref,
       message: body,
       cancelLabel: l.cancel,
       actionLabel: l.setTurnOff,
-      destructive: true);
+      destructive: true,
+      anchorPoint: dsTriggerAnchor(context));
   if (!ok) return false;
   if (demoActive || ref.read(runtimeDemoScopeProvider)) return true;
   _turnOffPending = true;
@@ -189,7 +191,11 @@ Future<bool> _confirmTurnOff(BuildContext context, WidgetRef ref,
   }
 }
 
-Future<void> confirmLogout(BuildContext context, WidgetRef ref) async {
+/// Log out, after an action sheet. On the spread it opens at [anchorPoint],
+/// by default on the page that holds [context] (the categories' or
+/// Account's, R8).
+Future<void> confirmLogout(BuildContext context, WidgetRef ref,
+    {Offset? anchorPoint}) async {
   final l = AppLocalizations.of(context)!;
   final session = ref.read(sessionProvider).valueOrNull;
   final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
@@ -200,7 +206,8 @@ Future<void> confirmLogout(BuildContext context, WidgetRef ref) async {
         DsSheetAction(l.setLogout, true,
             destructive: true, semanticsIdentifier: 'btn_logout_confirm'),
       ],
-      cancelLabel: l.cancel);
+      cancelLabel: l.cancel,
+      anchorPoint: anchorPoint ?? dsTriggerAnchor(context));
   if (ok == true) await ref.read(sessionProvider.notifier).logout();
 }
 
@@ -230,7 +237,12 @@ class SettingsRootView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context)!;
     final ds = Ds.of(context);
-    final account = _accountCard(context, ref, l, frame, onOpen);
+    // Spread: marked while Account fills the right page, as the shown
+    // category is (B45; §0 rule 5: the nearest specified board).
+    final account = _accountCard(context, ref, l, frame, onOpen,
+        selected: frame == UiFrame.spread
+            ? selectedCategory == 'account'
+            : null);
 
     if (frame == UiFrame.spread) {
       Widget cat(String id, AppGlyph g) => CategoryRow(
@@ -308,8 +320,9 @@ class SettingsRootView extends ConsumerWidget {
 
 /// The account card (§5.16, B16): email, server and the certificate's
 /// real state ("Certificate valid" only for a stored, unexpired one).
+/// [selected]: see [AccountRow.selected].
 Widget _accountCard(BuildContext context, WidgetRef ref, AppLocalizations l,
-    UiFrame frame, void Function(String) onOpen) {
+    UiFrame frame, void Function(String) onOpen, {bool? selected}) {
   final session = ref.watch(sessionProvider).valueOrNull;
   final email = session?.email ?? '';
   final host = session == null ? '' : Uri.tryParse(session.serverUrl)?.host ?? '';
@@ -330,6 +343,7 @@ Widget _accountCard(BuildContext context, WidgetRef ref, AppLocalizations l,
     email: email,
     subtitle: certValid ? '${ltr(host)} · ${l.setCertValid}' : ltr(host),
     compact: frame == UiFrame.cover || frame == UiFrame.spread,
+    selected: selected,
     identifier: 'text_server_info',
     onTap: () => onOpen('account'),
   );

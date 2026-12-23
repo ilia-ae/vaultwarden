@@ -2,6 +2,7 @@
 // alerts and menus. One at a time; on the unfolded Duo each opens in one
 // half — pass `anchorPoint` (a point in the half it belongs to; the app
 // reports the fold as a DisplayFeature, see lib/services/duo_geometry.dart).
+// Without one, Stand / Desk use the bottom half (the decide zone).
 // Dismissing (swipe down, scrim tap, Cancel) always returns null / false:
 // the safe choice.
 import 'package:flutter/material.dart';
@@ -79,11 +80,34 @@ class _HighlightRowState extends State<_HighlightRow> {
 // Where a sheet sits on the Duo
 // ---------------------------------------------------------------------------
 
+/// R8 on Stand / Desk: an overlay opened without an anchor opens in
+/// the bottom half (the decide zone, where the finger is), not in
+/// Flutter's fallback sub-screen (the top one). Elsewhere [anchorPoint]
+/// as given: null keeps Flutter's choice.
+Offset? _anchorOrDefault(BuildContext context, Offset? anchorPoint) {
+  if (anchorPoint != null) return anchorPoint;
+  final g = FrameGeometry.fromContext(context);
+  return g.frame.isStacked ? g.right?.center : null;
+}
+
+/// R8: the anchor for an overlay opened from the widget at [context]. On
+/// the spread, the centre of that widget, so the overlay opens on the
+/// page that holds its trigger (a switch on the right page, Log out on
+/// the left one), whatever the text direction. Elsewhere null: Stand /
+/// Desk open it in the bottom half ([_anchorOrDefault]); the other frames
+/// have one area.
+Offset? dsTriggerAnchor(BuildContext context) {
+  if (FrameGeometry.fromContext(context).frame != UiFrame.spread) return null;
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  return box.localToGlobal(box.size.center(Offset.zero));
+}
+
 /// R8 on Stand / Desk: what a sheet docked in one half keeps free so it
 /// ends at the fold band's edge. The system splits the window at the fold
 /// it reports; the band the app keeps clear is wider (Desk y 443–507).
-/// Top half (no [anchor], or one above the fold): extra room below; bottom
-/// half: a lower ceiling.
+/// Top half (an [anchor] above the fold): extra room below; bottom half
+/// (the default, [_anchorOrDefault]): a lower ceiling.
 ({double bottom, double top}) _foldRoom(BuildContext context, Offset? anchor) {
   final g = FrameGeometry.fromContext(context);
   final band = g.fold;
@@ -180,8 +204,9 @@ class _CoverStripCloseState extends State<_CoverStripClose> {
 /// taller when the content needs it, scrolling when even the whole height
 /// is not enough; [large] fills the area up to 8 below the top safe area ("Secure your
 /// account") and gives [builder] the whole height (use Expanded / Spacer).
-/// [anchorPoint] picks the half of the unfolded Duo (R8). [dismissLabel]
-/// makes the grabber a VoiceOver button that closes the sheet.
+/// [anchorPoint] picks the half of the unfolded Duo (R8); without one it
+/// is the bottom half on Stand / Desk. [dismissLabel] makes the grabber a
+/// VoiceOver button that closes the sheet.
 Future<T?> showDsSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -195,7 +220,8 @@ Future<T?> showDsSheet<T>(
 }) {
   final ds = Ds.of(context);
   final geometry = FrameGeometry.fromContext(context);
-  final room = _foldRoom(context, anchorPoint);
+  final anchor = _anchorOrDefault(context, anchorPoint);
+  final room = _foldRoom(context, anchor);
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: ds.colors.page,
@@ -212,7 +238,7 @@ Future<T?> showDsSheet<T>(
     showDragHandle: false,
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
-    anchorPoint: anchorPoint,
+    anchorPoint: anchor,
     sheetAnimationStyle:
         _reduceMotion(context) ? AnimationStyle.noAnimation : null,
     builder: (context) => _CoverStripClose(
@@ -430,6 +456,8 @@ class DsSheetAction<T> {
 /// and `footnote` message (`label2`, padding 16, 4 apart), then 56 rows;
 /// a separate Cancel group 8 below (56, `headline` `label`). `scrim`
 /// behind. Returns the chosen value; null on Cancel or a scrim tap.
+/// [anchorPoint] picks the half of the unfolded Duo (R8); without one it
+/// is the bottom half on Stand / Desk.
 Future<T?> showDsActionSheet<T>(
   BuildContext context, {
   String? title,
@@ -442,7 +470,8 @@ Future<T?> showDsActionSheet<T>(
   bool useRootNavigator = false,
 }) {
   final ds = Ds.of(context);
-  final room = _foldRoom(context, anchorPoint);
+  final anchor = _anchorOrDefault(context, anchorPoint);
+  final room = _foldRoom(context, anchor);
   return showModalBottomSheet<T>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -455,7 +484,7 @@ Future<T?> showDsActionSheet<T>(
     enableDrag: false,
     showDragHandle: false,
     useRootNavigator: useRootNavigator,
-    anchorPoint: anchorPoint,
+    anchorPoint: anchor,
     sheetAnimationStyle:
         _reduceMotion(context) ? AnimationStyle.noAnimation : null,
     builder: (context) => _keepOffFold(
@@ -597,7 +626,8 @@ class _ActionSheet<T> extends StatelessWidget {
 ///
 /// **No default:** nothing is focused, Return does nothing, a scrim tap
 /// does nothing. Never "OK / Yes / No" — name the action. Returns true only
-/// when the action is chosen.
+/// when the action is chosen. [anchorPoint] picks the half of the unfolded
+/// Duo (R8); without one it is the bottom half on Stand / Desk.
 Future<bool> showDsAlert(
   BuildContext context, {
   required String title,
@@ -614,10 +644,11 @@ Future<bool> showDsAlert(
   final reduce = _reduceMotion(context);
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  final anchor = _anchorOrDefault(context, anchorPoint);
   final chosen = await navigator.push<bool>(RawDialogRoute<bool>(
     barrierDismissible: false,
     barrierColor: ds.colors.scrim,
-    anchorPoint: anchorPoint,
+    anchorPoint: anchor,
     transitionDuration: reduce ? DsMotion.reducedFade : _alertIn,
     pageBuilder: (context, _, __) => themes.wrap(_Alert(
       title: title,

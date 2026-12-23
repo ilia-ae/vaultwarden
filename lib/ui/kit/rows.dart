@@ -742,7 +742,9 @@ Widget _weakenedMark(BuildContext context) =>
         size: 14, color: Ds.of(context).colors.caution);
 
 /// Account card (§5.16): avatar circle with the initial, email, server line,
-/// chevron. 72 tall (64 [compact]: OUT / spread).
+/// chevron. 72 tall (64 [compact]: OUT / spread). On the spread it is
+/// marked while Account fills the right page, as a selected [CategoryRow]:
+/// `selectWash` + a `tint` email.
 class AccountRow extends StatelessWidget {
   const AccountRow({
     super.key,
@@ -750,6 +752,7 @@ class AccountRow extends StatelessWidget {
     required this.email,
     required this.subtitle,
     this.compact = false,
+    this.selected,
     this.onTap,
     this.semanticLabel,
     this.identifier,
@@ -762,6 +765,10 @@ class AccountRow extends StatelessWidget {
   /// "vault.example.com · Certificate valid".
   final String subtitle;
   final bool compact;
+
+  /// Spread: whether Account is the page shown beside the list; null where
+  /// the card opens a page of its own (no selected state).
+  final bool? selected;
   final VoidCallback? onTap;
 
   /// Defaults to "email, subtitle".
@@ -774,10 +781,13 @@ class AccountRow extends StatelessWidget {
     final ds = Ds.of(context);
     final c = ds.colors;
     final a = compact ? DsNavSize.avatarCompact : DsNavSize.avatar;
+    final marked = selected ?? false;
     return _RowShell(
       onTap: onTap,
       identifier: identifier,
+      selected: selected,
       semanticLabel: semanticLabel ?? '$email, $subtitle',
+      wash: marked ? const _Wash() : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(
             minHeight:
@@ -803,7 +813,8 @@ class AccountRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   MiddleEllipsisText(email,
-                      style: ds.text.headline.copyWith(color: c.label)),
+                      style: ds.text.headline
+                          .copyWith(color: marked ? c.tint : c.label)),
                   Text(subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

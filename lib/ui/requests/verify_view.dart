@@ -2,6 +2,7 @@
 // wells → type-word field → Device | Network → hint → Deny | Approve. The
 // same blocks in every frame; only sizes and the Stand split change.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,6 +82,11 @@ class VerifyView extends ConsumerStatefulWidget {
 
 class _VerifyViewState extends ConsumerState<VerifyView> {
   Timer? _autoReturn;
+
+  /// The type-word field moves between layouts while it has the keyboard
+  /// (compare-and-type, §5.9; Stand's read zone): moved, not rebuilt, so
+  /// its text input connection, and with it the keyboard, stays open.
+  final _fieldKey = GlobalKey(debugLabel: 'type_word_field');
 
   VerifyContext get ctx => widget.ctx;
   String get id => widget.requestId;
@@ -224,8 +230,24 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final frame = ctx.frame;
     final stacked = frame.isStacked;
     final focus = ctx.inputs.focusFor(id);
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final typing = n != null && focus.hasFocus && keyboard && frame.isCompact;
+    final insets = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboard = insets > 0;
+    // What the keyboard covers of this view: the pages end above the
+    // bottom inset (the cover, the spread, Stand), the iPhone's view runs
+    // to the window's edge (as PinArea measures it).
+    final g = FrameGeometry.fromContext(context);
+    final below = frame == UiFrame.phone ? 0.0 : g.padding.bottom;
+    final kb = math.max(0.0, insets - below);
+    // Compare-and-type (§5.9): compact frames, and Stand / Desk, where the
+    // field moves up into the read zone.
+    final typing = n != null &&
+        focus.hasFocus &&
+        keyboard &&
+        (frame.isCompact || stacked);
+    // Short of room above the keyboard (the cover and the iPhone in
+    // landscape) the band, the field and the dock keep it; the pace strip
+    // goes.
+    final roomy = g.size.height - insets >= DsSize.typingPaceRoom;
     final ax = MediaQuery.textScalerOf(context).scale(17) > 17 * 1.6;
     final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
 
@@ -277,7 +299,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     );
     // §5.2 / §6: "1 of 3 at once — only one can be yours", the same for
     // every request (it says how many there are, not which one this is).
-    final paceStrip = pace
+    final paceStrip = pace && (!typing || roomy)
         ? PaceStrip(l.verifyPace(1, answerable.length),
             stand: stacked, padding: widget.contentPadding.left)
         : null;
@@ -338,7 +360,8 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
         expected: words[fieldWord - 1],
         controller: ctx.inputs.textFor(id),
         focusNode: focus,
-        onPage: !stacked,
+        // Stand typing: in the read zone, on the page.
+        onPage: !stacked || typing,
         placeholder: l.verifyFieldPlaceholder(fieldWord),
         mismatchText: l.verifyMismatch(fieldWord),
         onMatchChanged: (m) {
@@ -352,6 +375,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
         // A record: as it was, nothing to type any more.
         field = IgnorePointer(child: ExcludeFocus(child: field));
       }
+      field = KeyedSubtree(key: _fieldKey, child: field);
     }
     final trust = signal.trust;
     final cells = EvidenceCells(
@@ -386,8 +410,6 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             if (label != null) ...[label, const SizedBox(height: 8)],
             wells,
             if (field != null) ...[SizedBox(height: fieldGap), field],
-            const SizedBox(height: 12),
-            dock,
           ]
         : <Widget>[
             // §9.0: compact gaps 12/16 · 2 · 16 · 8 · 12; Stand 10 · 2 · 10 ·
@@ -419,7 +441,11 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final paneId = ended ? 'verify_gone' : 'verify_pane';
     if (stacked && widget.standSplit != null) {
       return _stand(
-          c, paneId, band, paceStrip, body, field, dock, snapshotOf, ax);
+          c, paneId, band, paceStrip, body, field, dock, snapshotOf, ax,
+          typing: typing,
+          kb: kb,
+          keyboardTop: g.size.height - insets,
+          fold: g.fold!);
     }
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -436,11 +462,34 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
 
     final Widget content;
     if (typing) {
+      // The dock follows the field while there is room (§5.9: OUT, PH);
+      // when the keyboard leaves too little (landscape) it stays pinned
+      // above the keyboard and the body scrolls under the band, from its
+      // end: the field stays in view. At accessibility sizes the band and
+      // the pace strip scroll with the body, as without the keyboard: a
+      // pinned band and the two-row dock would leave the field no room
+      // (the iPhone in landscape).
       content =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        band,
-        if (paceStrip != null) paceStrip,
-        Expanded(child: bodyColumn),
+        if (!ax) band,
+        if (!ax && paceStrip != null) paceStrip,
+        Flexible(
+            child: SingleChildScrollView(
+                reverse: true,
+                child: ax
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                            band,
+                            if (paceStrip != null) paceStrip,
+                            bodyColumn,
+                          ])
+                    : bodyColumn)),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+              pad.left, DsSize.s12, pad.right, DsSize.s8),
+          child: dock,
+        ),
       ]);
     } else if (ax) {
       // Accessibility sizes: the band and the pace strip scroll with the
@@ -472,11 +521,27 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     return Semantics(
       identifier: paneId,
       container: true,
-      child: ColoredBox(color: c.page, child: content),
+      child: ColoredBox(
+        color: c.page,
+        // The keyboard takes the bottom of the page: the dock stays above
+        // it (§1.6: Deny is one tap while typing too), the body scrolls.
+        child: Padding(
+          padding: EdgeInsets.only(bottom: kb),
+          child: MediaQuery.removeViewInsets(
+              context: context, removeBottom: true, child: content),
+        ),
+      ),
     );
   }
 
   /// Stand / Desk: page on top (read zone), ground below (decide zone).
+  ///
+  /// Compare-and-type ([typing], §5.9): the field moves up into the read
+  /// zone under the wells, 16 clear of the fold band; "Also waiting" and
+  /// the hint hide; the dock rides 12 above the keyboard ([keyboardTop],
+  /// window y), below the fold band. A keyboard that leaves it no room
+  /// there puts the dock at the foot of the read zone instead (as Setup's
+  /// primary on Stand): never in the band, never under the keyboard.
   Widget _stand(
       DsColors c,
       String paneId,
@@ -486,15 +551,26 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
       Widget? field,
       Widget dock,
       Widget Function(Widget) snapshotOf,
-      bool ax) {
+      bool ax,
+      {required bool typing,
+      required double kb,
+      required double keyboardTop,
+      required Rect fold}) {
     final split = widget.standSplit!;
     final pad = widget.contentPadding;
+    final dockH = ax ? 2 * DsSize.button + DsSize.s12 : DsSize.button;
+    final dockBelow = !typing ||
+        keyboardTop - DsSize.s12 - dockH >= fold.bottom + DsSize.s16;
+    final dockBox = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 44.5),
+      child: dock,
+    );
     final bodyColumn = Padding(
       padding: pad,
       child: snapshotOf(Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: body)),
     );
-    final readZone = ax
+    Widget readZone = ax
         ? SingleChildScrollView(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -508,6 +584,39 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             band,
             if (pace != null) pace,
             Expanded(child: SingleChildScrollView(child: bodyColumn)),
+          ]);
+    if (typing) {
+      // 16 clear of the fold band (12 above a keyboard that reaches into
+      // the read zone).
+      readZone = Padding(
+        padding: EdgeInsets.only(
+            bottom: math.max(DsSize.s16, fold.top - keyboardTop + DsSize.s12)),
+        child: dockBelow
+            ? readZone
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: readZone),
+                Padding(
+                  padding:
+                      EdgeInsets.fromLTRB(pad.left, DsSize.s12, pad.right, 0),
+                  child: dockBox,
+                ),
+              ]),
+      );
+    }
+    final decideZone = !dockBelow
+        ? const SizedBox.shrink()
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (field != null && !typing)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 44.5),
+                child: field,
+              ),
+            if (ctx.alsoWaiting != null && !typing) ...[
+              const SizedBox(height: 24),
+              Expanded(child: SingleChildScrollView(child: ctx.alsoWaiting!)),
+            ] else
+              const Spacer(),
+            dockBox,
           ]);
     return Semantics(
       identifier: paneId,
@@ -527,27 +636,11 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
         Expanded(
           child: Padding(
             // V-INP: the field 16 below the fold band (Stand 511, Desk 523).
-            padding:
-                EdgeInsets.fromLTRB(pad.left, 16, pad.right, widget.dockBottom),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (field != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 44.5),
-                      child: field,
-                    ),
-                  if (ctx.alsoWaiting != null) ...[
-                    const SizedBox(height: 24),
-                    Expanded(
-                        child: SingleChildScrollView(child: ctx.alsoWaiting!)),
-                  ] else
-                    const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 44.5),
-                    child: dock,
-                  ),
-                ]),
+            // Typing: the dock 12 above the keyboard.
+            padding: EdgeInsets.fromLTRB(pad.left, 16, pad.right,
+                typing && dockBelow ? kb + DsSize.s12 : widget.dockBottom),
+            child: MediaQuery.removeViewInsets(
+                context: context, removeBottom: true, child: decideZone),
           ),
         ),
       ]),

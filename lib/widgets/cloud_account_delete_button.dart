@@ -43,7 +43,9 @@ class _CloudAccountDeleteButtonState
         cancelLabel: l.cancel,
         actionLabel: l.cloudSyncDeleteAccount,
         destructive: true,
-        actionIdentifier: 'btn_confirm_delete_account');
+        actionIdentifier: 'btn_confirm_delete_account',
+        // R8: on the spread, the page of this button.
+        anchorPoint: dsTriggerAnchor(context));
     if (!confirmed || !mounted) return;
 
     setState(() => _busy = true);

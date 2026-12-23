@@ -1702,6 +1702,57 @@ void main() {
       await finish(tester, ui);
     });
 
+    // The selected row stays marked (§0 rule 5: as a selected Category row,
+    // selectWash + tint): the account card while Account & server fills
+    // the right page.
+    testWidgets(
+        'spread: the account card is marked while Account fills the right '
+        'page', (tester) async {
+      final ui = await _pumpSettings(tester, window: spread);
+      final c = Ds.of(tester.element(find.byType(SettingsRootView))).colors;
+      final card = find.byType(AccountRow);
+      bool washed() => find
+          .descendant(
+              of: card,
+              matching: find.byWidgetPredicate((w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).color == c.selectWash))
+          .evaluate()
+          .isNotEmpty;
+      Color? emailColor() => tester
+          .widget<MiddleEllipsisText>(
+              find.descendant(of: card, matching: find.byType(MiddleEllipsisText)))
+          .style
+          .color;
+      expect(_selected(tester, 'text_server_info'), isFalse);
+      expect(_selected(tester, 'setting_category_security'), isTrue);
+      expect(washed(), isFalse);
+      expect(emailColor(), c.label);
+
+      await _tapRow(tester, 'text_server_info');
+      expect(ui.nav.top, const SettingsSubPage('account'));
+      expect(_selected(tester, 'text_server_info'), isTrue);
+      expect(_selected(tester, 'setting_category_security'), isFalse);
+      expect(washed(), isTrue);
+      expect(emailColor(), c.tint);
+
+      // Another category takes the mark.
+      await _tapRow(tester, 'setting_category_about');
+      expect(_selected(tester, 'text_server_info'), isFalse);
+      expect(_selected(tester, 'setting_category_about'), isTrue);
+      expect(washed(), isFalse);
+      expect(tester.takeException(), isNull);
+      await finish(tester, ui);
+    });
+
+    testWidgets('compact: the account card opens a page; no selected state',
+        (tester) async {
+      final ui = await _pumpSettings(tester);
+      expect(_selected(tester, 'text_server_info'), isNull);
+      await finish(tester, ui);
+    });
+
     // R12: Touch ID on the Duo, Face ID on the iPhone, a fingerprint on
     // Android — in the row and in the alert that turns it off.
     testWidgets('iPhone: "Face ID for every approval"', (tester) async {
@@ -2694,6 +2745,53 @@ void main() {
     const approve = 'setting_approve_biometric';
     final title = en.setTurnOffTitle('fingerprint');
 
+    // R8: the alert opens on the page of its switch on the spread (B45:
+    // Security fills the right page), in the bottom half on Stand / Desk.
+    testWidgets('spread: the alert opens on the right page, by its switch',
+        (tester) async {
+      final ui = await _pumpSettings(tester,
+          window: spread,
+          hinge: true,
+          prefs: {'settings.lock_on_fold': true});
+      final fold = _geometry(tester).fold!;
+      for (final (id, shown) in [
+        (approve, title),
+        ('setting_lock_on_fold', en.setTurnOffLockTitle),
+      ]) {
+        expect(tester.getRect(byId(id)).left, greaterThanOrEqualTo(fold.right),
+            reason: id);
+        await _tapRow(tester, id);
+        expect(find.text(shown), findsOneWidget, reason: id);
+        final card = tester.getRect(_alertCard(shown));
+        expect(card.left, greaterThanOrEqualTo(fold.right), reason: id);
+        expect(card.right, lessThanOrEqualTo(_geometry(tester).strip!.left),
+            reason: id);
+        await tester.tap(_button('Cancel'));
+        await _settle(tester);
+      }
+      expect(_isOn(tester, approve), isTrue);
+      expect(ui.bio.ownerReasons, isEmpty);
+      expect(tester.takeException(), isNull);
+      await finish(tester, ui);
+    });
+
+    for (final w in [stand, desk]) {
+      testWidgets('$w: the alert opens in the bottom half', (tester) async {
+        final ui = await _pumpSettings(tester, window: w, hinge: true);
+        final fold = _geometry(tester).fold!;
+        await _tapRow(tester, approve);
+        expect(find.text(title), findsOneWidget);
+        final card = tester.getRect(_alertCard(title));
+        expect(card.top, greaterThanOrEqualTo(fold.bottom));
+        expect(card.bottom, lessThanOrEqualTo(w.size.height - w.padding.bottom));
+        expect(_button('Cancel').hitTestable(), findsOneWidget);
+        await tester.tap(_button('Cancel'));
+        await _settle(tester);
+        expect(_isOn(tester, approve), isTrue);
+        await finish(tester, ui);
+      });
+    }
+
     testWidgets('the alert: what it asks, Cancel and Turn off, no default',
         (tester) async {
       final ui = await _pumpSettings(tester);
@@ -3230,6 +3328,60 @@ void main() {
       await _settle(tester);
       await finish(tester, ui);
     });
+
+    // R8: Stand / Desk open it in the bottom half, where Log out is (the
+    // list below the fold), never in the read zone.
+    for (final w in [stand, desk]) {
+      testWidgets('$w: the sheet opens in the bottom half', (tester) async {
+        final ui = await _pumpSettings(tester, window: w);
+        final fold = _geometry(tester).fold!;
+        await _tapRow(tester, 'btn_logout');
+        final sheet = _actionSheet(tester, 'btn_logout_confirm');
+        expect(sheet.group.top, greaterThanOrEqualTo(fold.bottom));
+        expect(tester.getRect(byId('btn_logout_confirm')).top,
+            greaterThanOrEqualTo(fold.bottom));
+        expect(byId('btn_logout_confirm').hitTestable(), findsOneWidget);
+        await tester.tap(find.text(en.cancel));
+        await _settle(tester);
+        await finish(tester, ui);
+      });
+    }
+
+    // R8 on the spread: the page of the Log out it came from, whatever the
+    // text direction (the pages stay physical, §13 A1 #7).
+    for (final locale in [_en, _ar]) {
+      testWidgets(
+          'spread ($locale): the sheet opens on the page of its Log out',
+          (tester) async {
+        final ui = await _pumpSettings(tester, window: spread, locale: locale);
+        final l = lookupAppLocalizations(locale);
+        final fold = _geometry(tester).fold!;
+        Rect sheet() {
+          Rect clip(Finder f) => tester.getRect(
+              find.ancestor(of: f, matching: find.byType(ClipRRect)).first);
+          return clip(byId('btn_logout_confirm'))
+              .expandToInclude(clip(find.text(l.cancel)));
+        }
+
+        // The categories' Log out: the left page.
+        await _tapRow(tester, 'btn_logout',
+            within: find.byType(SettingsRootView));
+        expect(sheet().right, lessThanOrEqualTo(fold.left));
+        await tester.tap(find.text(l.cancel));
+        await _settle(tester);
+        // Account & server's: the right page.
+        await _tapRow(tester, 'text_server_info');
+        await _tapRow(tester, 'btn_logout',
+            within: find.byType(SettingsDetailView));
+        expect(sheet().left, greaterThanOrEqualTo(fold.right));
+        expect(sheet().right, lessThanOrEqualTo(_geometry(tester).strip!.left));
+        await tester.tap(find.text(l.cancel));
+        await _settle(tester);
+        expect(ui.c.read(sessionProvider).valueOrNull, isNotNull);
+        expect(tester.takeException(), isNull);
+        await finish(tester, ui);
+      });
+    }
 
     testWidgets('it is in the list, on Account & server and on the spread',
         (tester) async {

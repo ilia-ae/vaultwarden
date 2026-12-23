@@ -545,6 +545,49 @@ void main() {
       expect(ui.c.read(pinSessionProvider).hasUnsavedValues, isFalse);
     }
 
+    /// The card of Back's confirm alert.
+    Rect backAlert(WidgetTester tester) => tester.getRect(find
+        .ancestor(
+            of: find.text(en.pinYkRandomLoseTitle),
+            matching: find.byType(DecoratedBox))
+        .first);
+
+    // The spread's PIN header has no Back (§4.3); the system back gesture
+    // still asks. The alert opens on the left page, the tool's (B44), also
+    // when the fold is off the window's centre (the shell's centre is then
+    // nearer the right page).
+    for (final w in const [
+      spread,
+      UiWindow(
+        'spread, fold 450–490',
+        Size(951, 669),
+        EdgeInsets.only(right: 84, bottom: 20),
+        DuoGeometry(
+          fold: Rect.fromLTRB(450, 0, 490, 669),
+          verticalBarEdge: VerticalBarEdge.trailing,
+          hinge: HingeStatus.flat,
+        ),
+      ),
+    ]) {
+      testWidgets('$w: the back gesture asks on the left page', (tester) async {
+        final ui = await pumpShell(tester, window: w);
+        final session = await randomValues(tester, ui);
+        await tester.binding.handlePopRoute();
+        await tester.pump(_settle);
+        expect(byId('pin_back_confirm'), findsOneWidget);
+        final g =
+            FrameGeometry.fromContext(tester.element(find.byType(HomeShell)));
+        expect(backAlert(tester).right, lessThanOrEqualTo(g.fold!.left));
+        expect(byId('pin_back_confirm').hitTestable(), findsOneWidget);
+        await tapId(tester, 'pin_back_cancel');
+        await tester.pump(_settle);
+        expect(ui.nav.top, isA<PinToolPage>(), reason: 'Cancel stays');
+        expect(session.hasUnsavedValues, isTrue);
+        expect(tester.takeException(), isNull);
+        await finish(tester, ui);
+      });
+    }
+
     // Where the tabs stay on a tool page (§4.3), the tab is left straight
     // from the tool: the old trigger.
     for (final w in [spread, ipadLandscape]) {
@@ -578,7 +621,7 @@ void main() {
     // values, so Back asks first like switching tool, Clear and Wipe do
     // (§8.3; no default). Cancel keeps them; Erase leaves, and nothing of
     // them is left for the tab, the lock or the next visit.
-    for (final w in [phone, cover, stand]) {
+    for (final w in [phone, cover, stand, desk]) {
       testWidgets(
           '$w: Back from the tool asks, then erases them; nothing of them '
           'survives the tab', (tester) async {
@@ -590,6 +633,14 @@ void main() {
         await tester.pump(_settle);
         expect(byId('pin_back_confirm'), findsOneWidget);
         expect(find.text(en.pinYkRandomLoseTitle), findsOneWidget);
+        // R8: Stand / Desk ask in the bottom half, as the PIN area's Wipe
+        // and Switch alerts do (the shell's centre is on the fold).
+        final g =
+            FrameGeometry.fromContext(tester.element(find.byType(HomeShell)));
+        if (g.frame.isStacked) {
+          expect(backAlert(tester).top, greaterThanOrEqualTo(g.fold!.bottom));
+          expect(byId('pin_back_confirm').hitTestable(), findsOneWidget);
+        }
         await tapId(tester, 'pin_back_cancel');
         await tester.pump(_settle);
         expect(ui.nav.top, isA<PinToolPage>(), reason: 'Cancel stays');

@@ -548,6 +548,47 @@ void main() {
     });
   });
 
+  // G4: closed in landscape the bar follows the camera (Apple), so with the
+  // camera edge down the camera sits at the bottom of the bar.
+  group('cover in landscape, a camera at the bottom of the bar (G4)', () {
+    FrameGeometry withCamera(Rect camera) => FrameGeometry.of(computeLayout(
+        _coverLandscape.size,
+        _coverLandscape.padding,
+        DuoGeometry(
+            verticalBarEdge: VerticalBarEdge.trailing,
+            hinge: HingeStatus.closed,
+            occlusion: [camera])));
+    const low = Rect.fromLTWH(610, 394.5, 52, 52);
+    const high = Rect.fromLTWH(610, 19.5, 52, 52);
+
+    test('the strip ends above the camera; the top lane stays in the window',
+        () {
+      final g = withCamera(low);
+      expect(g.frame, UiFrame.cover);
+      expect(g.stripBottom, low.top - kSideRailGap);
+      expect(g.stripBottom, 386.5);
+      // Before: 526.5, under the window (466).
+      expect(g.stripTop, 112);
+      expect(g.stripTop + DsSize.stripTopLane,
+          lessThanOrEqualTo(g.stripBottom));
+    });
+
+    test('the camera at the top: as before, the strip ends at the inset', () {
+      final g = withCamera(high);
+      expect(g.stripTop, 151.5);
+      expect(g.stripBottom, 466 - 21);
+      expect(g.stripTop + DsSize.stripTopLane,
+          lessThanOrEqualTo(g.stripBottom));
+    });
+
+    test('no camera reported: the strip ends at the inset in both poses', () {
+      expect(_geometry(_coverLandscape).stripBottom, 466 - 21);
+      expect(_geometry(_coverLandscape).stripTop, 164);
+      expect(_geometry(cover).stripBottom, 678 - 21);
+      expect(_geometry(cover).stripTop, 164);
+    });
+  });
+
   group('iPad and wide windows without the bridge (RD-30a)', () {
     test('the strip column: 84 pt at the right edge of the safe area', () {
       for (final (size, padding) in const [

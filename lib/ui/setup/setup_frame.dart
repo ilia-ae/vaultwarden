@@ -533,10 +533,11 @@ class SetupFrame extends StatelessWidget {
     final gap = kb > 0
         ? math.max(kb - pad.bottom, 0) + DsSetupSize.keyboardGap
         : DsSetupSize.bottomGap;
-    // Right page content x 511–851 (§3.5): 36 from the fold, 16 from the
-    // strip.
-    const side = EdgeInsetsDirectional.only(start: 36, end: DsSize.s16);
-    final sideLtr = side.resolve(TextDirection.ltr);
+    // Right page content x 511–851 (§3.5): 16 from the fold band (36 from
+    // the fold line at the 40 pt band; more when UIKit measures a wider
+    // division), 16 from the strip. The page itself starts at the line.
+    final sideLtr = EdgeInsets.only(
+        left: g.fold!.right + DsSize.s16 - right.left, right: DsSize.s16);
     // B46: 200 wide (growing with the text size up to 340), trailing.
     final primaryWidth = math.min(DsButton.primaryMaxWidth,
         MediaQuery.textScalerOf(context).scale(DsSetupSize.spreadPrimary));

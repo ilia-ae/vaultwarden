@@ -1365,3 +1365,57 @@ three 44×44 items (selected: lozenge r 16, filled `tint` symbol, badge as befor
 column is the `touchid` symbol only. Every item keeps its name for VoiceOver ("Back", "Requests, 3 waiting", "Touch
 ID"). The iPhone tab bar and the Stand top-bar tabs keep their labels. Supersedes the labels of §5.20 and §5.24 (OUT,
 INL).
+
+**A9. Posture audit (2026-12-23)**, by the owner's decision to use the free iPhone Duo starter kit as a posture
+checklist. The ids are the audit's. Extends §5.9, §5.24, R8 / A1 #7, §4.2, §3.5, §8.1, B45. OUT and PH portrait
+(§5.9, B27) are unchanged.
+- *§5.9 typing, landscape compact* (G3): the dock follows the field while it fits. Otherwise it stays 8 above the
+  keyboard and the body scrolls under the compact band from its end, so the field stays right above the dock (OUT
+  678×466, top 266: field 148–196, dock 208–258). At AX sizes the band and pace strip scroll with the body too.
+- *§5.9 pace strip while typing*: shown only while the keyboard's top is at y ≥ 400 (`DsSize.typingPaceRoom`): OUT
+  and PH portrait and Stand/Desk keep it, OUT and PH landscape drop it.
+- *INL / iPad with the keyboard* (O1): the right page ends at the keyboard. The body scrolls and the dock sits 8 above
+  the keyboard (top 369: 311–361). This is not compare-and-type.
+- *§5.9 typing on Stand / Desk* (O3): band 44, pace stays, question, account and cells collapse, wells 40. The field
+  sits on the page under the wells, ending ≥ 16 above the fold band. "Also waiting" and the hint hide. Deny | Approve
+  sit 12 above the keyboard, below the band (top 611: 549–599). If the dock cannot fit there (keyboard top <
+  fold.bottom + 16 + dock + 12, about 573.5 Stand / 585.5 Desk; AX at 611 too), it moves to the foot of the read zone,
+  16 above the band. It is never in the band and never under the keyboard. Lowering the keyboard restores V-INP.
+- *Guard and field* (§3.8): Approve re-arms on any change of keyboard height, because the dock rides on the keyboard.
+  The field is moved, not rebuilt, when compare-and-type starts, so the keyboard stays up.
+- *PIN Shift's vector form on Stand / Desk* (O4) opens in the top half, clear of the keyboard.
+- *§5.24 cue poses* (G6): the strip cue shows only on OUT portrait (hinge closed, bar right) and INL (bar right).
+  Cover landscape, a bar on the left (other orientation, RTL) and a cover-sized window on the open phone get the hint
+  text only. Stand/Desk is unchanged.
+- *R8 / A1 #7, the flat division* (G9): UIKit's inactive zero-width division line is widened to the 40 pt band
+  (x / y 455.5–495.5). Sheets, alerts and menus therefore open in one half in flat Spread and Stand too.
+- *Overlay anchors* (O5, O6): on Stand/Desk an overlay without an anchor opens in the bottom half (Desk ceiling at the
+  band, y 507.5). History detail's "This wasn't me…" and the PIN Back confirm do too. On INL an overlay opens on the
+  page of its trigger in any text direction: turn-off alerts and Account's Log out on the right page, the categories'
+  Log out and Clear history on the left, the lock's Log out on the right. The PIN Back confirm opens on the left page.
+- *§4.2 low-camera strip* (G4, N13): a camera in the lower half of the bar's column (cover landscape, camera edge
+  down) ends the strip 8 above it. The tab capsule sits 4 above that end (camera at 394.5: capsule 234.5–382.5).
+  The top then comes from the status estimate only (lanes from 112). The top lane never passes the strip's end − 112
+  (`DsSize.stripTopLane`).
+- *§3.5 right page* (G11): the right page's content starts 16 from the band's right edge, not 36 from the fold line.
+  It is identical at 40 pt (x 511.5); a 100 pt division gives 541.5. Fills such as the signal band still start at the
+  fold line.
+- *§8.1 INL one waiting* (N6): with one request waiting and none chosen, the right page shows a caution tile 48 and
+  "Choose a request on the left" with no body. It no longer shows "Listening". Nothing opens by itself (RD-49).
+- *B45 Account selection* (N8): while Account & server fills the right page, the account card is marked like a
+  selected category (`selectWash`, `tint` email, VoiceOver "selected"). Compact frames have no selected state.
+
+*Measure on the device* (DUO-04 probe; the probe now shows the rail's bottom too):
+- Flat inner display: the division entry (width 0, inactive?) (G9).
+- Half-open book and tabletop: division frame plus margins. Above 72 pt it confirms G11.
+- Cover landscape, both ways: verticalBarEdge, side inset, occlusion frames, and where time and battery are drawn
+  (top of the bar or next to the camera) (G4, G5, G18).
+- Keyboard height (viewInsets) on cover landscape, inner landscape and inner portrait/tabletop, letters and number
+  pad. DESIGN assumes tops ≈ 266 / 369 / 611 (G3, O1, O3, O4).
+- Inner landscape: where the bar's status ends, and the `bar(onEdge:)` guide once reported (G17).
+- Stand/Desk with Touch ID pending: the "Touch ID" caption against the clock and camera (O8).
+- Cover landscape with another app's Live Activity on History: Back and More against the tab capsule (G5).
+- Inner landscape with FaceTime or camera picture-in-picture: an active occlusion inside the right page (G14).
+- Cover portrait: insets right 91 and bottom 21 (N18). Apple's iOS 27 kit: bar width, item size and pitch, tab
+  bar (N16).
+- Owner decision: approve the §5.9 typing layouts above for landscape compact and Stand/Desk (G3, O3).

@@ -350,4 +350,37 @@ void main() {
     expect(find.textContaining('vault.example.com'), findsWidgets);
     await _finish(tester, h);
   });
+
+  // G11 (device-only: the half-open division width is unmeasured, §11): a
+  // division wider than the 40 pt band moves the form with it, 16 from its
+  // edge (x 511 at the 40 pt band, §3.5).
+  testWidgets('spread, a 100 pt division: the form keeps 16 from it',
+      (tester) async {
+    const _Window wide = (
+      name: 'Duo spread 951×669, 100 pt division',
+      size: Size(951, 669),
+      padding: EdgeInsets.only(right: 84, bottom: 20),
+      geometry: DuoGeometry(
+        fold: Rect.fromLTRB(425.5, 0, 525.5, 669),
+        verticalBarEdge: VerticalBarEdge.trailing,
+        hinge: HingeStatus.halfOpen,
+      ),
+      frame: UiFrame.spread,
+    );
+    final lefts = <double>[];
+    for (final w in [_windows[0], wide]) {
+      final h = await _pump(tester, w);
+      await _tapId(tester, 'btn_continue');
+      final g = _geometry(tester);
+      expect(g.frame, UiFrame.spread);
+      final field = tester.getRect(byId('input_server_url'));
+      lefts.add(field.left);
+      _expectClearOfFold(g, field, 'input_server_url');
+      _expectClearOfFold(
+          g, tester.getRect(byId('btn_continue')), 'btn_continue');
+      await _finish(tester, h);
+    }
+    // The page's content edge moves from 511.5 to 541.5 (525.5 + 16).
+    expect(lefts[1] - lefts[0], moreOrLessEquals(30, epsilon: 0.01));
+  });
 }

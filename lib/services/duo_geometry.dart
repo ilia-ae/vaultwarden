@@ -177,11 +177,15 @@ class DuoState {
 
   /// The division region that is the fold of this window: one that lies in
   /// the window (an active one first), or null.
+  ///
+  /// A line counts: while the phone lies flat UIKit reports the division
+  /// inactive and zero wide (Apple's kit: "Inactive, zero width"); only a
+  /// point (no length either way) is no fold.
   DuoRegion? get foldRegion {
     final bounds = window == null ? null : Offset.zero & window!;
     DuoRegion? found;
     for (final region in division) {
-      if (region.frame.isEmpty) continue;
+      if (region.frame.width <= 0 && region.frame.height <= 0) continue;
       if (bounds != null && !bounds.overlaps(region.frame)) continue;
       if (region.active) return region;
       found ??= region;
@@ -189,9 +193,28 @@ class DuoState {
     return found;
   }
 
+  /// [foldRegion]'s frame, a line widened on its zero axis to [kFoldWidth]
+  /// centred on it, so the layout's seam and the [DisplayFeature]
+  /// ([duoDisplayFeatures]) keep the 40 pt band in flat Spread and Stand
+  /// too (R8: dialogs open in one half).
+  Rect? get _foldFrame {
+    final frame = foldRegion?.frame;
+    if (frame == null) return null;
+    const half = kFoldWidth / 2;
+    if (frame.width <= 0) {
+      final x = frame.left;
+      return Rect.fromLTRB(x - half, frame.top, x + half, frame.bottom);
+    }
+    if (frame.height <= 0) {
+      final y = frame.top;
+      return Rect.fromLTRB(frame.left, y - half, frame.right, y + half);
+    }
+    return frame;
+  }
+
   /// What the adaptive layout needs ([computeLayout], [AdaptiveScope]).
   DuoGeometry get geometry => DuoGeometry(
-        fold: foldRegion?.frame,
+        fold: _foldFrame,
         hinge: hinge,
         verticalBarEdge: verticalBarEdge,
         systemDirection: systemDirection,
@@ -392,7 +415,10 @@ class DuoSceneEvent {
 /// [DisplayFeatureState.postureFlat]): its 40 pt still divides the panes
 /// ([computeLayout]'s seam does not move between flat and half-open, HIG:
 /// small rearrangements only), so a dialog keeps its side instead of
-/// jumping across the fold when the hinge moves.
+/// jumping across the fold when the hinge moves. UIKit reports that flat
+/// division as a zero-width line; [DuoState.geometry] has already widened
+/// it to [kFoldWidth], because [DisplayFeatureSubScreen] ignores a
+/// feature without area unless it is half-open.
 List<DisplayFeature> duoDisplayFeatures(DuoGeometry? geometry, Size size) {
   final fold = geometry?.fold;
   if (fold == null || fold.isEmpty) return const [];

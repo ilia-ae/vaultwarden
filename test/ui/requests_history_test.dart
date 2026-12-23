@@ -25,6 +25,7 @@ import 'package:vault_approver/models/risk.dart';
 import 'package:vault_approver/providers/auth_requests_provider.dart';
 import 'package:vault_approver/services/secure_storage_service.dart';
 import 'package:vault_approver/theme/ds.dart';
+import 'package:vault_approver/ui/frame.dart';
 import 'package:vault_approver/ui/home/home_shell.dart';
 import 'package:vault_approver/ui/home/home_state.dart';
 import 'package:vault_approver/ui/kit/controls.dart';
@@ -875,6 +876,57 @@ void main() {
       expect(tester.getTopLeft(listening).dx, greaterThan(495.5));
       expect(find.byType(VerifyView), findsNothing);
       expect(byId('btn_approve'), findsNothing);
+      await finish(tester, ui);
+    });
+
+    // One waiting, none chosen: the right page says to choose it, as the
+    // Stand does ("Choose a request below"). Never "Listening" beside a
+    // waiting row, and the request does not open itself (RD-49).
+    void expectChooseOne(WidgetTester tester, Ui ui) {
+      final g = FrameGeometry.fromContext(tester.element(find.byType(HomeShell)));
+      final choose = find.text(en.reqChooseTitle);
+      expect(choose, findsOneWidget);
+      expect(tester.getRect(choose).left, greaterThanOrEqualTo(g.fold!.right));
+      expect(g.right!.contains(tester.getCenter(choose)), isTrue);
+      final face = find.ancestor(of: choose, matching: find.byType(StatusFace));
+      expect(tester.widget<StatusFace>(face).subtitle, isNull);
+      expect(
+          tester
+              .widget<SignalTile>(
+                  find.descendant(of: face, matching: find.byType(SignalTile)))
+              .kind,
+          SignalKind.caution);
+      expect(find.text(en.reqListeningTitle), findsNothing);
+      expect(find.text(en.reqEmptyBody), findsNothing);
+      expect(find.byType(VerifyView), findsNothing);
+      expect(byId('btn_approve'), findsNothing);
+      expect(ui.nav.top, const RequestsRoot());
+      expect(_rows(tester).single.selected, isFalse);
+    }
+
+    testWidgets('spread: one request arrives; the right page says to choose it',
+        (tester) async {
+      final ui = await _pump(tester, window: spread, requests: const []);
+      expect(find.text(en.reqListeningTitle), findsOneWidget);
+      ui.spy.setItems([_a()]);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expectChooseOne(tester, ui);
+      expect(ui.spy.approved, isEmpty);
+      expect(tester.takeException(), isNull);
+      await finish(tester, ui);
+    });
+
+    testWidgets('spread: Requests again from Verify with one waiting: choose '
+        'it, not Listening', (tester) async {
+      final ui = await _pump(tester, window: spread, requests: [_a()]);
+      await _open(tester, 0);
+      expect(ui.nav.top, const VerifyPage('A'));
+      expect(find.byType(VerifyView), findsOneWidget);
+      await tapId(tester, 'tab_vault');
+      await _settle(tester);
+      expectChooseOne(tester, ui);
+      expect(tester.takeException(), isNull);
       await finish(tester, ui);
     });
 
@@ -3543,6 +3595,60 @@ void main() {
       await finish(tester, ui);
     });
 
+    // R8: the confirmation opens where the ⋯ is: the left page on the
+    // spread, in either text direction (the pages stay physical); the
+    // bottom half on Stand / Desk.
+    testWidgets('spread, right-to-left: the sheet opens on the left page, '
+        'by the ⋯', (tester) async {
+      const ar = Locale('ar');
+      final l = lookupAppLocalizations(ar);
+      final ui = await _pump(tester,
+          window: spread, locale: ar, requests: [_a()], history: _answered());
+      ui.navigator.push(const HistoryPage());
+      await _settle(tester);
+      final fold = FrameGeometry.fromContext(
+              tester.element(find.byType(HomeShell)))
+          .fold!;
+      expect(tester.getRect(_more()).right, lessThanOrEqualTo(fold.left));
+      await tester.tap(_more());
+      await _settle(tester);
+      await tester.tap(find.text(l.histClear));
+      await _settle(tester);
+      final sheet = tester.getRect(find
+          .ancestor(
+              of: find.text(l.histClearAction), matching: find.byType(ClipRRect))
+          .first);
+      expect(sheet.right, lessThanOrEqualTo(fold.left));
+      await tester.tap(find.text(l.cancel));
+      await _settle(tester);
+      expect(ui.c.read(historyProvider), hasLength(4));
+      expect(tester.takeException(), isNull);
+      await finish(tester, ui);
+    });
+
+    for (final w in [stand, desk]) {
+      testWidgets('$w: the sheet opens in the bottom half', (tester) async {
+        final ui = await _pump(tester,
+            window: w, requests: [_a()], history: _answered());
+        ui.navigator.push(const HistoryPage());
+        await _settle(tester);
+        final fold = FrameGeometry.fromContext(
+                tester.element(find.byType(HomeShell)))
+            .fold!;
+        await tester.tap(_more());
+        await _settle(tester);
+        await tester.tap(find.text('Clear history…'));
+        await _settle(tester);
+        final action = find.text('Clear history');
+        expect(tester.getRect(action).top, greaterThanOrEqualTo(fold.bottom));
+        expect(action.hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await _settle(tester);
+        expect(ui.c.read(historyProvider), hasLength(4));
+        await finish(tester, ui);
+      });
+    }
+
     testWidgets('the stored history is deleted, not only hidden (RD-20)',
         (tester) async {
       final h = await Harness.create();
@@ -3938,6 +4044,33 @@ void main() {
       await _settle(tester);
       await finish(tester, ui);
     });
+
+    // R8: on Stand and Desk it opens in the bottom half (the decide zone),
+    // as after Deny, not over the entry in the read zone.
+    for (final w in [stand, desk]) {
+      testWidgets('$w: "This wasn\'t me…" opens it in the bottom half',
+          (tester) async {
+        final ui = await openDetail(tester, 'h0940', window: w);
+        final fold = FrameGeometry.fromContext(
+                tester.element(find.byType(HomeShell)))
+            .fold!;
+        await tester.tap(find.text('This wasn’t me…'));
+        await _settle(tester);
+        expect(find.text('Secure your account'), findsOneWidget);
+        expect(tester.getRect(find.byType(DsSheetFrame)).top,
+            greaterThanOrEqualTo(fold.bottom));
+        expect(tester.getRect(byId('btn_secure_done')).top,
+            greaterThanOrEqualTo(fold.bottom));
+        expect(tester.getRect(byId('btn_secure_done')).bottom,
+            lessThanOrEqualTo(w.size.height - w.padding.bottom));
+        expect(byId('btn_secure_done').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tapId(tester, 'btn_secure_done');
+        await _settle(tester);
+        expect(find.text('Secure your account'), findsNothing);
+        await finish(tester, ui);
+      });
+    }
 
     testWidgets('Stand: the third cell tells the signal the entry had',
         (tester) async {

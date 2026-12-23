@@ -88,7 +88,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   UiFrame? _lastFrame;
   TextScaler? _lastScaler;
   Brightness? _lastBrightness;
-  bool? _lastKeyboard;
+  double? _lastKeyboard;
 
   @override
   void initState() {
@@ -165,12 +165,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
     super.didChangeDependencies();
     // A fold, unfold, rotation, resize, text-size, theme or keyboard change
     // moves the buttons: a tap aimed at the old layout must not land on the
-    // new one.
+    // new one. The keyboard by its height: where the dock rides above it
+    // (landscape, the spread, Stand), a taller or shorter keyboard moves it.
     final size = MediaQuery.sizeOf(context);
     final frame = frameFor(AdaptiveScope.of(context));
     final scaler = MediaQuery.textScalerOf(context);
     final brightness = Theme.of(context).brightness;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     if (_lastSize != null &&
         (size != _lastSize ||
             frame != _lastFrame ||
@@ -316,6 +317,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
       final session = ref.read(pinSessionProvider);
       if (session.hasUnsavedValues) {
         final l = AppLocalizations.of(context)!;
+        // R8: on Stand / Desk the bottom half, as the PIN area's own Wipe
+        // and Switch alerts; on the spread the left page, the tool's page
+        // (B44). The shell's centre is the fold's: a tie between halves.
+        final g = FrameGeometry.fromContext(context);
         final ok = await showPinAlert(
           context: context,
           session: session,
@@ -324,6 +329,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
           confirmLabel: l.pinYkRandomLoseConfirm,
           confirmId: 'pin_back_confirm',
           cancelId: 'pin_back_cancel',
+          anchorPoint: g.frame.isStacked ? g.right?.center : g.left?.center,
         );
         if (!ok || !mounted) return;
         if (ref.read(homeNavProvider).top is! PinToolPage) return;
@@ -358,6 +364,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   Future<void> _historyMenu(BuildContext anchorContext) async {
     final l = AppLocalizations.of(context)!;
+    // R8: the confirmation opens on the page of the ⋯ button (spread).
+    final sheetAnchor = dsTriggerAnchor(anchorContext);
     final choice = await showDsMenu<int>(anchorContext,
         anchor: dsAnchorRect(anchorContext),
         items: [DsMenuItem(l.histClear, 1, destructive: true)]);
@@ -366,7 +374,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
         title: l.histClearTitle,
         message: l.histClearBody,
         actions: [DsSheetAction(l.histClearAction, true, destructive: true)],
-        cancelLabel: l.cancel);
+        cancelLabel: l.cancel,
+        anchorPoint: sheetAnchor);
     if (ok == true) {
       await ref.read(historyProvider.notifier).clear();
       _nav.popToRoot(HomeTab.requests);
@@ -705,6 +714,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
         ? null
         : _title(l, top);
     final showTabs = top.showsTabs && top is! PinToolPage;
+    // Where the strip ends, from the window's bottom: the inset, or a
+    // camera at the bottom of the bar (landscape, camera edge down).
+    final stripEnd = g.size.height - g.stripBottom;
 
     // B37: under the cover's title (12–37) Settings starts at 49; B35:
     // History's filter track too (the control keeps its 44 layout).
@@ -788,8 +800,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
                     onSelect: (i) => _selectTab(HomeTab.values[i]),
                   )
                 : null,
-            // §4.2: the capsule ends at y 653, 4 above the inset.
-            bottom: pad.bottom > 0 ? pad.bottom + 4 : 25,
+            // §4.2: the capsule ends at y 653, 4 above the inset (or 4
+            // above a camera at the bottom of the bar).
+            bottom: stripEnd > 0 ? stripEnd + 4 : 25,
           ),
         ),
         _cueLayer(g, nav),
@@ -850,8 +863,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
     Widget leftPage;
     Widget rightPage;
     const lp = EdgeInsets.fromLTRB(20, 16, 20, 24);
-    final rp = const EdgeInsetsDirectional.only(start: 36, end: 16)
-        .resolve(TextDirection.ltr);
+    // §3.5: the right page's content starts 16 from the fold band (x 511
+    // at the 40 pt band), however wide a division UIKit measures; the page
+    // itself (its fills, the signal band) still starts at the fold line.
+    final rp = EdgeInsets.only(
+        left: g.fold!.right + DsSize.s16 - right.left, right: DsSize.s16);
     switch (nav.tab) {
       case HomeTab.pin:
         // The PIN section lays out its own inputs | result split.
@@ -916,8 +932,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
               : pending.length >= 2
                   ? _face(rp, const SignalTile(SignalKind.pace, size: 48),
                       l.reqChooseTitle, l.reqChooseBody(pending.length))
-                  : _face(rp, const SignalTile(SignalKind.neutral, size: 48),
-                      l.reqListeningTitle, l.reqEmptyBody);
+                  // One waiting and none chosen: say so, as the Stand
+                  // does; never "Listening" beside a waiting row, and
+                  // never opened by itself (RD-49).
+                  : pending.length == 1
+                      ? _face(rp, const SignalTile(SignalKind.caution, size: 48),
+                          l.reqChooseTitle, null)
+                      : _face(rp, const SignalTile(SignalKind.neutral, size: 48),
+                          l.reqListeningTitle, l.reqEmptyBody);
         }
       case HomeTab.settings:
         final subs = stack.whereType<SettingsSubPage>().toList();
@@ -1215,7 +1237,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
                       requestId: detail.requestId,
                       frame: g.frame,
                       contentPadding: zonePad,
-                      onWasntMe: () => showSecureAccount(context, ref),
+                      onWasntMe: () =>
+                          showSecureAccount(context, ref, anchorPoint: _anchor(g)),
                       onOpenWaiting: (id) => _nav.openVerify(id),
                     )
                   : ColoredBox(

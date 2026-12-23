@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/app.dart';
 import 'package:vault_approver/layout/adaptive.dart';
 import 'package:vault_approver/services/duo_geometry.dart';
+import 'package:vault_approver/ui/frame.dart';
 
 const _duo = MethodChannel(DuoGeometryService.channelName);
 const _codec = StandardMethodCodec();
@@ -242,6 +243,71 @@ void main() {
           isFalse);
       expect(
           DuoState.fromMap(_report(division: [outside]))!.foldRegion, isNull);
+    });
+
+    // G9: Apple's kit marks the flat division "Inactive, zero width". The
+    // bridge keeps that line and widens it to the 40 pt band, so the seam
+    // is measured and dialogs keep to one half in flat Spread and Stand.
+    test('a flat division reported as a zero-width line: the 40 pt band', () {
+      const band = Rect.fromLTRB(455.5, 0, 495.5, 669);
+      final state = DuoState.fromMap(_report(division: const [
+        {'x': 475.5, 'y': 0.0, 'width': 0.0, 'height': 669.0, 'active': false},
+      ]))!;
+      expect(state.foldRegion!.frame, const Rect.fromLTWH(475.5, 0, 0, 669));
+      expect(state.geometry.fold, band);
+      final feature =
+          duoDisplayFeatures(state.geometry, const Size(951, 669)).single;
+      expect(feature.bounds, band);
+      expect(feature.type, DisplayFeatureType.fold);
+      expect(feature.state, DisplayFeatureState.postureFlat);
+
+      const padding = EdgeInsets.only(right: 84, bottom: 20);
+      final layout =
+          computeLayout(const Size(951, 669), padding, state.geometry);
+      expect(layout.foldMeasured, isTrue);
+      expect(layout.seam, band);
+      // FrameGeometry's band and pages do not move: the same as the centre
+      // estimate's and the 40 pt fold's.
+      final g = FrameGeometry.of(layout);
+      for (final other in [
+        FrameGeometry.of(computeLayout(const Size(951, 669), padding,
+            const DuoGeometry(verticalBarEdge: VerticalBarEdge.unspecified))),
+        FrameGeometry.of(computeLayout(const Size(951, 669), padding,
+            const DuoGeometry(fold: band, hinge: HingeStatus.flat))),
+      ]) {
+        expect(g.frame, other.frame);
+        expect(g.fold, other.fold);
+        expect(g.left, other.left);
+        expect(g.right, other.right);
+        expect(g.content, other.content);
+      }
+      expect(g.fold, band);
+
+      // Stand (inner portrait, flat): a horizontal line at y 475.5.
+      final stand = DuoState.fromMap(_report(
+        window: const [669, 951],
+        division: const [
+          {'x': 0.0, 'y': 475.5, 'width': 669.0, 'height': 0.0, 'active': false},
+        ],
+      ))!;
+      const standBand = Rect.fromLTRB(0, 455.5, 669, 495.5);
+      expect(stand.geometry.fold, standBand);
+      expect(
+          duoDisplayFeatures(stand.geometry, const Size(669, 951))
+              .single
+              .bounds,
+          standBand);
+      final standLayout = computeLayout(const Size(669, 951),
+          const EdgeInsets.only(top: 40, bottom: 20), stand.geometry);
+      expect(standLayout.foldMeasured, isTrue);
+      expect(FrameGeometry.of(standLayout).fold, standBand);
+
+      // A point is no fold.
+      final point = DuoState.fromMap(_report(division: const [
+        {'x': 475.5, 'y': 10.0, 'width': 0.0, 'height': 0.0, 'active': false},
+      ]))!;
+      expect(point.foldRegion, isNull);
+      expect(point.geometry.fold, isNull);
     });
 
     test('screen identity: outer, inner or unknown', () {
