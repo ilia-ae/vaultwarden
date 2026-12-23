@@ -93,7 +93,9 @@ class EvidenceCells extends StatelessWidget {
         ],
       ]);
     }
-    Widget cell(String label, String text, {bool mono = false}) => Expanded(
+    Widget cell(String label, String text, AppGlyph glyph,
+            {bool mono = false}) =>
+        Expanded(
           child: Semantics(
             label: '$label, $text',
             excludeSemantics: true,
@@ -106,8 +108,18 @@ class EvidenceCells extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label,
-                      style: ds.text.footnote.copyWith(color: c.label2)),
+                  // The kind of evidence at a glance (§13 A10): the request's
+                  // device, the network.
+                  Row(children: [
+                    Glyph(glyph, size: 14, color: c.label2),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ds.text.footnote.copyWith(color: c.label2)),
+                    ),
+                  ]),
                   const SizedBox(height: 2),
                   Text(text,
                       textDirection: mono ? TextDirection.ltr : null,
@@ -119,9 +131,9 @@ class EvidenceCells extends StatelessWidget {
           ),
         );
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      cell(deviceLabel, device),
+      cell(deviceLabel, device, deviceGlyph),
       const SizedBox(width: 8),
-      cell(networkLabel, ip, mono: true),
+      cell(networkLabel, ip, AppGlyph.network, mono: true),
     ]);
   }
 }
@@ -302,8 +314,11 @@ class DecisionDock extends StatelessWidget {
             ),
           ]),
         ),
+      // Locked: a padlock says why it is grey, so it never reads as a
+      // second Deny (§13 A10).
       DockState.locked || DockState.lockedOut => _Capsule(
           label: copy.approve,
+          glyph: AppGlyph.lock,
           fill: c.control,
           pressed: c.control,
           fg: c.label2,

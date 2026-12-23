@@ -18,10 +18,14 @@ import 'services/secure_storage_service.dart';
 import 'services/settings_service.dart';
 import 'services/shift_vectors.dart';
 import 'services/vault_shift_vector_source.dart';
+import 'ui/kit/motion.dart' show Motion;
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: binding);
+  // Store captures show every screen at rest: no entrance mid-way, no
+  // pulse at a random phase (§13 A10).
+  if (storeScreenshotBuild) Motion.enabled = false;
 
   // Firebase backs the optional settings cloud sync. Initialise it
   // non-fatally: if it fails (e.g. offline, misconfigured, or a demo

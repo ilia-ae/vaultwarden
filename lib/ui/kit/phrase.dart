@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/ds.dart';
+import 'motion.dart';
 
 /// Grid of the phrase wells.
 enum WellGrid {
@@ -50,10 +51,19 @@ class PhraseWells extends StatelessWidget {
     required this.maskedHint,
     required this.wordLabel,
     this.maskedSemantics,
+    this.revealMasked = false,
+    this.entranceFrom,
   });
 
   /// The phrase words in order (normally five).
   final List<String> words;
+
+  /// The word was typed right: the masked well shows it (§13 A10).
+  final bool revealMasked;
+
+  /// The first well's slot in the surrounding [EntranceScope]; the wells
+  /// cascade from there, one slot each. Null: no entrance.
+  final int? entranceFrom;
 
   /// 0-based index of the word to type from the other screen; null = none.
   final int? maskedIndex;
@@ -110,26 +120,47 @@ class PhraseWells extends StatelessWidget {
             for (var j = 0; j < cols; j++) {
               final k = i + j;
               if (j > 0) cells.add(SizedBox(width: colGap));
-              cells.add(SizedBox(
-                width: w,
-                height: h,
-                child: k < words.length
-                    ? (k == maskedIndex
-                        ? _MaskedWell(
-                            number: k + 1,
-                            size: size,
-                            hint: maskedHint,
-                            semantics: maskedSemantics?.call(k + 1))
-                        : _Well(
-                            key: ValueKey('fingerprint_tile_$k'),
-                            number: k + 1,
-                            word: words[k],
-                            size: size,
-                            dimmed: dimmed,
-                            padding: desk ? 10 : 12,
-                            semantics: wordLabel(k + 1, words[k])))
-                    : null,
-              ));
+              Widget? well;
+              if (k < words.length) {
+                final plain = _Well(
+                    key: ValueKey('fingerprint_tile_$k'),
+                    number: k + 1,
+                    word: words[k],
+                    size: size,
+                    dimmed: dimmed,
+                    padding: desk ? 10 : 12,
+                    semantics: wordLabel(k + 1, words[k]));
+                if (k == maskedIndex) {
+                  final masked = revealMasked
+                      ? KeyedSubtree(
+                          key: const ValueKey('masked_revealed'), child: plain)
+                      : _MaskedWell(
+                          key: const ValueKey('masked_hidden'),
+                          number: k + 1,
+                          size: size,
+                          hint: maskedHint,
+                          semantics: maskedSemantics?.call(k + 1));
+                  well = Motion.on(context)
+                      ? AnimatedSwitcher(
+                          duration: DsMotion.reveal,
+                          switchInCurve: DsMotion.enterCurve,
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: ScaleTransition(
+                                scale: Tween(begin: 0.96, end: 1.0).animate(a),
+                                child: child),
+                          ),
+                          child: masked,
+                        )
+                      : masked;
+                } else {
+                  well = plain;
+                }
+                if (entranceFrom != null) {
+                  well = EntranceItem(index: entranceFrom! + k, child: well);
+                }
+              }
+              cells.add(SizedBox(width: w, height: h, child: well));
             }
             if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
             rows.add(Row(children: cells));
@@ -204,6 +235,7 @@ class _Well extends StatelessWidget {
 
 class _MaskedWell extends StatelessWidget {
   const _MaskedWell({
+    super.key,
     required this.number,
     required this.size,
     required this.hint,

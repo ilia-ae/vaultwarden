@@ -21,6 +21,7 @@ import '../frame.dart';
 import '../haptics.dart';
 import '../home/decision_controller.dart';
 import '../kit/decision.dart';
+import '../kit/motion.dart';
 import '../kit/phrase.dart';
 import '../kit/signal.dart';
 import '../kit/tick.dart';
@@ -167,8 +168,14 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final now = ref.watch(signalClockProvider)();
     // The countdown moves while the request can still be answered; the
     // tick also notices the moment its window closes.
-    return SecondTick(
-        active: listed != null && listed.isActionableAt(now), builder: _build);
+    // The blocks fade up in turn when Verify opens (§13 A10); the band and
+    // the dock stay put, and the entrance ends before the arming sweep.
+    return EntranceScope(
+      replayKey: id,
+      child: SecondTick(
+          active: listed != null && listed.isActionableAt(now),
+          builder: _build),
+    );
   }
 
   Widget _build(BuildContext context) {
@@ -342,6 +349,9 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
                 ? null
                 : masked - 1,
             grid: stacked ? WellGrid.stand : WellGrid.compact,
+            // Typed right: the masked well shows the word (§13 A10).
+            revealMasked: matched,
+            entranceFrom: 3,
             maxSize: frame.phraseSize,
             desk: frame == UiFrame.desk,
             typing: typing,
@@ -404,12 +414,17 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final pad = widget.contentPadding;
     final desk = frame == UiFrame.desk;
     final fieldGap = frame == UiFrame.phone ? 12.0 : 8.0;
+    // Entrance slots (§13 A10): question 0, account 1, label 2, the wells
+    // 3–7 (inside [PhraseWells]), field and cells 8.
+    Widget slot(int i, Widget w) => EntranceItem(index: i, child: w);
+    final labelIn = label == null ? null : slot(2, label);
+    final fieldIn = field == null ? null : slot(8, field);
     final body = typing
         ? <Widget>[
             const SizedBox(height: 8),
-            if (label != null) ...[label, const SizedBox(height: 8)],
+            if (labelIn != null) ...[labelIn, const SizedBox(height: 8)],
             wells,
-            if (field != null) ...[SizedBox(height: fieldGap), field],
+            if (fieldIn != null) ...[SizedBox(height: fieldGap), fieldIn],
           ]
         : <Widget>[
             // §9.0: compact gaps 12/16 · 2 · 16 · 8 · 12; Stand 10 · 2 · 10 ·
@@ -421,18 +436,18 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
                     : stacked
                         ? 10
                         : (paceStrip != null ? 12 : 16)),
-            question,
+            slot(0, question),
             const SizedBox(height: 2),
-            accountLine,
+            slot(1, accountLine),
             SizedBox(height: desk ? 8 : (stacked ? 10 : 16)),
-            if (label != null) ...[label, SizedBox(height: desk ? 6 : 8)],
+            if (labelIn != null) ...[labelIn, SizedBox(height: desk ? 6 : 8)],
             wells,
-            if (field != null && !stacked) ...[
+            if (fieldIn != null && !stacked) ...[
               SizedBox(height: fieldGap),
-              field
+              fieldIn
             ],
             SizedBox(height: desk ? 6 : (stacked ? 8 : 12)),
-            cells,
+            slot(8, cells),
           ];
     // Vanished / expired: the snapshot at 60 % (B06), in its own colours.
     Widget snapshotOf(Widget child) =>
@@ -441,7 +456,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final paneId = ended ? 'verify_gone' : 'verify_pane';
     if (stacked && widget.standSplit != null) {
       return _stand(
-          c, paneId, band, paceStrip, body, field, dock, snapshotOf, ax,
+          c, paneId, band, paceStrip, body, fieldIn, dock, snapshotOf, ax,
           typing: typing,
           kb: kb,
           keyboardTop: g.size.height - insets,

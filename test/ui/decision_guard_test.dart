@@ -1080,11 +1080,15 @@ void main() {
         expect(find.text(word ? en.verifyCompareType(3) : en.verifyCompareAll),
             findsOneWidget);
         if (word) {
-          // Locked: a grey "Approve" without a glyph; no tap, no prompt.
+          // Locked: a grey "Approve" with the padlock and no biometric
+          // glyph (§13 A10); no tap, no prompt.
           expect(
-              find.descendant(
-                  of: byId('btn_approve'), matching: find.byType(Glyph)),
-              findsNothing);
+              tester
+                  .widgetList<Glyph>(find.descendant(
+                      of: byId('btn_approve'), matching: find.byType(Glyph)))
+                  .map((g) => g.glyph)
+                  .toList(),
+              [AppGlyph.lock]);
           await _tap(tester, 'btn_approve');
           await tester.pump(const Duration(milliseconds: 50));
           expect(ui.spy.approved, isEmpty);

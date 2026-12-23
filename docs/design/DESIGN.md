@@ -1419,3 +1419,41 @@ checklist. The ids are the audit's. Extends §5.9, §5.24, R8 / A1 #7, §4.2, §
 - Cover portrait: insets right 91 and bottom 21 (N18). Apple's iOS 27 kit: bar width, item size and pitch, tab
   bar (N16).
 - Owner decision: approve the §5.9 typing layouts above for landscape compact and Stand/Desk (G3, O3).
+
+**A10. Level pages and motion (owner, 2026-12-23: "лево и право форма тексты не на одном уровне", "мне не нравится как
+реквест выглядит", "очень мало анимаций").** Build 1.2.0 (45).
+- *INL, nothing waits* (§9.6): the two pages no longer say the same thing. The left page's face is "No sign-in requests"
+  plus the weekly line, with no "Start … on the other device" body. The right page is "Listening for requests" with three
+  numbered steps (disc 24, `subhead` `label`, 12 apart, widest line 392) and the listening pulse.
+- *INL faces read level*: every right-page status face (Listening, "Choose a request on the left", one waiting) starts on
+  the line of the left page's first block under its header (`RequestsList.onBodyTop`). With nothing waiting, the two faces'
+  tiles and titles are level (tested to 0.5 pt, board `inL-clear`). The fixed 96 stays only as the first frame's guess.
+  History's face keeps 96.
+- *Motion library*: `flutter_animate` 4.5.2 (BSD-3, pure Dart, no native code, no network). It drives the pops, the
+  steps' fade-up and the Listening glyph. Everything else is plain Flutter in `lib/ui/kit/motion.dart`, with its tokens in
+  `DsMotion` (§3.8 additions below).
+- *Decorative motion* (all of it obeys `Motion.on`: off under Reduce Motion, in widget tests and in store-screenshot
+  builds, where every view is shown at rest):
+  - Entrance: blocks fade up 10 pt, 240 ms, 30 ms apart, slots capped at 8, 480 ms in all. It plays once when a view
+    appears: Requests, and Verify, where the slots are question, account, label, wells 1–5, field and cells. It must end
+    before the 500 ms arming sweep, and a test pins this. The band and the dock never move. Page swaps are opacity only,
+    with no scale, so Deny and Approve stay under the finger (tested on PH, OUT, INL).
+  - Page swap (compact pages, INL right page, Stand read zone): fade through, 260 ms. The old page is gone by 30 %, the new
+    one fades in after it. This replaces the 120 ms cross-fade, which stays for Reduce Motion.
+  - Listening pulse: two rings (1.5 pt, `label2`, alpha 0.32 fading out) leave the 48 tile, 24 pt out, 2.8 s, half a period
+    apart. They run three times when the face appears, then rest. There are none while offline, and no still ring under
+    Reduce Motion. The "Listening" glyph in the headers breathes 1 ↔ 0.4, 1.4 s, four times, then rests whole. No loop runs
+    forever: the app often stays open on Requests, and Desk keeps the screen on.
+  - Tabs: one lozenge per bar slides to the new tab, 320 ms with a slight overshoot (§5.20–§5.22 geometry unchanged). The
+    new symbol pops 0.82 → 1 (360 ms), and a changed badge count pops.
+  - Outcome: on an open Verify, Approved or Denied floods its wash in, the tile pops and its glyph is drawn on (520 ms).
+  - Type-word: once the word is typed right, the masked well cross-fades into the plain well with that word (220 ms). No
+    highlight and no green, so R3 holds and the field's check stays the only success mark.
+- *Static changes*: the locked or locked-out Approve carries the padlock (`lock`, `label2`), so a grey Approve never reads
+  as a second Deny. There is still no biometric glyph until it is live (§5.8). The compact Device | Network cells lead
+  their labels with the device glyph and `network` (14, `label2`).
+- Compact screens: pixel hashes are unchanged. Only the paint-order signature changed (the entrance wrappers and the one
+  sliding lozenge), and `test/layout/compact_baseline.json` was re-recorded for that alone.
+- *iPad / wide windows* (from the iPad 13″ store captures of 1.2.0 (44)): the pages and the PIN area start under the
+  top status bar (`pad.top`), so "Requests" / "Settings" no longer run under the clock. The Duo's inner display has
+  top 0, so nothing moves there.

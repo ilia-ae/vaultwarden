@@ -392,9 +392,10 @@ void main() {
             find.descendant(
                 of: _dockBox, matching: find.textContaining('Settings')),
             findsNothing);
-        // §5.8: the grey slot, no glyph; Deny is live.
+        // §5.8: the grey slot with the padlock (§13 A10), no biometric
+        // glyph; Deny is live.
         expect(_fills(tester, _approve), {c.control});
-        expect(_glyphs(tester, _approve), isEmpty);
+        expect(_glyphs(tester, _approve), [AppGlyph.lock]);
         expect(_approveFills(tester), 0);
         await _press(tester, _deny);
         expect(ui.spy.denied, ['r1']);
@@ -643,7 +644,7 @@ void main() {
             reason: code);
         expect(_hintText(tester).style!.color, c.danger, reason: code);
         expect(_fills(tester, _approve), {c.control}, reason: code);
-        expect(_glyphs(tester, _approve), isEmpty, reason: code);
+        expect(_glyphs(tester, _approve), [AppGlyph.lock], reason: code);
         await finish(tester, ui);
       }
     });
@@ -1067,7 +1068,8 @@ void main() {
 
     for (final w in allWindows) {
       testWidgets(
-          '$w: locked (type-word pending): a grey Approve without a glyph, '
+          '$w: locked (type-word pending): a grey Approve with the padlock, '
+          'no biometric glyph, '
           'the hint names the word; the word unlocks it through the sweep',
           (tester) async {
         final ui =
@@ -1079,7 +1081,7 @@ void main() {
         expect(_texts(tester, _approve), [
           _isStacked(w) ? en.dockApproveWith(_method(ui)) : en.dockApprove,
         ]);
-        expect(_glyphs(tester, _approve), isEmpty);
+        expect(_glyphs(tester, _approve), [AppGlyph.lock]);
         expect(_fills(tester, _approve), {c.control});
         expect(
             tester
@@ -1452,7 +1454,7 @@ void main() {
           expect(_hint(tester), en.dockNoPhrase);
           expect(_hintText(tester).style!.color, c.danger);
           expect(_fills(tester, _approve), {c.control});
-          expect(_glyphs(tester, _approve), isEmpty);
+          expect(_glyphs(tester, _approve), [AppGlyph.lock]);
           expect(_approveFills(tester), 0);
           await _press(tester, _approve);
           expect(ui.bio.reasons, isEmpty);

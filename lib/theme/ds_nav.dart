@@ -92,6 +92,14 @@ abstract final class DsNavSize {
 
   /// §5.23 status face subhead measure (mockups: max 330).
   static const double faceMeasure = 330;
+
+  /// The status face tile (§5.23) and the numbered disc of a how-to step
+  /// (§13 A10).
+  static const double faceTile = 48;
+  static const double stepDisc = 24;
+
+  /// The how-to steps' widest line (the spread's right page: 392).
+  static const double faceStepsMeasure = 392;
 }
 
 /// Radii of §5.20 not expressible as a capsule.

@@ -13,6 +13,7 @@ import '../../layout/adaptive.dart' show HingeStatus, RailEdge;
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
 import '../frame.dart';
+import 'motion.dart';
 import 'surface.dart';
 
 /// One tab of the three (Requests · PIN · Settings).
@@ -53,7 +54,10 @@ class DsBadge extends StatelessWidget {
     if (count <= 0) return const SizedBox.shrink();
     final ds = Ds.of(context);
     return ExcludeSemantics(
-      child: Container(
+      // A new count pops in (§13 A10).
+      child: PopOnChange(
+        value: count,
+        child: Container(
         height: DsNavSize.badge,
         constraints: const BoxConstraints(minWidth: DsNavSize.badge),
         padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -71,6 +75,7 @@ class DsBadge extends StatelessWidget {
             style: ds.text.badgeNumeral.copyWith(color: ds.colors.onBadge),
           ),
         ),
+      ),
       ),
     );
   }
@@ -94,7 +99,12 @@ class _BadgedGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = Glyph(glyph, size: size, color: color, filled: filled);
+    // The newly selected symbol pops (§13 A10).
+    final g = PopOnChange(
+      value: filled,
+      active: filled,
+      child: Glyph(glyph, size: size, color: color, filled: filled),
+    );
     if (badge <= 0) return g;
     return Stack(clipBehavior: Clip.none, children: [
       g,
@@ -193,7 +203,16 @@ class PhoneTabBar extends StatelessWidget {
         height: DsSize.tabBarH,
         child: Glass(
           borderRadius: DsRadius.capsule(DsSize.tabBarH),
-          child: Padding(
+          child: Stack(fit: StackFit.expand, children: [
+            if (selected >= 0 && selected < tabs.length)
+              _SlidingLozenge(
+                start: 4 + selected * (DsNavSize.tabItemW + 2),
+                top: 4,
+                width: DsNavSize.tabItemW,
+                height: DsNavSize.tabItemH,
+                radius: DsRadius.capsule(DsNavSize.tabItemH),
+              ),
+            Padding(
             padding: const EdgeInsets.all(4),
             child: Row(children: [
               for (final (i, tab) in tabs.indexed) ...[
@@ -209,7 +228,7 @@ class PhoneTabBar extends StatelessWidget {
                       selected: i == selected,
                       child: _lozenge(
                         ds,
-                        on: i == selected,
+                        on: false,
                         radius: DsRadius.capsule(DsNavSize.tabItemH),
                         child: Column(children: [
                           const SizedBox(height: 6),
@@ -233,6 +252,7 @@ class PhoneTabBar extends StatelessWidget {
               ],
             ]),
           ),
+          ]),
         ),
       ),
     );
@@ -250,6 +270,41 @@ Widget _lozenge(Ds ds,
       ),
       child: child,
     );
+
+/// The selected item's lozenge, one for the whole bar: it slides to the
+/// newly selected item with a slight overshoot (§13 A10) instead of
+/// jumping; at once under Reduce Motion. Behind the items, not tappable.
+class _SlidingLozenge extends StatelessWidget {
+  const _SlidingLozenge({
+    required this.start,
+    required this.top,
+    required this.width,
+    required this.height,
+    required this.radius,
+  });
+
+  final double start, top, width, height;
+  final BorderRadius radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    return AnimatedPositionedDirectional(
+      duration: Motion.on(context) ? DsMotion.tabSlide : Duration.zero,
+      curve: DsMotion.overshoot,
+      start: start,
+      top: top,
+      width: width,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration:
+              BoxDecoration(color: ds.glass.lozenge, borderRadius: radius),
+        ),
+      ),
+    );
+  }
+}
 
 // ────────────────────────── §5.22 Stand top-bar tabs ─────────────────────────
 
@@ -278,7 +333,16 @@ class StandTopTabs extends StatelessWidget {
         height: DsSize.standTabsH,
         child: Glass(
           borderRadius: DsRadius.capsule(DsSize.standTabsH),
-          child: Padding(
+          child: Stack(fit: StackFit.expand, children: [
+            if (selected >= 0 && selected < tabs.length)
+              _SlidingLozenge(
+                start: 4 + selected * (DsNavSize.standItemW + 2),
+                top: (DsSize.standTabsH - DsNavSize.standItemH) / 2,
+                width: DsNavSize.standItemW,
+                height: DsNavSize.standItemH,
+                radius: DsRadius.capsule(DsNavSize.standItemH),
+              ),
+            Padding(
             padding: const EdgeInsetsDirectional.symmetric(horizontal: 4),
             child: Row(children: [
               for (final (i, tab) in tabs.indexed) ...[
@@ -298,7 +362,7 @@ class StandTopTabs extends StatelessWidget {
                           width: double.infinity,
                           child: _lozenge(
                             ds,
-                            on: i == selected,
+                            on: false,
                             radius: DsRadius.capsule(DsNavSize.standItemH),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -332,6 +396,7 @@ class StandTopTabs extends StatelessWidget {
               ],
             ]),
           ),
+          ]),
         ),
       ),
     );
@@ -415,7 +480,16 @@ class StripTabs extends StatelessWidget {
         height: DsSize.stripTabsH,
         child: Glass(
           borderRadius: DsRadius.capsule(DsSize.stripItemW),
-          child: Padding(
+          child: Stack(fit: StackFit.expand, children: [
+            if (selected >= 0 && selected < tabs.length)
+              _SlidingLozenge(
+                start: (DsSize.stripItemW - DsSize.stripTabItemW) / 2,
+                top: 4 + selected * (DsSize.stripTabItemH + 4),
+                width: DsSize.stripTabItemW,
+                height: DsSize.stripTabItemH,
+                radius: const BorderRadius.all(DsNavRadius.stripTabLozenge),
+              ),
+            Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Column(children: [
               for (final (i, tab) in tabs.indexed) ...[
@@ -431,7 +505,7 @@ class StripTabs extends StatelessWidget {
                       selected: i == selected,
                       child: _lozenge(
                         ds,
-                        on: i == selected,
+                        on: false,
                         radius:
                             const BorderRadius.all(DsNavRadius.stripTabLozenge),
                         child: Center(
@@ -450,6 +524,7 @@ class StripTabs extends StatelessWidget {
               ],
             ]),
           ),
+          ]),
         ),
       ),
     );

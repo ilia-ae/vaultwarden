@@ -1,0 +1,84 @@
+// The spread's two pages read level and do not repeat each other
+// (DESIGN.md §13 A10; owner, 2026-12-23: "лево и право форма тексты не на
+// одном уровне").
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vault_approver/ui/kit/faces.dart';
+
+import 'ui_harness.dart';
+
+Rect _tileOf(WidgetTester t, String title) {
+  final face = find.ancestor(
+      of: find.text(title), matching: find.byType(StatusFace));
+  return t.getRect(find
+      .descendant(of: face, matching: find.byType(ExcludeSemantics))
+      .first);
+}
+
+void main() {
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('nothing waits (text ×$scale): the faces are level, the left '
+        'says the list is empty, the right listens and says how', (t) async {
+      final ui = await pumpShell(t,
+          window: spread, requests: const [], textScale: scale);
+      await t.pump(const Duration(milliseconds: 100));
+      final left = t.getRect(find.text(en.reqEmptyTitle));
+      final right = t.getRect(find.text(en.reqListeningTitle));
+      expect(left.center.dx, lessThan(right.center.dx));
+      expect(right.top, closeTo(left.top, 0.5));
+      expect(_tileOf(t, en.reqListeningTitle).top,
+          closeTo(_tileOf(t, en.reqEmptyTitle).top, 0.5));
+      // Said once, not on both pages.
+      expect(find.text(en.reqEmptyBody), findsNothing);
+      for (final step in [en.reqStep1, en.reqStep2, en.reqStep3]) {
+        expect(find.text(step), findsOneWidget);
+      }
+      await finish(t, ui);
+    });
+  }
+
+  testWidgets('three wait: "Choose a request" starts on the line of the left '
+      "page's first block (the pace banner)", (t) async {
+    final ui = await pumpShell(t, window: spread, requests: [
+      pendingRequest('r1'),
+      pendingRequest('r2', ip: '198.51.100.7'),
+      pendingRequest('r3', ip: '192.0.2.77'),
+    ]);
+    await t.pump(const Duration(milliseconds: 100));
+    final banner = t.getRect(find.text(en.reqPaceBannerN(3)));
+    final tile = _tileOf(t, en.reqChooseTitle);
+    // The banner's text sits inside its box; the box starts above it.
+    expect(tile.top, lessThan(banner.top));
+    expect(banner.top - tile.top, lessThan(24));
+    await finish(t, ui);
+  });
+
+  // Found in the iPad 13″ store captures of 1.2.0 (44): the left page's
+  // title ran under the status bar, which the iPad draws across the top
+  // (the Duo's inner display draws it in the strip).
+  const ipadPortrait = UiWindow('iPad 1032×1376', Size(1032, 1376),
+      EdgeInsets.only(top: 24, bottom: 20));
+  for (final w in [ipadPortrait, ipadLandscape]) {
+    testWidgets('$w: the pages start under the status bar', (t) async {
+      final ui = await pumpShell(t, window: w, requests: [
+        pendingRequest('r1'),
+        pendingRequest('r2', ip: '198.51.100.7'),
+      ]);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.getRect(find.text(en.tabRequests).first).top,
+          greaterThanOrEqualTo(w.padding.top + 8));
+      final tile = _tileOf(t, en.reqChooseTitle);
+      expect(tile.top, greaterThan(w.padding.top));
+      await finish(t, ui);
+    });
+  }
+
+  testWidgets('phone, nothing waits: one face, with its body', (t) async {
+    final ui = await pumpShell(t, window: phone, requests: const []);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text(en.reqEmptyTitle), findsOneWidget);
+    expect(find.text(en.reqEmptyBody), findsOneWidget);
+    expect(find.text(en.reqStep1), findsNothing);
+    await finish(t, ui);
+  });
+}

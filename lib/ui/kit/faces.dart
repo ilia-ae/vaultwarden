@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
+import 'motion.dart';
 
 // ───────────────────────────── §5.23 status face ─────────────────────────────
 
@@ -24,6 +25,8 @@ class StatusFace extends StatelessWidget {
     this.footnote,
     this.action,
     this.measure = DsNavSize.faceMeasure,
+    this.pulse = false,
+    this.steps = const [],
   });
 
   /// A 48 pt `SignalTile` or `GlyphTile`.
@@ -45,6 +48,14 @@ class StatusFace extends StatelessWidget {
   /// gives it the zone's width (B51: one line).
   final double measure;
 
+  /// The listening pulse around the tile (§13 A10): only while the app is
+  /// really listening (not offline).
+  final bool pulse;
+
+  /// Numbered how-to lines under the copy (the spread's right page when
+  /// nothing waits, §13 A10).
+  final List<String> steps;
+
   @override
   Widget build(BuildContext context) {
     final ds = Ds.of(context);
@@ -53,7 +64,11 @@ class StatusFace extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(child: tile),
+        ExcludeSemantics(
+          child: pulse
+              ? PulseRings(size: DsNavSize.faceTile, child: tile)
+              : tile,
+        ),
         const SizedBox(height: 12),
         Semantics(
           header: true,
@@ -71,8 +86,65 @@ class StatusFace extends StatelessWidget {
           const SizedBox(height: 8),
           Text(footnote!, style: ds.text.footnote.copyWith(color: c.label2)),
         ],
+        if (steps.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: DsNavSize.faceStepsMeasure),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, step) in steps.indexed) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  FadeUpOnce(
+                    delay: DsMotion.stagger * (3 + 2 * i),
+                    child: _Step(number: i + 1, text: step),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
         if (action != null) ...[const SizedBox(height: 24), action!],
       ],
+    );
+  }
+}
+
+/// One numbered how-to line: a 24 pt `control` disc with the numeral, then
+/// `subhead` in `label`.
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.text});
+
+  final int number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return Semantics(
+      label: '$number. $text',
+      excludeSemantics: true,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: DsNavSize.stepDisc,
+          height: DsNavSize.stepDisc,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: c.control, shape: BoxShape.circle),
+          child: Text('$number',
+              textScaler: TextScaler.noScaling,
+              style: ds.text.footnoteStrong.copyWith(color: c.label2)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(text, style: ds.text.subhead.copyWith(color: c.label)),
+          ),
+        ),
+      ]),
     );
   }
 }

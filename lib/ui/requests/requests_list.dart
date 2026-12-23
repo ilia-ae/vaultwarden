@@ -15,6 +15,7 @@ import '../../providers/verify_state.dart';
 import '../../theme/ds.dart';
 import '../kit/controls.dart';
 import '../kit/faces.dart';
+import '../kit/motion.dart';
 import '../kit/rows.dart';
 import '../kit/signal.dart';
 import '../kit/surface.dart';
@@ -62,6 +63,9 @@ class RequestsList extends ConsumerStatefulWidget {
     this.showWaiting = true,
     this.showAnswered = true,
     this.emptyFace = true,
+    this.emptyBody = true,
+    this.emptyPulse = true,
+    this.onBodyTop,
     this.controller,
   });
 
@@ -81,6 +85,19 @@ class RequestsList extends ConsumerStatefulWidget {
   /// Show the all-clear status face when nothing waits (compact, spread
   /// left page); Stand shows it in the top half instead.
   final bool emptyFace;
+
+  /// The face's "Start “Log in with device” …" line; the spread leaves it
+  /// to its right page, which says how (§13 A10).
+  final bool emptyBody;
+
+  /// The listening pulse on the face (not on the spread's left page: its
+  /// right page carries it).
+  final bool emptyPulse;
+
+  /// Where the first block under the header starts, from the top of the
+  /// list (unscrolled): the spread's right page puts its face on the same
+  /// line (§13 A10).
+  final ValueChanged<double>? onBodyTop;
   final ScrollController? controller;
 
   @override
@@ -99,6 +116,27 @@ class _RequestsListState extends ConsumerState<RequestsList> {
   ScrollController? _own;
   ScrollController get _scroll =>
       widget.controller ?? (_own ??= ScrollController());
+
+  /// The first block under the header ([RequestsList.onBodyTop]).
+  final _bodyKey = GlobalKey(debugLabel: 'requests_body_top');
+  double? _bodyTop;
+
+  void _reportBodyTop() {
+    final report = widget.onBodyTop;
+    if (report == null || !mounted) return;
+    final box = _bodyKey.currentContext?.findRenderObject();
+    final list = context.findRenderObject();
+    if (box is! RenderBox || list is! RenderBox) return;
+    if (!box.attached || !list.attached || !box.hasSize) return;
+    final scrolled = _scroll.hasClients && _scroll.positions.length == 1
+        ? _scroll.offset
+        : 0.0;
+    final y = box.localToGlobal(Offset.zero, ancestor: list).dy + scrolled;
+    if (_bodyTop == null || (y - _bodyTop!).abs() > 0.5) {
+      _bodyTop = y;
+      report(y);
+    }
+  }
 
   bool get _scrolled =>
       _scroll.hasClients && _scroll.positions.length == 1 && _scroll.offset > 0;
@@ -169,8 +207,9 @@ class _RequestsListState extends ConsumerState<RequestsList> {
 
   @override
   Widget build(BuildContext context) =>
-      // Countdowns and the "12 s ago" line move with time.
-      SecondTick(builder: _build);
+      // Countdowns and the "12 s ago" line move with time. The blocks fade
+      // up one after another when the list appears (§13 A10).
+      EntranceScope(child: SecondTick(builder: _build));
 
   Widget _build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
@@ -272,13 +311,12 @@ class _RequestsListState extends ConsumerState<RequestsList> {
                 Row(children: [
                   if (watchState == WatchState.checking)
                     const DsSpinner(size: 14)
+                  else if (watchState == WatchState.offline)
+                    Glyph(AppGlyph.wifiSlash, size: 14, color: watchColor)
                   else
-                    Glyph(
-                        watchState == WatchState.offline
-                            ? AppGlyph.wifiSlash
-                            : AppGlyph.radiowaves,
-                        size: 14,
-                        color: watchColor),
+                    LiveGlyph(
+                        child: Glyph(AppGlyph.radiowaves,
+                            size: 14, color: watchColor)),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(watchLine,
@@ -312,6 +350,7 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       case RequestsHeaderStyle.none:
         break;
     }
+    final afterHeader = children.length;
 
     // ── Demo: a fresh incoming request on demand (RD-29a; never in store
     // screenshots) ──
@@ -412,10 +451,11 @@ class _RequestsListState extends ConsumerState<RequestsList> {
         child: StatusFace(
           tile: const SignalTile(SignalKind.neutral, size: 48),
           title: l.reqEmptyTitle,
-          subtitle: l.reqEmptyBody,
+          subtitle: widget.emptyBody ? l.reqEmptyBody : null,
           footnote: week.isEmpty
               ? null
               : l.reqWeekly(week.approved, week.denied, week.expired),
+          pulse: widget.emptyPulse && watchState == WatchState.listening,
         ),
       ));
     }
@@ -471,10 +511,32 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       }
     }
 
+    // Every block in its slot of the entrance; the first block under the
+    // header is measured outside its fade-up, so the rise never shows in
+    // [RequestsList.onBodyTop].
+    var probed = widget.onBodyTop == null;
+    var slot = 0;
+    final blocks = <Widget>[
+      for (final (i, w) in children.indexed)
+        if (w is SizedBox && w.child == null)
+          w
+        else
+          () {
+            Widget b = EntranceItem(index: slot++, child: w);
+            if (!probed && i >= afterHeader) {
+              probed = true;
+              b = KeyedSubtree(key: _bodyKey, child: b);
+            }
+            return b;
+          }(),
+    ];
+    if (widget.onBodyTop != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reportBodyTop());
+    }
     final list = ListView(
       controller: _scroll,
       padding: widget.padding,
-      children: children,
+      children: blocks,
     );
     if (_held.isEmpty) return list;
     return Stack(children: [

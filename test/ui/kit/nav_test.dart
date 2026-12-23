@@ -116,11 +116,13 @@ void main() {
       final r = t.getRect(find.byType(PhoneTabBar));
       expect(r.size, const Size(360, 62));
       final items = lozenges(t, find.byType(PhoneTabBar), Colors.transparent)
-        ..addAll(lozenges(t, find.byType(PhoneTabBar), ds.glass.lozenge));
-      items.sort((a, b) => a.left.compareTo(b.left));
+        ..sort((a, b) => a.left.compareTo(b.left));
       expect(items.map((i) => i.size).toSet(), {const Size(116, 54)});
       expect(items.map((i) => i.left - r.left).toList(), [4, 122, 240]);
       expect(items.first.top - r.top, 4);
+      // One lozenge for the bar (§13 A10: it slides), on the selected item.
+      expect(lozenges(t, find.byType(PhoneTabBar), ds.glass.lozenge),
+          [items.first]);
     });
 
     testWidgets('selected: lozenge, filled symbol 24, tint label', (t) async {
@@ -301,14 +303,13 @@ void main() {
           host(StripTabs(tabs: tabs, selected: 0, onSelect: picked.add)));
       final r = t.getRect(find.byType(StripTabs));
       expect(r.size, const Size(52, 148));
-      final items = [
-        ...lozenges(t, find.byType(StripTabs), ds.glass.lozenge),
-        ...lozenges(t, find.byType(StripTabs), Colors.transparent),
-      ]..sort((a, b) => a.top.compareTo(b.top));
+      final items = lozenges(t, find.byType(StripTabs), Colors.transparent)
+        ..sort((a, b) => a.top.compareTo(b.top));
       expect(items.map((i) => i.size).toSet(), {const Size(44, 44)});
       expect(items.map((i) => i.top - r.top).toList(), [4, 52, 100]);
       expect(items.first.left - r.left, 4);
       final sel = lozenges(t, find.byType(StripTabs), ds.glass.lozenge).single;
+      expect(sel, items.first, reason: 'the sliding lozenge on item 0');
       final box = t.widget<DecoratedBox>(find.byWidgetPredicate((w) =>
           w is DecoratedBox &&
           w.decoration is BoxDecoration &&

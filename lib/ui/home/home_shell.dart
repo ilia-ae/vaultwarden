@@ -28,6 +28,7 @@ import '../frame.dart';
 import '../haptics.dart';
 import '../kit/controls.dart';
 import '../kit/faces.dart';
+import '../kit/motion.dart';
 import '../kit/nav.dart';
 import '../kit/overlays.dart';
 import '../kit/signal.dart';
@@ -71,6 +72,10 @@ class _HomeShellState extends ConsumerState<HomeShell>
   /// (§8.2: state lives above the layout switch).
   final _requestsScroll = KeptScrollController();
   final _historyScroll = KeptScrollController();
+
+  /// Spread: where the left page's first block under its header starts;
+  /// the right page's status face starts on the same line (§13 A10).
+  final _spreadBodyTop = ValueNotifier<double?>(null);
 
   /// §3.8 unfold: the left page slides 24 pt out of the seam and fades in.
   late final AnimationController _unfold =
@@ -123,6 +128,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
     _decisions.dispose();
     _inputs.dispose();
     _unfold.dispose();
+    _spreadBodyTop.dispose();
     _requestsScroll.dispose();
     _historyScroll.dispose();
     if (_pinSecureHeld) unawaited(_privacy.setSecureScreen(false));
@@ -489,11 +495,17 @@ class _HomeShellState extends ConsumerState<HomeShell>
       };
 
   Widget _requestsList(FrameGeometry g, {RequestsHeaderStyle header = RequestsHeaderStyle.status,
-      String? selected, EdgeInsets? padding, bool emptyFace = true}) =>
+      String? selected, EdgeInsets? padding, bool emptyFace = true,
+      bool spread = false}) =>
       RequestsList(
         header: header,
         selectedId: selected,
         emptyFace: emptyFace,
+        // The spread's right page says how and carries the pulse; the left
+        // face only says the list is empty (§13 A10).
+        emptyBody: !spread,
+        emptyPulse: !spread,
+        onBodyTop: spread ? (y) => _spreadBodyTop.value = y : null,
         controller: _requestsScroll,
         padding: padding ?? const EdgeInsets.fromLTRB(16, 8, 16, 24),
         onOpen: _openRequest,
@@ -660,10 +672,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,
-                  child: AnimatedSwitcher(
-                    duration: _reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap,
-                    child: KeyedSubtree(key: ValueKey(top), child: content),
-                  ),
+                  child: _swap(context, top, content),
                 ),
               ),
             ]),
@@ -781,10 +790,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
             removeBottom: true,
             removeRight: true,
             removeLeft: true,
-            child: AnimatedSwitcher(
-              duration: _reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap,
-              child: KeyedSubtree(key: ValueKey(top), child: content),
-            ),
+            child: _swap(context, top, content),
           ),
         ),
         // The strip: same surface as the page it serves (§4.2).
@@ -850,6 +856,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final strip = g.strip!;
     final pad = MediaQuery.paddingOf(context);
     final bottom = g.size.height - pad.bottom;
+    // The pages start under a status bar across the top (iPad, wide
+    // windows); the Duo's inner display draws it in the strip (top 0).
+    final pageTop = pad.top;
     final stack = nav.stack;
     final top = nav.top;
     final listPage = stack.lastWhere((p) => p.isList, orElse: () => stack.first);
@@ -875,7 +884,8 @@ class _HomeShellState extends ConsumerState<HomeShell>
           color: c.ground,
           child: Stack(children: [
             Positioned.fromRect(
-              rect: Rect.fromLTRB(g.content.left, 0, g.content.right, bottom),
+              rect: Rect.fromLTRB(
+                  g.content.left, pageTop, g.content.right, bottom),
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: true,
@@ -919,7 +929,11 @@ class _HomeShellState extends ConsumerState<HomeShell>
               : _face(rp, const SignalTile(SignalKind.time, size: 48), l.histChooseTitle, null);
         } else {
           leftPage = _requestsList(g,
-              header: RequestsHeaderStyle.titled, selected: selected, padding: lp);
+              header: RequestsHeaderStyle.titled,
+              selected: selected,
+              padding: lp,
+              spread: true);
+          final listening = !ref.watch(requestsWatchProvider).offline;
           final pending = ref.watch(answerableRequestsProvider);
           rightPage = detail is VerifyPage
               ? VerifyView(
@@ -929,17 +943,31 @@ class _HomeShellState extends ConsumerState<HomeShell>
                   contentPadding: rp,
                   dockBottom: 8,
                 )
-              : pending.length >= 2
-                  ? _face(rp, const SignalTile(SignalKind.pace, size: 48),
-                      l.reqChooseTitle, l.reqChooseBody(pending.length))
-                  // One waiting and none chosen: say so, as the Stand
-                  // does; never "Listening" beside a waiting row, and
-                  // never opened by itself (RD-49).
-                  : pending.length == 1
-                      ? _face(rp, const SignalTile(SignalKind.caution, size: 48),
-                          l.reqChooseTitle, null)
-                      : _face(rp, const SignalTile(SignalKind.neutral, size: 48),
-                          l.reqListeningTitle, l.reqEmptyBody);
+              // The faces start on the line of the left page's first block
+              // under its header (§13 A10: both pages read level).
+              : ValueListenableBuilder<double?>(
+                  valueListenable: _spreadBodyTop,
+                  builder: (context, top, _) => pending.length >= 2
+                      ? _face(rp, const SignalTile(SignalKind.pace, size: 48),
+                          l.reqChooseTitle, l.reqChooseBody(pending.length),
+                          top: top)
+                      // One waiting and none chosen: say so, as the Stand
+                      // does; never "Listening" beside a waiting row, and
+                      // never opened by itself (RD-49).
+                      : pending.length == 1
+                          ? _face(rp,
+                              const SignalTile(SignalKind.caution, size: 48),
+                              l.reqChooseTitle, null,
+                              top: top)
+                          // Nothing waits: the left page says so; this one
+                          // listens and says how (§13 A10).
+                          : _face(rp,
+                              const SignalTile(SignalKind.neutral, size: 48),
+                              l.reqListeningTitle, null,
+                              top: top,
+                              pulse: listening,
+                              steps: [l.reqStep1, l.reqStep2, l.reqStep3]),
+                );
         }
       case HomeTab.settings:
         final subs = stack.whereType<SettingsSubPage>().toList();
@@ -978,7 +1006,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
           child: ColoredBox(color: c.ground),
         ),
         Positioned.fromRect(
-          rect: Rect.fromLTRB(left.left, 0, fold.left, bottom),
+          rect: Rect.fromLTRB(left.left, pageTop, fold.left, bottom),
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
@@ -1007,17 +1035,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
           ),
         ),
         Positioned.fromRect(
-          rect: Rect.fromLTRB(right.left, 0, right.right, bottom),
+          rect: Rect.fromLTRB(right.left, pageTop, right.right, bottom),
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
             removeBottom: true,
             removeLeft: true,
             removeRight: true,
-            child: AnimatedSwitcher(
-              duration: _reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap,
-              child: KeyedSubtree(key: ValueKey(detail ?? nav.tab), child: rightPage),
-            ),
+            child: _swap(context, detail ?? nav.tab, rightPage),
           ),
         ),
         Positioned.fromRect(rect: strip, child: _spreadStrip(l, nav, pad.bottom, c.page)),
@@ -1072,16 +1097,38 @@ class _HomeShellState extends ConsumerState<HomeShell>
 
   /// A status face on a page (§5.23): leading, in the upper third; it
   /// scrolls when large text outgrows the page.
-  Widget _face(EdgeInsets pad, Widget tile, String title, String? body) =>
+  Widget _face(EdgeInsets pad, Widget tile, String title, String? body,
+          {double? top, bool pulse = false, List<String> steps = const []}) =>
       SizedBox.expand(
         child: SingleChildScrollView(
-          padding: pad.copyWith(top: 96, bottom: 24),
+          padding: pad.copyWith(top: top ?? 96, bottom: 24),
           child: Align(
             alignment: AlignmentDirectional.topStart,
-            child: StatusFace(tile: tile, title: title, subtitle: body),
+            child: StatusFace(
+                tile: tile,
+                title: title,
+                subtitle: body,
+                pulse: pulse,
+                steps: steps),
           ),
         ),
       );
+
+  /// A page swap (compact pages, the spread's right page, Stand's read
+  /// zone): fade through (§13 A10); the §3.8 cross-fade under Reduce
+  /// Motion.
+  Widget _swap(BuildContext context, Object id, Widget child) {
+    final key = ValueKey(id);
+    final on = Motion.on(context);
+    return AnimatedSwitcher(
+      duration: on
+          ? DsMotion.paneThrough
+          : (_reduce(context) ? DsMotion.reducedFade : DsMotion.paneSwap),
+      transitionBuilder:
+          on ? fadeThrough(key) : AnimatedSwitcher.defaultTransitionBuilder,
+      child: KeyedSubtree(key: key, child: child),
+    );
+  }
 
   // ── Duo inner portrait: Stand / Desk (INP, DESK) ──
 
@@ -1436,9 +1483,10 @@ class _StandAllClear extends ConsumerWidget {
     final watchLine = Row(children: [
       if (checking)
         const DsSpinner(size: 14)
+      else if (watch.offline)
+        Glyph(AppGlyph.wifiSlash, size: 14, color: tone)
       else
-        Glyph(watch.offline ? AppGlyph.wifiSlash : AppGlyph.radiowaves,
-            size: 14, color: tone),
+        LiveGlyph(child: Glyph(AppGlyph.radiowaves, size: 14, color: tone)),
       const SizedBox(width: 6),
       // One line: a long host is cut, never pushed into the weekly line.
       Expanded(
@@ -1469,6 +1517,7 @@ class _StandAllClear extends ConsumerWidget {
           title: l.reqEmptyTitle,
           subtitle: l.reqEmptyBody,
           measure: double.infinity,
+          pulse: !watch.offline && !checking,
         ),
         if (roomy || weekly == null) ...[
           watchLine,

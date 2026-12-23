@@ -385,6 +385,66 @@ abstract final class DsMotion {
 
   /// Skeleton blur under the lock veil (CSS 12 px ≈ sigma 6).
   static const double veilBlurSigma = 6;
+
+  // ── Decorative motion (§13 A10; lib/ui/kit/motion.dart). Never moves a
+  // control under the finger and always ends before the 500 ms arming
+  // sweep does on Verify. ──
+
+  /// One block's fade-up on entrance.
+  static const Duration enter = Duration(milliseconds: 240);
+
+  /// The step between blocks of a staggered entrance.
+  static const Duration stagger = Duration(milliseconds: 30);
+
+  /// Blocks past this index enter together (long lists).
+  static const int staggerCap = 8;
+
+  /// How far a block rises while it fades in.
+  static const double enterRise = 10;
+
+  /// The listening pulse: one ring's travel; two rings, half a period
+  /// apart.
+  static const Duration pulse = Duration(milliseconds: 2800);
+
+  /// The rings run this many times when the face appears (or the app
+  /// starts listening again), then rest: the app often stays open on
+  /// Requests, Desk keeps the screen on, and a loop never ends.
+  static const int pulseCycles = 3;
+
+  /// How far a ring travels out from the tile's edge.
+  static const double pulseReach = 24;
+
+  /// The ring's starting opacity.
+  static const double pulseAlpha = 0.32;
+
+  /// Tab lozenge slide.
+  static const Duration tabSlide = Duration(milliseconds: 320);
+
+  /// Pop of a newly selected tab symbol / a changed badge / an outcome tile.
+  static const Duration pop = Duration(milliseconds: 360);
+  static const double popFrom = 0.82;
+
+  /// A page swap: fade through (opacity only, nothing moves).
+  static const Duration paneThrough = Duration(milliseconds: 260);
+
+  /// The outcome band (Approved / Denied): wash, tile pop, glyph drawn on.
+  static const Duration outcome = Duration(milliseconds: 520);
+
+  /// The masked well turning into the typed word.
+  static const Duration reveal = Duration(milliseconds: 220);
+
+  /// The "Listening" glyph breathing while the app listens: one half of
+  /// the loop, and the low point.
+  static const Duration live = Duration(milliseconds: 1400);
+  static const double liveLow = 0.4;
+
+  /// Breaths of the "Listening" glyph after it appears, then it rests at
+  /// full opacity (see [pulseCycles]).
+  static const int liveBreaths = 4;
+
+  /// A gentle overshoot for slides and pops (no bounce back).
+  static const Curve overshoot = Cubic(0.2, 1.25, 0.32, 1);
+  static const Curve enterCurve = Cubic(0.16, 1, 0.3, 1);
 }
 
 /// Everything at once, as a [ThemeExtension].

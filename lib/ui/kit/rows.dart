@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
 import 'controls.dart' show DsSpinner;
+import 'motion.dart' show LiveGlyph;
 import 'signal.dart';
 import 'surface.dart';
 
@@ -547,7 +548,8 @@ class StatusHeader extends StatelessWidget {
     final offline = state == WatchState.offline;
     final tone = offline ? c.caution : c.label2;
     final Widget lead = switch (state) {
-      WatchState.listening => Glyph(AppGlyph.radiowaves, size: 14, color: tone),
+      WatchState.listening =>
+        LiveGlyph(child: Glyph(AppGlyph.radiowaves, size: 14, color: tone)),
       WatchState.offline => Glyph(AppGlyph.wifiSlash, size: 14, color: tone),
       WatchState.checking => DsSpinner(size: 14, color: tone),
     };

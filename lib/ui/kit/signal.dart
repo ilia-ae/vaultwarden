@@ -6,17 +6,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../../theme/ds.dart';
+import 'motion.dart';
 
 /// A filled rounded square with an outline glyph (§3.2). Sizes 28 · 32 ·
 /// 36 · 48; glyph = size × 0.5, stroke 2.
 class SignalTile extends StatelessWidget {
-  const SignalTile(this.kind, {super.key, this.size = 36, this.glyph});
+  const SignalTile(this.kind,
+      {super.key, this.size = 36, this.glyph, this.glyphProgress = 1});
 
   final SignalKind kind;
   final double size;
 
   /// Overrides the kind's glyph (info banner: `info.circle` on neutral).
   final AppGlyph? glyph;
+
+  /// The glyph drawn on, 0 → 1 (an outcome arriving, §13 A10).
+  final double glyphProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +33,10 @@ class SignalTile extends StatelessWidget {
             BoxDecoration(color: t.fill, borderRadius: DsRadius.tile(size)),
         child: Center(
           child: Glyph(glyph ?? kind.glyph,
-              size: size * 0.5, color: t.glyph, strokeWidth: 2),
+              size: size * 0.5,
+              color: t.glyph,
+              strokeWidth: 2,
+              progress: glyphProgress),
         ),
       ),
     );
@@ -276,12 +284,34 @@ class SignalBand extends StatefulWidget {
 }
 
 class _SignalBandState extends State<SignalBand>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _settle = AnimationController(
     vsync: this,
     duration: DsMotion.signalSettle,
     value: 1,
   );
+
+  /// Approved / Denied arriving on an open Verify (§13 A10): the wash
+  /// floods in, the tile pops and its glyph is drawn on. Decorative: off
+  /// under Reduce Motion (the band simply changes).
+  late final AnimationController _outcome = AnimationController(
+    vsync: this,
+    duration: DsMotion.outcome,
+    value: 1,
+  );
+
+  static bool _isOutcome(BandLevel l) =>
+      l == BandLevel.approved || l == BandLevel.denied;
+
+  @override
+  void didUpdateWidget(SignalBand old) {
+    super.didUpdateWidget(old);
+    if (_isOutcome(widget.level) &&
+        !_isOutcome(old.level) &&
+        Motion.on(context)) {
+      _outcome.forward(from: 0);
+    }
+  }
 
   @override
   void initState() {
@@ -298,6 +328,7 @@ class _SignalBandState extends State<SignalBand>
   @override
   void dispose() {
     _settle.dispose();
+    _outcome.dispose();
     super.dispose();
   }
 
@@ -340,10 +371,13 @@ class _SignalBandState extends State<SignalBand>
       ],
     );
 
+    final both = Listenable.merge([_settle, _outcome]);
     Widget band = AnimatedBuilder(
-      animation: _settle,
+      animation: both,
       builder: (context, child) {
-        final t = Curves.easeOut.transform(_settle.value);
+        final t = Curves.easeOut.transform(_settle.value) *
+            Curves.easeOut.transform(
+                const Interval(0, 0.6).transform(_outcome.value));
         final bg = washed ? Color.lerp(c.page, fill, 0.22 + 0.78 * t)! : fill;
         return DecoratedBox(
           decoration: BoxDecoration(
@@ -363,11 +397,23 @@ class _SignalBandState extends State<SignalBand>
               vertical: widget.compact || widget.stand ? 8 : 12),
           child: Row(children: [
             AnimatedBuilder(
-              animation: _settle,
-              builder: (context, child) => Transform.scale(
-                  scale: 0.92 + 0.08 * Curves.easeOut.transform(_settle.value),
-                  child: child),
-              child: SignalTile(widget.level.tile, size: tileSize),
+              animation: both,
+              builder: (context, _) {
+                final o = _outcome.value;
+                final pop = DsMotion.popFrom +
+                    (1 - DsMotion.popFrom) *
+                        DsMotion.overshoot
+                            .transform(const Interval(0, 0.7).transform(o));
+                return Transform.scale(
+                  scale: (0.92 +
+                          0.08 * Curves.easeOut.transform(_settle.value)) *
+                      pop,
+                  child: SignalTile(widget.level.tile,
+                      size: tileSize,
+                      glyphProgress: Curves.easeInOut
+                          .transform(const Interval(0.25, 1).transform(o))),
+                );
+              },
             ),
             const SizedBox(width: 12),
             Expanded(child: text),

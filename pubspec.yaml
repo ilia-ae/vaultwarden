@@ -47,6 +47,10 @@ dependencies:
   sign_in_with_apple: ^8.1.0
   url_launcher: ^6.3.3
 
+  # UI motion (pure Dart, no native code, no network): staggered entrances,
+  # pops and fades, gated by Reduce Motion in lib/ui/kit/motion.dart.
+  flutter_animate: ^4.5.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -225,10 +225,15 @@ class Glyph extends StatelessWidget {
     this.strokeWidth = 1.75,
     this.filled = false,
     this.semanticLabel,
+    this.progress = 1,
   });
 
   final AppGlyph glyph;
   final double size;
+
+  /// How much of each stroke is drawn, 0 → 1 (the outcome tile draws its
+  /// check on, §13 A10); solid parts fade in with it.
+  final double progress;
 
   /// Defaults to the ambient [IconTheme] colour.
   final Color? color;
@@ -248,7 +253,7 @@ class Glyph extends StatelessWidget {
     final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
     Widget paint = CustomPaint(
       size: Size.square(size),
-      painter: _GlyphPainter(glyph, c, strokeWidth, filled),
+      painter: _GlyphPainter(glyph, c, strokeWidth, filled, progress),
     );
     if (rtl && glyph.mirrorsInRtl) {
       paint = Transform.flip(flipX: true, child: paint);
@@ -259,12 +264,14 @@ class Glyph extends StatelessWidget {
 }
 
 class _GlyphPainter extends CustomPainter {
-  _GlyphPainter(this.glyph, this.color, this.strokeWidth, this.filled);
+  _GlyphPainter(
+      this.glyph, this.color, this.strokeWidth, this.filled, this.progress);
 
   final AppGlyph glyph;
   final Color color;
   final double strokeWidth;
   final bool filled;
+  final double progress;
 
   static final Map<AppGlyph, List<Path>> _cache = {};
 
@@ -295,6 +302,11 @@ class _GlyphPainter extends CustomPainter {
       ..color = color.withValues(alpha: color.a * 0.2)
       ..isAntiAlias = true;
     final paths = _paths();
+    final p = progress.clamp(0.0, 1.0);
+    if (p < 1) {
+      solid.color = color.withValues(alpha: color.a * p);
+      wash.color = color.withValues(alpha: color.a * 0.2 * p);
+    }
     for (var i = 0; i < paths.length; i++) {
       final part = glyph._parts[i];
       if (part.fill) {
@@ -302,9 +314,18 @@ class _GlyphPainter extends CustomPainter {
         continue;
       }
       if (filled && part.fillable) canvas.drawPath(paths[i], wash);
-      canvas.drawPath(paths[i], stroke);
+      canvas.drawPath(p < 1 ? _partial(paths[i], p) : paths[i], stroke);
     }
     canvas.restore();
+  }
+
+  /// The first [p] of every contour of [path].
+  static Path _partial(Path path, double p) {
+    final out = Path();
+    for (final m in path.computeMetrics()) {
+      out.addPath(m.extractPath(0, m.length * p), Offset.zero);
+    }
+    return out;
   }
 
   @override
@@ -312,7 +333,8 @@ class _GlyphPainter extends CustomPainter {
       old.glyph != glyph ||
       old.color != color ||
       old.strokeWidth != strokeWidth ||
-      old.filled != filled;
+      old.filled != filled ||
+      old.progress != progress;
 }
 
 extension on Path {

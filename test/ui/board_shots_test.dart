@@ -1022,6 +1022,22 @@ final List<_Board> _boards = [
         _threeWaiting(tester, s);
         _shows(en.reqChooseTitle);
       }),
+  // §13 A10: nothing waits on the spread. The left page says so; the right
+  // page listens and says how, its face on the line of the left face.
+  _Board('inL-clear', spread,
+      waiting: const [],
+      state: 'Nothing more: nothing waits.',
+      check: (tester, s) {
+        _allClear(tester, s);
+        _shows(en.reqListeningTitle);
+        _shows(en.reqStep1);
+        _shows(en.reqStep3);
+        _showsNot(en.reqEmptyBody);
+        final left = tester.getRect(find.text(en.reqEmptyTitle));
+        final right = tester.getRect(find.text(en.reqListeningTitle));
+        expect(right.top, closeTo(left.top, 0.5),
+            reason: 'both pages read level (owner, 2026-12-23)');
+      }),
   _Board('inL-history-detail', spread,
       nav: _historyDetail,
       answered: _Answered.listed,
