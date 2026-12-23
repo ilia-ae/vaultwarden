@@ -1504,8 +1504,8 @@ void main() {
 
     for (final w in allWindows) {
       testWidgets(
-          '$w: reading order: band, question, wells 1–5, Device, Network, '
-          'Deny, then Approve last', (tester) async {
+          '$w: reading order: band, question, Device, Network, words 1–5, '
+          'Deny, then Approve last (§13 A11)', (tester) async {
         final handle = await _semantics(tester);
         final ui =
             await _open(tester, window: w, known: false, words: {'r1': 3});
@@ -1522,13 +1522,13 @@ void main() {
         final stops = [
           labelled('${en.bandA11yCaution}. ${en.bandNewIp}'),
           at((d) => d.identifier == 'text_verify_question', 'question'),
+          labelled('${en.verifyDevice},'),
+          labelled('${en.verifyNetwork},'),
           labelled('Word 1,'),
           labelled('Word 2,'),
           labelled('Word 3,'),
           labelled('Word 4,'),
           labelled('Word 5,'),
-          labelled('${en.verifyDevice},'),
-          labelled('${en.verifyNetwork},'),
           labelled(en.dockDeny),
           labelled(en.dockApprove),
         ];
@@ -1536,13 +1536,13 @@ void main() {
             reason: 'reading order of the pane');
         // R2: Approve is never first; nothing follows it in the pane.
         expect(order.lastIndexWhere((d) => d.label.isNotEmpty), stops.last);
-        // On compact frames and the spread the field sits between the
-        // wells and the evidence.
+        // On compact frames and the spread the field follows the words,
+        // before Deny.
         if (!_isStacked(w)) {
           final field = order.indexWhere((d) =>
               d.label.startsWith(en.verifyFieldPlaceholder(3)) &&
               d.identifier != 'verify_pane');
-          expect(field, inExclusiveRange(stops[6], stops[7]));
+          expect(field, inExclusiveRange(stops[8], stops[9]));
         }
         handle.dispose();
         await finish(tester, ui);

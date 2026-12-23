@@ -27,7 +27,12 @@ class StatusFace extends StatelessWidget {
     this.measure = DsNavSize.faceMeasure,
     this.pulse = false,
     this.steps = const [],
+    this.status,
   });
+
+  /// The watch line under the copy (the spread's left page when nothing
+  /// waits: the account, then this, then "Check now", §13 A11).
+  final Widget? status;
 
   /// A 48 pt `SignalTile` or `GlyphTile`.
   final Widget tile;
@@ -82,6 +87,7 @@ class StatusFace extends StatelessWidget {
                 style: ds.text.subhead.copyWith(color: c.label2)),
           ),
         ],
+        if (status != null) ...[const SizedBox(height: 6), status!],
         if (footnote != null) ...[
           const SizedBox(height: 8),
           Text(footnote!, style: ds.text.footnote.copyWith(color: c.label2)),
@@ -106,7 +112,10 @@ class StatusFace extends StatelessWidget {
             ),
           ),
         ],
-        if (action != null) ...[const SizedBox(height: 24), action!],
+        if (action != null) ...[
+          SizedBox(height: status != null ? 16 : 24),
+          action!,
+        ],
       ],
     );
   }

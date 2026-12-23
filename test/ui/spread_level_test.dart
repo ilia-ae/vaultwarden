@@ -1,6 +1,6 @@
 // The spread's two pages read level and do not repeat each other
-// (DESIGN.md §13 A10; owner, 2026-12-23: "лево и право форма тексты не на
-// одном уровне").
+// (DESIGN.md §13 A10, A11; owner, 2026-12-23: "лево и право форма тексты не
+// на одном уровне", "положить это под No sign-in requests").
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/ui/kit/faces.dart';
@@ -17,22 +17,38 @@ Rect _tileOf(WidgetTester t, String title) {
 
 void main() {
   for (final scale in [1.0, 1.3]) {
-    testWidgets('nothing waits (text ×$scale): the faces are level, the left '
-        'says the list is empty, the right listens and says how', (t) async {
+    testWidgets('nothing waits (text ×$scale): the faces are level; the left '
+        'says the list is empty with the account, the watch line and Check '
+        'now under it; the right says how (§13 A11)', (t) async {
       final ui = await pumpShell(t,
           window: spread, requests: const [], textScale: scale);
       await t.pump(const Duration(milliseconds: 100));
       final left = t.getRect(find.text(en.reqEmptyTitle));
-      final right = t.getRect(find.text(en.reqListeningTitle));
+      final right = t.getRect(find.text(en.reqHowTitle));
       expect(left.center.dx, lessThan(right.center.dx));
       expect(right.top, closeTo(left.top, 0.5));
-      expect(_tileOf(t, en.reqListeningTitle).top,
+      expect(_tileOf(t, en.reqHowTitle).top,
           closeTo(_tileOf(t, en.reqEmptyTitle).top, 0.5));
       // Said once, not on both pages.
       expect(find.text(en.reqEmptyBody), findsNothing);
+      expect(find.text(en.reqListeningTitle), findsNothing);
       for (final step in [en.reqStep1, en.reqStep2, en.reqStep3]) {
         expect(find.text(step), findsOneWidget);
       }
+      // Under "No sign-in requests": the account, the watch line, then the
+      // Check now capsule; the header above is the title alone.
+      final face = find.ancestor(
+          of: find.text(en.reqEmptyTitle), matching: find.byType(StatusFace));
+      final account = t.getRect(find.descendant(
+          of: face, matching: find.textContaining('vault.example.com')));
+      final watch = t.getRect(find.descendant(
+          of: face, matching: find.textContaining('checked')));
+      final check = t.getRect(
+          find.descendant(of: face, matching: find.text(en.reqCheckNow)));
+      expect(account.top, greaterThanOrEqualTo(left.bottom));
+      expect(watch.top, greaterThanOrEqualTo(account.bottom));
+      expect(check.top, greaterThan(watch.bottom));
+      expect(find.text(en.reqCheckNow), findsOneWidget);
       await finish(t, ui);
     });
   }

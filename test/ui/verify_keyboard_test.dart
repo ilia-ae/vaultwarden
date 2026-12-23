@@ -347,44 +347,45 @@ void main() {
   group(
       '§5.9 in portrait: the cover and the iPhone keep the dock under the '
       'field', () {
-    // As before the change, with the test font (its label wraps to two
-    // lines, so the numbers are below DESIGN's B27 ones).
+    // With the test font (its label wraps to two lines, so the numbers are
+    // below DESIGN's B27 ones); the signal card and the plate of §13 A11.
     final cases = [
       (
         w: cover,
         kb: 260.0,
         n: 1,
-        field: const Rect.fromLTRB(16, 240, 359, 288),
-        approve: const Rect.fromLTRB(193.5, 300, 359, 350),
+        field: const Rect.fromLTRB(16, 214.5, 359, 262.5),
+        approve: const Rect.fromLTRB(193.5, 274.5, 359, 324.5),
       ),
       (
         w: cover,
         kb: 260.0,
         n: 2,
-        field: const Rect.fromLTRB(16, 288, 359, 336),
-        approve: const Rect.fromLTRB(193.5, 348, 359, 398),
+        field: const Rect.fromLTRB(16, 262.5, 359, 310.5),
+        approve: const Rect.fromLTRB(193.5, 322.5, 359, 372.5),
       ),
       (
         w: phone,
         kb: 336.0,
         n: 1,
-        field: const Rect.fromLTRB(16, 342, 386, 390),
-        approve: const Rect.fromLTRB(207, 402, 386, 452),
+        field: const Rect.fromLTRB(16, 324.2, 386, 372.2),
+        approve: const Rect.fromLTRB(207, 384.2, 386, 434.2),
       ),
       (
         w: phone,
         kb: 336.0,
         n: 2,
-        field: const Rect.fromLTRB(16, 390, 386, 438),
-        approve: const Rect.fromLTRB(207, 450, 386, 500),
+        field: const Rect.fromLTRB(16, 372.2, 386, 420.2),
+        approve: const Rect.fromLTRB(207, 432.2, 386, 482.2),
       ),
     ];
     for (final c in cases) {
       testWidgets('${c.w}, ${c.n} waiting: unchanged, the pace strip stays',
           (tester) async {
         final ui = await _typing(tester, c.w, c.kb, n: c.n);
-        expect(tester.getRect(_field), c.field);
-        expect(_rect(tester, 'btn_approve'), c.approve);
+        expect(tester.getRect(_field), rectMoreOrLessEquals(c.field, epsilon: 0.1));
+        expect(_rect(tester, 'btn_approve'),
+            rectMoreOrLessEquals(c.approve, epsilon: 0.1));
         expect(
             find.byType(PaceStrip), c.n >= 2 ? findsOneWidget : findsNothing);
         _expectAboveKeyboard(tester, c.w.size.height - c.kb);

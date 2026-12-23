@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import '../../theme/ds.dart';
 import '../../theme/ds_nav.dart';
 import 'controls.dart' show DsSpinner;
-import 'motion.dart' show LiveGlyph;
+import 'motion.dart' show LiveGlyph, SpinGlyph;
 import 'signal.dart';
 import 'surface.dart';
 
@@ -512,8 +512,116 @@ class HistoryRow extends StatelessWidget {
 /// What the Requests root's watch line says.
 enum WatchState { listening, offline, checking }
 
-/// The Requests root header (§5.13): email (middle-truncated) + DEMO pill +
-/// "Check now"; under it the watch line.
+/// The watch line (§5.13): the listening glyph (breathing), offline or a
+/// spinner, then "Listening · checked 12 s ago" in `footnote`.
+class WatchLine extends StatelessWidget {
+  const WatchLine({
+    super.key,
+    required this.text,
+    this.state = WatchState.listening,
+    this.maxLines,
+  });
+
+  final String text;
+  final WatchState state;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    final tone = state == WatchState.offline ? c.caution : c.label2;
+    final Widget lead = switch (state) {
+      WatchState.listening =>
+        LiveGlyph(child: Glyph(AppGlyph.radiowaves, size: 14, color: tone)),
+      WatchState.offline => Glyph(AppGlyph.wifiSlash, size: 14, color: tone),
+      WatchState.checking => DsSpinner(size: 14, color: tone),
+    };
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 18),
+      child: Row(children: [
+        lead,
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(text,
+              maxLines: maxLines,
+              overflow: maxLines == null ? null : TextOverflow.ellipsis,
+              style: ds.text.footnote.copyWith(color: tone)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// "Check now" / "Try again" (§13 A11): a `selectWash` capsule, 32 tall
+/// inside a 44 pt hit, `tint` label after a clockwise arrow that turns
+/// while a check runs.
+class CheckNowButton extends StatelessWidget {
+  const CheckNowButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.checking = false,
+    this.identifier,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// A check is running: the arrow turns.
+  final bool checking;
+  final String? identifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    // Pressable lays the 44 pt hit out around the capsule (§13 A3): give
+    // it the room (the header's line 1 is 44 tall).
+    return Semantics(
+      container: true,
+      identifier: identifier,
+      child: Opacity(
+        opacity: onPressed == null ? Ds.disabledOpacity : 1,
+        child: Pressable(
+          onTap: onPressed,
+          color: c.selectWash,
+          pressedColor: c.controlPressed,
+          borderRadius: DsRadius.capsule(DsSize.checkNow),
+          semanticLabel: label,
+          excludeChildSemantics: true,
+          child: ConstrainedBox(
+            // Taller with larger text, never cut.
+            constraints: const BoxConstraints(minHeight: DsSize.checkNow),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 12, 4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                SpinGlyph(
+                  spinning: checking,
+                  child: Glyph(AppGlyph.arrowClockwise,
+                      size: 15, color: c.tint, strokeWidth: 2),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label,
+                        maxLines: 1,
+                        style: ds.text.subheadStrong.copyWith(color: c.tint)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Requests root header (§5.13, §13 A11): email (middle-truncated) +
+/// DEMO pill, the watch line under it, and the "Check now" capsule at the
+/// trailing end, centred on the two lines.
 class StatusHeader extends StatelessWidget {
   const StatusHeader({
     super.key,
@@ -545,24 +653,24 @@ class StatusHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final ds = Ds.of(context);
     final c = ds.colors;
-    final offline = state == WatchState.offline;
-    final tone = offline ? c.caution : c.label2;
-    final Widget lead = switch (state) {
-      WatchState.listening =>
-        LiveGlyph(child: Glyph(AppGlyph.radiowaves, size: 14, color: tone)),
-      WatchState.offline => Glyph(AppGlyph.wifiSlash, size: 14, color: tone),
-      WatchState.checking => DsSpinner(size: 14, color: tone),
-    };
-    // Line 1 is 22 tall (more with larger text: the headline is its
-    // tallest part).
-    final line1 = math.max(22.0, MediaQuery.textScalerOf(context).scale(22));
-    final actionText = Text(actionLabel,
-        maxLines: 1, style: ds.text.subhead.copyWith(color: c.tint));
-    // The text button's 44 pt hit runs down over the watch line's trailing
-    // end (mockup: margin −11), so it is laid over the whole header; line
-    // 1 keeps an invisible copy of the label to make room for it.
-    return Stack(children: [
-      Column(
+    // Line 1: the email (and DEMO) with the capsule at its end, centred on
+    // it; line 2: the watch line, the header's whole width. Larger text in
+    // a narrow column: the capsule takes its own line under the watch line.
+    final scaler = MediaQuery.textScalerOf(context);
+    final large = scaler.scale(17) > 17 * 1.35;
+    final button = CheckNowButton(
+      label: actionLabel,
+      onPressed: onAction,
+      checking: state == WatchState.checking,
+      identifier: actionIdentifier,
+    );
+    return LayoutBuilder(builder: (context, outer) {
+      final width = outer.maxWidth;
+      // Only a narrow column moves it (a phone on its side keeps it inline:
+      // the list keeps its rows in view).
+      final big = large && width < 480;
+      final line1 = math.max(big ? 22.0 : DsSize.hit, scaler.scale(22));
+      return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -594,63 +702,25 @@ class StatusHeader extends StatelessWidget {
                   ]),
                 ),
               ),
-              const SizedBox(width: 8),
-              Visibility(
-                visible: false,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: actionText,
-              ),
+              if (!big) ...[
+                const SizedBox(width: 12),
+                // The email keeps at least half of the line.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width / 2),
+                  child: button,
+                ),
+              ],
             ]),
           ),
           const SizedBox(height: 4),
-          ConstrainedBox(
-            // With the 4 pt gap, the header is at least the 44 pt hit.
-            constraints: const BoxConstraints(minHeight: 18),
-            child: Row(children: [
-              lead,
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(watchLine,
-                    style: ds.text.footnote.copyWith(color: tone)),
-              ),
-            ]),
-          ),
+          WatchLine(text: watchLine, state: state),
+          if (big) ...[
+            const SizedBox(height: 8),
+            Align(alignment: AlignmentDirectional.centerStart, child: button),
+          ],
         ],
-      ),
-      PositionedDirectional(
-        top: 0,
-        bottom: 0,
-        end: 0,
-        child: Semantics(
-          container: true,
-          identifier: actionIdentifier,
-          child: Pressable(
-            onTap: onAction,
-            semanticLabel: actionLabel,
-            excludeChildSemantics: true,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 8),
-              child: Align(
-                alignment: AlignmentDirectional.topEnd,
-                widthFactor: 1,
-                child: SizedBox(
-                  height: line1,
-                  child: Center(
-                    widthFactor: 1,
-                    child: Opacity(
-                      opacity: onAction == null ? Ds.disabledOpacity : 1,
-                      child: actionText,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ]);
+      );
+    });
   }
 }
 

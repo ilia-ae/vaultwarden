@@ -1060,6 +1060,7 @@
   "reqStep1": "On the other device, choose “Log in with device”.",
   "reqStep2": "The request shows up here within seconds.",
   "reqStep3": "Compare the words on both screens, then decide.",
+  "reqHowTitle": "How it works",
   "reqAlsoWaiting": "Also waiting · {count}",
   "@reqAlsoWaiting": {"placeholders": {"count": {"type": "int"}}},
   "reqLoadFailed": "Couldn’t load requests",

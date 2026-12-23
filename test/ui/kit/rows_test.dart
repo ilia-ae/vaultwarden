@@ -347,26 +347,39 @@ void main() {
       final pill = t.getRect(find.text('DEMO'));
       final email = t.getRect(find.byType(MiddleEllipsisText));
       expect(pill.left - email.right, greaterThanOrEqualTo(8));
-      // The visible label sits in the button; line 1 keeps a hidden copy.
+      // §13 A11: "Check now" is a 32 tall `selectWash` capsule at the end
+      // of line 1, centred on it, with a 44 pt hit.
       final label = find.descendant(
           of: find.byType(Pressable), matching: find.text('Check now'));
       expect(t.widget<Text>(label).style!.color, dark.tint);
-      expect(
-          t.getRect(label).top - t.getRect(find.byType(StatusHeader)).top, 1);
-      expect(
-          t.getRect(label).right, t.getRect(find.byType(StatusHeader)).right);
-      // 44 hit: a tap 18 pt below the label's centre still lands.
-      final c = t.getCenter(label);
-      await t.tapAt(c + const Offset(0, 18));
+      final header = t.getRect(find.byType(StatusHeader));
+      final capsule = t.getRect(find.byType(CheckNowButton));
+      // The capsule's own box is its 44 hit, the 32 fill centred in it.
+      expect(capsule.height, DsSize.hit);
+      expect(t.getSize(find.descendant(
+              of: find.byType(CheckNowButton),
+              matching: find.byType(DecoratedBox)).first).height,
+          DsSize.checkNow);
+      expect(capsule.right, header.right);
+      expect(capsule.center.dy - header.top, DsSize.hit / 2);
+      expect(capsule.center.dy, closeTo(email.center.dy, 1));
+      // 44 hit: a tap 20 pt below the capsule's centre (4 below its fill)
+      // still lands.
+      await t.tapAt(capsule.center + const Offset(0, 20));
       expect(taps, 1);
-      final glyph = t.widget<Glyph>(find.byType(Glyph));
-      expect(glyph.glyph, AppGlyph.radiowaves);
+      final glyph = t.widget<Glyph>(find.byWidgetPredicate(
+          (w) => w is Glyph && w.glyph == AppGlyph.radiowaves));
       expect(glyph.size, 14);
       expect(glyph.color, dark.label2);
       expect(
           t.getRect(find.text('Listening · vault.example.com · 12 s ago')).top -
-              t.getRect(find.byType(StatusHeader)).top,
-          26);
+              header.top,
+          DsSize.hit + 4);
+      // The arrow in the capsule.
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is Glyph && w.glyph == AppGlyph.arrowClockwise),
+          findsOneWidget);
     });
 
     testWidgets('offline: wifi.slash and the line in caution', (t) async {
@@ -376,14 +389,32 @@ void main() {
         watchLine: 'Offline · last checked 2 min ago',
         actionLabel: 'Try again',
       )));
-      final glyph = t.widget<Glyph>(find.byType(Glyph));
-      expect(glyph.glyph, AppGlyph.wifiSlash);
+      final glyph = t.widget<Glyph>(find.byWidgetPredicate(
+          (w) => w is Glyph && w.glyph == AppGlyph.wifiSlash));
       expect(glyph.color, dark.caution);
       expect(textColor(t, 'Offline · last checked 2 min ago'), dark.caution);
       expect(
           find.descendant(
               of: find.byType(Pressable), matching: find.text('Try again')),
           findsOneWidget);
+    });
+
+    testWidgets('large text: the capsule takes its own line, nothing overflows',
+        (t) async {
+      await t.pumpWidget(host(
+        const StatusHeader(
+          email: 'alex@example.com',
+          watchLine: 'Listening · vault.example.com · 12 s ago',
+          actionLabel: 'Check now',
+        ),
+        width: 288,
+        scale: 2,
+      ));
+      expect(t.takeException(), isNull);
+      final watch =
+          t.getRect(find.text('Listening · vault.example.com · 12 s ago'));
+      expect(t.getRect(find.byType(CheckNowButton)).top,
+          greaterThanOrEqualTo(watch.bottom));
     });
 
     testWidgets('checking: a 14 spinner replaces the glyph', (t) async {
@@ -393,7 +424,12 @@ void main() {
         watchLine: 'Checking…',
         actionLabel: 'Check now',
       )));
-      expect(find.byType(Glyph), findsNothing);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w is Glyph &&
+              (w.glyph == AppGlyph.radiowaves ||
+                  w.glyph == AppGlyph.wifiSlash)),
+          findsNothing);
       expect(t.getSize(find.byType(DsSpinner)), const Size(14, 14));
       await t.pump(const Duration(milliseconds: 300));
     });

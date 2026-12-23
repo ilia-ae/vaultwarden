@@ -5,8 +5,10 @@
 // arming sweep of the decision guard, the lock reveal, the Touch ID cue.
 // Nothing here moves a control under the finger: entrances run once, when a
 // view appears, and end before Verify's 500 ms arming sweep does.
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -100,12 +102,16 @@ class _EntranceInherited extends InheritedWidget {
 /// One block of an [EntranceScope]: fades in and rises [DsMotion.enterRise]
 /// in its slot of the stagger. Outside a scope it is its child as is.
 class EntranceItem extends StatelessWidget {
-  const EntranceItem({super.key, required this.index, required this.child});
+  const EntranceItem(
+      {super.key, required this.index, required this.child, this.scaleFrom});
 
   /// Position in the stagger (0 first); past [DsMotion.staggerCap] blocks
   /// enter together.
   final int index;
   final Widget child;
+
+  /// Also grows from this scale (the phrase words, [DsMotion.wordFrom]).
+  final double? scaleFrom;
 
   /// The block's own 0 → 1 inside the scope's timeline.
   static double localT(int index, double t) {
@@ -127,13 +133,16 @@ class EntranceItem extends StatelessWidget {
       child: child,
       builder: (context, child) {
         final t = localT(index, a.value);
+        final from = scaleFrom;
         return Opacity(
-          opacity: t,
+          opacity: t.clamp(0.0, 1.0),
           // Screen readers find the block from its first frame.
           alwaysIncludeSemantics: true,
           child: Transform.translate(
             offset: Offset(0, (1 - t) * DsMotion.enterRise),
-            child: child,
+            child: from == null
+                ? child
+                : Transform.scale(scale: from + (1 - from) * t, child: child),
           ),
         );
       },
@@ -218,6 +227,180 @@ class LiveGlyph extends StatelessWidget {
   }
 }
 
+/// Turns its child clockwise, a turn per [DsMotion.spin], while [spinning]
+/// (the "Check now" arrow while a check runs); comes to rest upright.
+class SpinGlyph extends StatefulWidget {
+  const SpinGlyph({super.key, required this.child, required this.spinning});
+
+  final Widget child;
+  final bool spinning;
+
+  @override
+  State<SpinGlyph> createState() => _SpinGlyphState();
+}
+
+class _SpinGlyphState extends State<SpinGlyph>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: DsMotion.spin);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(SpinGlyph old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.spinning && Motion.on(context)) {
+      if (!_c.isAnimating) _c.repeat();
+    } else if (_c.isAnimating) {
+      // Finish the turn, then rest.
+      _c.forward().whenCompleteOrCancel(() {
+        if (mounted) _c.value = 0;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RotationTransition(turns: _c, child: widget.child);
+}
+
+/// A countdown whose changed characters roll up into place ("4:32" →
+/// "4:31": only the 2 rolls). Plain text when motion is off.
+class RollingText extends StatelessWidget {
+  const RollingText(this.text, {super.key, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Motion.on(context)) return Text(text, maxLines: 1, style: style);
+    final chars = text.characters.toList();
+    return ExcludeSemantics(
+      child: ClipRect(
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, ch) in chars.indexed)
+            AnimatedSwitcher(
+              duration: DsMotion.roll,
+              switchInCurve: DsMotion.enterCurve,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, a) {
+                final incoming = child.key == ValueKey('$i$ch');
+                return SlideTransition(
+                  position: Tween(
+                          begin: Offset(0, incoming ? 0.6 : -0.6),
+                          end: Offset.zero)
+                      .animate(a),
+                  child: FadeTransition(opacity: a, child: child),
+                );
+              },
+              layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.center,
+                  children: [...previous, if (current != null) current]),
+              child:
+                  Text(ch, key: ValueKey('$i$ch'), maxLines: 1, style: style),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Shakes its child sideways once each time [trigger] changes to a new
+/// non-null value (the type-word field refusing a wrong word). The child
+/// keeps one widget structure throughout (a field keeps its keyboard).
+class ShakeOnChange extends StatefulWidget {
+  const ShakeOnChange({super.key, required this.trigger, required this.child});
+
+  final Object? trigger;
+  final Widget child;
+
+  @override
+  State<ShakeOnChange> createState() => _ShakeOnChangeState();
+}
+
+class _ShakeOnChangeState extends State<ShakeOnChange>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: DsMotion.shake);
+
+  @override
+  void didUpdateWidget(ShakeOnChange old) {
+    super.didUpdateWidget(old);
+    if (widget.trigger != null &&
+        widget.trigger != old.trigger &&
+        Motion.on(context)) {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (context, child) {
+          final t = _c.value;
+          // Five swings a second, dying away.
+          final seconds = t * DsMotion.shake.inMicroseconds / 1e6;
+          final dx = _c.isAnimating
+              ? math.sin(seconds * 5 * 2 * math.pi) *
+                  DsMotion.shakeReach *
+                  (1 - t)
+              : 0.0;
+          return Transform.translate(offset: Offset(dx, 0), child: child);
+        },
+      );
+}
+
+// ─────────────────────────── Shared axis (compact) ───────────────────────────
+
+/// Compact push / pop (§13 A11): the page slides along the reading axis
+/// and fades through (the `animations` package's shared-axis transition).
+/// [fill] paints under the outgoing page.
+PageTransitionSwitcherTransitionBuilder sharedAxisX(Color fill) =>
+    (child, primary, secondary) => SharedAxisTransition(
+          animation: primary,
+          secondaryAnimation: secondary,
+          transitionType: SharedAxisTransitionType.horizontal,
+          fillColor: fill,
+          child: child,
+        );
+
+/// [fadeThrough] for a [PageTransitionSwitcher] (a compact tab switch, a
+/// request to the next one): opacity only, nothing changes place.
+Widget fadeThroughPage(
+        Widget child, Animation<double> primary, Animation<double> secondary) =>
+    FadeTransition(
+      opacity: CurvedAnimation(
+          parent: primary,
+          curve: const Interval(0.3, 1, curve: Curves.easeOut)),
+      child: FadeTransition(
+        opacity: ReverseAnimation(
+            CurvedAnimation(parent: secondary, curve: const Interval(0, 0.3))),
+        child: child,
+      ),
+    );
+
 // ─────────────────────────── Fade through (inner) ────────────────────────────
 
 /// A page swap (§13 A10): the old page fades out in the first third of the
@@ -242,7 +425,8 @@ AnimatedSwitcherTransitionBuilder fadeThrough(Key currentKey) =>
 
 /// Two soft rings leaving a status tile, half a period apart: the app is
 /// listening (§13 A10). Neutral colour (R5: no blue for status). They run
-/// [DsMotion.pulseCycles] times when the face appears, then rest. Only
+/// [DsMotion.pulseCycles] times when the face appears, then one ring beats
+/// every [DsMotion.heartbeat] (§13 A11; no frames in between). Only
 /// while they move: none under Reduce Motion, in tests and store captures
 /// (a still ring reads as a frame), none when [active] is false (offline:
 /// nothing to claim).
@@ -271,6 +455,11 @@ class _PulseRingsState extends State<PulseRings>
   /// The rings have had their [DsMotion.pulseCycles] for this showing.
   bool _ran = false;
 
+  /// The next heartbeat (one ring) after the first cycles; and whether the
+  /// one running now is a heartbeat.
+  Timer? _next;
+  bool _beat = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -288,18 +477,32 @@ class _PulseRingsState extends State<PulseRings>
   void _sync() {
     final run = widget.active && Motion.on(context);
     if (!run) {
+      _next?.cancel();
+      _next = null;
       if (_c.isAnimating) _c.stop();
       return;
     }
     if (_ran) return;
     _ran = true;
-    _c.repeat(count: DsMotion.pulseCycles).whenCompleteOrCancel(() {
-      if (mounted) setState(() {});
+    _beat = false;
+    _c.repeat(count: DsMotion.pulseCycles).whenCompleteOrCancel(_rest);
+  }
+
+  /// At rest until the next heartbeat: no frames in between.
+  void _rest() {
+    if (!mounted) return;
+    setState(() {});
+    _next?.cancel();
+    _next = Timer(DsMotion.heartbeat, () {
+      if (!mounted || !widget.active || !Motion.on(context)) return;
+      setState(() => _beat = true);
+      _c.forward(from: 0).whenCompleteOrCancel(_rest);
     });
   }
 
   @override
   void dispose() {
+    _next?.cancel();
     _c.dispose();
     super.dispose();
   }
@@ -311,7 +514,8 @@ class _PulseRingsState extends State<PulseRings>
     final radius = DsRadius.tile(widget.size).topLeft.x;
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _RingsPainter(t: _c, color: c.label2, radius: radius),
+        painter: _RingsPainter(
+            t: _c, color: c.label2, radius: radius, single: _beat),
         child: widget.child,
       ),
     );
@@ -319,12 +523,19 @@ class _PulseRingsState extends State<PulseRings>
 }
 
 class _RingsPainter extends CustomPainter {
-  _RingsPainter({required this.t, required this.color, required this.radius})
+  _RingsPainter(
+      {required this.t,
+      required this.color,
+      required this.radius,
+      this.single = false})
       : super(repaint: t);
 
   final Animation<double> t;
   final Color color;
   final double radius;
+
+  /// A heartbeat: one ring, no second one half a period behind.
+  final bool single;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -333,7 +544,7 @@ class _RingsPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..isAntiAlias = true;
-    for (final shift in const [0.0, 0.5]) {
+    for (final shift in single ? const [0.0] : const [0.0, 0.5]) {
       final p = (base + shift) % 1.0;
       final grow = Curves.easeOut.transform(p) * DsMotion.pulseReach;
       final fade = math.pow(1 - p, 1.6).toDouble();
@@ -347,5 +558,8 @@ class _RingsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingsPainter old) =>
-      old.color != color || old.radius != radius || old.t != t;
+      old.color != color ||
+      old.radius != radius ||
+      old.t != t ||
+      old.single != single;
 }

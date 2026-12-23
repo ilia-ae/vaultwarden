@@ -1317,8 +1317,8 @@ void main() {
 
     for (final w in [phone, cover, spread]) {
       testWidgets(
-          '$w: §5.8 reading order — band, question, account, wells 1–5, '
-          'field, Device, Network, Deny, Approve', (tester) async {
+          '$w: §5.8 / §13 A11 reading order — band, question, account, '
+          'Device, Network, words 1–5, field, Deny, Approve', (tester) async {
         final handle = tester.ensureSemantics();
         final ui = await pumpShell(tester, window: w, words: {'r1': 3});
         await _open(tester);
@@ -1337,14 +1337,14 @@ void main() {
           at((n, l) => l.startsWith('${en.bandA11yCaution}. ${en.bandNewIp}.')),
           at((n, l) => _idOf(n) == 'text_verify_question'),
           at((n, l) => l.contains('vault.example.com')),
+          at((n, l) => l.startsWith('${en.verifyDevice},')),
+          at((n, l) => l == '${en.verifyNetwork}, $_ip'),
           at((n, l) => l == en.verifyWordA11y(1, 'alpha')),
           at((n, l) => l == en.verifyWordA11y(2, 'bravo')),
           at((n, l) => l == en.verifyWordHiddenA11y(3)),
           at((n, l) => l == en.verifyWordA11y(4, 'delta')),
           at((n, l) => l == en.verifyWordA11y(5, 'echo')),
           at((n, l) => n.getSemanticsData().flagsCollection.isTextField),
-          at((n, l) => l.startsWith('${en.verifyDevice},')),
-          at((n, l) => l == '${en.verifyNetwork}, $_ip'),
           at((n, l) => l == en.dockDeny),
           at((n, l) => l.startsWith(en.dockApprove)),
         ];

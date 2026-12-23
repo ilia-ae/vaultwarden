@@ -1457,3 +1457,44 @@ checklist. The ids are the audit's. Extends §5.9, §5.24, R8 / A1 #7, §4.2, §
 - *iPad / wide windows* (from the iPad 13″ store captures of 1.2.0 (44)): the pages and the PIN area start under the
   top status bar (`pad.top`), so "Requests" / "Settings" no longer run under the clock. The Duo's inner display has
   top 0, so nothing moves there.
+
+**A11. Requests status, the request redesigned, more motion (owner, 2026-12-23, on 1.2.0 (45): "Requests как-то
+странно выглядит и кнопка Check now", "может положить это под No sign-in requests — тогда справа будут свои описания и
+слева тоже", "мне не нравится как реквест выглядит", "очень мало анимаций", "скачай хорошие бесплатные библиотеки").**
+Build 1.2.0 (46). Supersedes the A10 lines it contradicts.
+- *"Check now" / "Try again"* is a capsule everywhere: `selectWash` fill, 32 tall in a 44 pt hit, `subheadStrong`
+  `tint` label after a clockwise arrow (`arrowClockwise`, 15) that turns while a check runs. iPhone and cover header:
+  the capsule sits at the end of the email line, centred on it; the watch line runs under both, the header's whole width.
+- *INL, nothing waits*: the left page's header is the title alone. Under "No sign-in requests" come the account
+  (`email · host`, `subhead` `label2`), the watch line (6 below), the weekly line, then the "Check now" capsule (16
+  below). The listening pulse is on this face's tile. The right page is "How it works" (`laptopcomputer` tile, no pulse)
+  with the three steps. Both faces stay level (A10 rule, board `inL-clear`). With requests waiting, the left header is
+  the title, then the account line and the watch line, with the capsule at their end.
+- *Verify*:
+  - The signal band and the pace strip are one rounded card (radius 20) inside the page's margins: they no longer bleed
+    to the page edges and stop short of the strip. Inset 14. The levels without a wash fill the card with `ground`, with
+    no hairline. The card is 8 below the top (compact, Stand). On the spread it sits on the line of the left page's title
+    (16).
+  - Order: question, account, Device | Network ("who is asking", 12 below the account), then the label and the words.
+    The cells moved up from under the field.
+  - The words are one plate (`well`, radius 20, `wellEdge`, inset 14). They sit in balanced, centred lines: the fewest
+    lines that fit, the words shared out in order, longer lines first (5 → 3 + 2 on Stand / Desk, usually 2 + 2 + 1 on
+    compact). Each word is its number (`monoNumeral`, `label2`) and the word (`monoPhrase` at the frame size), on one
+    baseline, 14 apart. There are no boxes around single words. All words still look the same (R3).
+  - The masked word is a dashed `tint` capsule with its number, a `tint` "?" and "other screen". Its width never depends
+    on the word. Typed right, it flips into the plain word (rotateX, 220 ms).
+  - Accessibility sizes keep one well per line (the §5.5 wells).
+- *Motion*:
+  - Library: Google's `animations` 3.0.0 (Flutter team, BSD-3, pure Dart) joins `flutter_animate`.
+  - Compact push / pop (a request, History, a settings page): shared-axis slide, 30 pt with a fade through, 300 ms. It
+    goes forward going deeper and backward going back, mirrored in RTL. A tab switch or the next request fades through,
+    opacity only. The slide ends before the 500 ms arming sweep, so Approve never moves once it can be tapped (tested).
+    The spread's right page stays opacity-only.
+  - Words grow in from 0.86 with the entrance fade-up, in slots 4–8.
+  - A wrong word shakes the field sideways (6 pt, 420 ms) with a warning haptic. The right word gives a success haptic,
+    and its check pops.
+  - The countdown digits roll.
+  - The listening pulse: after its three cycles, one ring beats every 8 s while the app listens. A timer drives it, so
+    no frames are drawn in between, and it stops when offline.
+  - The first load shows two placeholder rows with a sweeping highlight.
+  - Nothing invites an approval: no shimmer on Approve, no celebration.

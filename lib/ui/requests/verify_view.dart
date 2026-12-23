@@ -61,7 +61,12 @@ class VerifyView extends ConsumerStatefulWidget {
     this.contentPadding = const EdgeInsets.symmetric(horizontal: 16),
     this.dockBottom = 8,
     this.standSplit,
+    this.cardTop = 8,
   });
+
+  /// The signal card's distance from the top of the view (§13 A11: the
+  /// spread's right page puts it on the line of the left page's title).
+  final double cardTop;
 
   final String requestId;
   final VerifyContext ctx;
@@ -298,7 +303,8 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
       stand: stacked,
       // "No longer pending" reads in two lines (B06, §5.1: 82).
       minHeight: gone && !typing && !stacked ? DsSize.bandTwoLine : null,
-      padding: widget.contentPadding.left,
+      padding: DsSize.cardInset,
+      card: true,
       settle: live != null &&
           (signal.level == RiskLevel.newIp ||
               signal.level == RiskLevel.deniedBefore),
@@ -308,8 +314,22 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     // every request (it says how many there are, not which one this is).
     final paceStrip = pace && (!typing || roomy)
         ? PaceStrip(l.verifyPace(1, answerable.length),
-            stand: stacked, padding: widget.contentPadding.left)
+            stand: stacked, padding: DsSize.cardInset)
         : null;
+    // §13 A11: the band and the pace strip are one rounded card inside the
+    // page's margins (they no longer bleed to the edges).
+    final signalCard = Padding(
+      padding: EdgeInsets.fromLTRB(widget.contentPadding.left, widget.cardTop,
+          widget.contentPadding.right, 0),
+      child: ClipRRect(
+        borderRadius: DsRadius.cardAll,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [band, if (paceStrip != null) paceStrip],
+        ),
+      ),
+    );
 
     // ── Body blocks ──
     final session = ref.watch(sessionProvider).valueOrNull;
@@ -351,7 +371,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             grid: stacked ? WellGrid.stand : WellGrid.compact,
             // Typed right: the masked well shows the word (§13 A10).
             revealMasked: matched,
-            entranceFrom: 3,
+            entranceFrom: 4,
             maxSize: frame.phraseSize,
             desk: frame == UiFrame.desk,
             typing: typing,
@@ -414,10 +434,10 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final pad = widget.contentPadding;
     final desk = frame == UiFrame.desk;
     final fieldGap = frame == UiFrame.phone ? 12.0 : 8.0;
-    // Entrance slots (§13 A10): question 0, account 1, label 2, the wells
-    // 3–7 (inside [PhraseWells]), field and cells 8.
+    // Entrance slots (§13 A10, A11): question 0, account 1, who is asking
+    // 2, label 3, the words 4–8 (inside [PhraseWells]), field 8.
     Widget slot(int i, Widget w) => EntranceItem(index: i, child: w);
-    final labelIn = label == null ? null : slot(2, label);
+    final labelIn = label == null ? null : slot(3, label);
     final fieldIn = field == null ? null : slot(8, field);
     final body = typing
         ? <Widget>[
@@ -427,18 +447,16 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
             if (fieldIn != null) ...[SizedBox(height: fieldGap), fieldIn],
           ]
         : <Widget>[
-            // §9.0: compact gaps 12/16 · 2 · 16 · 8 · 12; Stand 10 · 2 · 10 ·
-            // 8 · 8; Desk 8 · 2 · 8 · 6 · 6 (the read zone ends above the
-            // fold band).
-            SizedBox(
-                height: desk
-                    ? 8
-                    : stacked
-                        ? 10
-                        : (paceStrip != null ? 12 : 16)),
+            // §13 A11: who is asking comes right under the question, then
+            // the words to compare. Compact gaps 16 · 2 · 12 · 16 · 8; Stand
+            // 10 · 2 · 8 · 10 · 8; Desk 8 · 2 · 6 · 8 · 6 (the read zone
+            // ends above the fold band).
+            SizedBox(height: desk ? 8 : (stacked ? 10 : 16)),
             slot(0, question),
             const SizedBox(height: 2),
             slot(1, accountLine),
+            SizedBox(height: desk ? 6 : (stacked ? 8 : 12)),
+            slot(2, cells),
             SizedBox(height: desk ? 8 : (stacked ? 10 : 16)),
             if (labelIn != null) ...[labelIn, SizedBox(height: desk ? 6 : 8)],
             wells,
@@ -446,8 +464,6 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
               SizedBox(height: fieldGap),
               fieldIn
             ],
-            SizedBox(height: desk ? 6 : (stacked ? 8 : 12)),
-            slot(8, cells),
           ];
     // Vanished / expired: the snapshot at 60 % (B06), in its own colours.
     Widget snapshotOf(Widget child) =>
@@ -456,7 +472,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     final paneId = ended ? 'verify_gone' : 'verify_pane';
     if (stacked && widget.standSplit != null) {
       return _stand(
-          c, paneId, band, paceStrip, body, fieldIn, dock, snapshotOf, ax,
+          c, paneId, signalCard, null, body, fieldIn, dock, snapshotOf, ax,
           typing: typing,
           kb: kb,
           keyboardTop: g.size.height - insets,
@@ -486,19 +502,14 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
       // (the iPhone in landscape).
       content =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (!ax) band,
-        if (!ax && paceStrip != null) paceStrip,
+        if (!ax) signalCard,
         Flexible(
             child: SingleChildScrollView(
                 reverse: true,
                 child: ax
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                            band,
-                            if (paceStrip != null) paceStrip,
-                            bodyColumn,
-                          ])
+                        children: [signalCard, bodyColumn])
                     : bodyColumn)),
         Padding(
           padding: EdgeInsets.fromLTRB(
@@ -515,11 +526,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
           child: SingleChildScrollView(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  band,
-                  if (paceStrip != null) paceStrip,
-                  bodyColumn,
-                ]),
+                children: [signalCard, bodyColumn]),
           ),
         ),
         dockBox,
@@ -527,8 +534,7 @@ class _VerifyViewState extends ConsumerState<VerifyView> {
     } else {
       content =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        band,
-        if (paceStrip != null) paceStrip,
+        signalCard,
         Expanded(child: SingleChildScrollView(child: bodyColumn)),
         dockBox,
       ]);

@@ -289,6 +289,12 @@ abstract final class DsSize {
   static const double glassCircle = 44;
   static const double glassCircleStand = 40;
   static const double chip = 22;
+
+  /// "Check now" capsule (§13 A11): 32 visible inside the 44 pt hit.
+  static const double checkNow = 32;
+
+  /// The signal card's and the phrase plate's inner side inset (§13 A11).
+  static const double cardInset = 14;
   static const double timerW = 84, timerH = 32;
   static const double timerCompactW = 76, timerCompactH = 28;
   static const double band = 64, bandTwoLine = 82, bandStand = 56;
@@ -335,8 +341,13 @@ abstract final class DsRadius {
   static const Radius actionGroup = Radius.circular(20);
   static const Radius cellStand = Radius.circular(10);
   static const Radius skeleton = Radius.circular(6);
+  static BorderRadius get skeletonAll => const BorderRadius.all(skeleton);
   static const Radius categoryTile = Radius.circular(7);
   static const Radius widget = Radius.circular(24);
+
+  /// The signal card and the phrase plate on Verify (§13 A11).
+  static const Radius card = Radius.circular(20);
+  static BorderRadius get cardAll => const BorderRadius.all(card);
 
   static BorderRadius get wellAll => const BorderRadius.all(well);
   static BorderRadius get boxAll => const BorderRadius.all(box);
@@ -445,6 +456,30 @@ abstract final class DsMotion {
   /// A gentle overshoot for slides and pops (no bounce back).
   static const Curve overshoot = Cubic(0.2, 1.25, 0.32, 1);
   static const Curve enterCurve = Cubic(0.16, 1, 0.3, 1);
+
+  /// Compact push / pop (§13 A11): the shared-axis slide of the Flutter
+  /// team's `animations` package, over before the 500 ms decision guard.
+  static const Duration sharedAxis = Duration(milliseconds: 300);
+
+  /// One turn of the "Check now" arrow while a check runs.
+  static const Duration spin = Duration(milliseconds: 900);
+
+  /// After its first [pulseCycles], the listening pulse beats once every
+  /// [heartbeat] while the app listens (no frames in between).
+  static const Duration heartbeat = Duration(seconds: 8);
+
+  /// A countdown digit rolling to the next one.
+  static const Duration roll = Duration(milliseconds: 220);
+
+  /// The type-word field shaking off a wrong word.
+  static const Duration shake = Duration(milliseconds: 420);
+  static const double shakeReach = 6;
+
+  /// Phrase words come in from this scale (with the entrance fade-up).
+  static const double wordFrom = 0.86;
+
+  /// One sweep of the highlight over the loading rows.
+  static const Duration shimmer = Duration(milliseconds: 1400);
 }
 
 /// Everything at once, as a [ThemeExtension].

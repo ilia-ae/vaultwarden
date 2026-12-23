@@ -170,7 +170,8 @@ class TimerCapsule extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           TimerRing(left: left, size: compact ? 16 : 18),
           SizedBox(width: compact ? 6 : 6),
-          Text(formatClock(left),
+          // The digits roll as the seconds go (§13 A11).
+          RollingText(formatClock(left),
               style: ds.text.monoTimer
                   .copyWith(color: urgent ? c.caution : c.label)),
         ]),
@@ -250,7 +251,12 @@ class SignalBand extends StatefulWidget {
     this.padding = 16,
     this.settle = false,
     this.minHeight,
+    this.card = false,
   });
+
+  /// Drawn as the top of Verify's signal card (§13 A11): the levels without
+  /// a wash fill with `ground` instead of `page`, and no hairline under it.
+  final bool card;
 
   final BandLevel level;
   final String word;
@@ -336,8 +342,10 @@ class _SignalBandState extends State<SignalBand>
         BandLevel.newIp => c.cautionWash,
         BandLevel.deniedBefore || BandLevel.denied => c.dangerWash,
         BandLevel.approved => c.successWash,
-        BandLevel.seenBefore || BandLevel.gone => c.page,
+        BandLevel.seenBefore || BandLevel.gone => _base(c),
       };
+
+  Color _base(DsColors c) => widget.card ? c.ground : c.page;
 
   Color _wordColor(DsColors c) => switch (widget.level) {
         BandLevel.newIp => c.caution,
@@ -378,11 +386,12 @@ class _SignalBandState extends State<SignalBand>
         final t = Curves.easeOut.transform(_settle.value) *
             Curves.easeOut.transform(
                 const Interval(0, 0.6).transform(_outcome.value));
-        final bg = washed ? Color.lerp(c.page, fill, 0.22 + 0.78 * t)! : fill;
+        final bg =
+            washed ? Color.lerp(_base(c), fill, 0.22 + 0.78 * t)! : fill;
         return DecoratedBox(
           decoration: BoxDecoration(
             color: bg,
-            border: widget.level.hairline
+            border: widget.level.hairline && !widget.card
                 ? Border(bottom: BorderSide(color: c.separator, width: 0.5))
                 : null,
           ),

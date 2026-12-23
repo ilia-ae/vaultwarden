@@ -1022,19 +1022,23 @@ final List<_Board> _boards = [
         _threeWaiting(tester, s);
         _shows(en.reqChooseTitle);
       }),
-  // §13 A10: nothing waits on the spread. The left page says so; the right
-  // page listens and says how, its face on the line of the left face.
+  // §13 A10 / A11: nothing waits on the spread. The left page says so,
+  // with the account, the watch line and "Check now" under it; the right
+  // page says how, its face on the line of the left face.
   _Board('inL-clear', spread,
       waiting: const [],
       state: 'Nothing more: nothing waits.',
       check: (tester, s) {
         _allClear(tester, s);
-        _shows(en.reqListeningTitle);
+        _shows(en.reqHowTitle);
         _shows(en.reqStep1);
         _shows(en.reqStep3);
         _showsNot(en.reqEmptyBody);
         final left = tester.getRect(find.text(en.reqEmptyTitle));
-        final right = tester.getRect(find.text(en.reqListeningTitle));
+        final right = tester.getRect(find.text(en.reqHowTitle));
+        final check = tester.getRect(find.text(en.reqCheckNow));
+        expect(check.top, greaterThan(left.bottom),
+            reason: '"Check now" sits under "No sign-in requests"');
         expect(right.top, closeTo(left.top, 0.5),
             reason: 'both pages read level (owner, 2026-12-23)');
       }),

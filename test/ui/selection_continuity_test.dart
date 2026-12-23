@@ -391,10 +391,10 @@ void main() {
             expect(find.byType(StatusFace), findsOneWidget);
             expect(_inside(g.content, tester.getRect(clear)), isTrue);
           case UiFrame.spread:
-            // Requests | "Listening" face on the right page.
+            // Requests | "How it works" face on the right page (§13 A11).
             expect(g.left!.contains(tester.getRect(clear).center), isTrue);
             final listening =
-                find.widgetWithText(StatusFace, en.reqListeningTitle);
+                find.widgetWithText(StatusFace, en.reqHowTitle);
             expect(listening, findsOneWidget);
             expect(_inside(g.right!, tester.getRect(listening)), isTrue);
             expect(tester.getRect(listening).overlaps(g.fold!), isFalse);
@@ -1313,16 +1313,16 @@ void main() {
         final fold = _geometry(tester).fold!;
         await _open(tester, 'request_row_0');
         Rect rect(Finder f) => tester.getRect(f);
-        // Read zone (page): band, pace strip, question, wells, cells — in
-        // that order, all above the fold band.
+        // Read zone (page): band, pace strip, question, cells, words — in
+        // that order (§13 A11), all above the fold band.
         final read = [
           rect(find.descendant(
               of: find.byType(VerifyView),
               matching: find.byType(SignalBand))),
           rect(find.byType(PaceStrip)),
           rect(byId('text_verify_question')),
-          rect(byId('fingerprint_phrase')),
           rect(find.byType(EvidenceCells)),
+          rect(byId('fingerprint_phrase')),
         ];
         for (var i = 0; i < read.length; i++) {
           expect(read[i].bottom, lessThanOrEqualTo(fold.top),
@@ -1638,7 +1638,8 @@ void main() {
         final g = _geometry(tester);
         Rect tileOf(String title) => tester.getRect(find.descendant(
             of: find.widgetWithText(StatusFace, title),
-            matching: find.byType(SignalTile)));
+            matching: find.byWidgetPredicate(
+                (w) => w is SignalTile || w is GlyphTile)));
         void leads(Rect tile, Rect content, String name) {
           expect(tile.size, const Size(48, 48), reason: name);
           if (locale == _ar) {
@@ -1663,12 +1664,12 @@ void main() {
                   left.left + 20, 0, g.fold!.left - 20, g.size.height),
               'all clear');
           leads(
-              tileOf(l.reqListeningTitle),
+              tileOf(l.reqHowTitle),
               Rect.fromLTRB(
                   right.left + 36, 0, right.right - 16, g.size.height),
-              'listening');
+              'how it works');
           expect(left.contains(tileOf(l.reqEmptyTitle).center), isTrue);
-          expect(right.contains(tileOf(l.reqListeningTitle).center), isTrue);
+          expect(right.contains(tileOf(l.reqHowTitle).center), isTrue);
         } else {
           // Stand: in the read zone, 24 from the edges.
           final tile = tileOf(l.reqEmptyTitle);
@@ -1714,8 +1715,8 @@ void main() {
   group('the phrase in its pane', () {
     void wellsTest(UiWindow w, Locale locale, double scale, double size) {
       testWidgets(
-          '$w ${locale.languageCode} ×$scale: five identical opaque wells, '
-          '$size pt mono, scaled, left to right', (tester) async {
+          '$w ${locale.languageCode} ×$scale: five words alike on one '
+          'opaque plate, $size pt mono, scaled, left to right', (tester) async {
         final l = lookupAppLocalizations(locale);
         final ui = await pumpShell(tester,
             window: w,
@@ -1726,7 +1727,7 @@ void main() {
             nav: const HomeNav(requests: [RequestsRoot(), VerifyPage('a')]));
         expect(tester.takeException(), isNull, reason: 'no overflow');
         final words = _phraseA.split('-');
-        final sizes = <Size>{};
+        final heights = <String>{};
         for (var i = 0; i < 5; i++) {
           final well = find.byKey(ValueKey('fingerprint_tile_$i'));
           expect(well, findsOneWidget);
@@ -1739,15 +1740,16 @@ void main() {
           final paragraph = tester.renderObject<RenderParagraph>(
               find.descendant(of: word, matching: find.byType(RichText)));
           expect(paragraph.textScaler.scale(10), moreOrLessEquals(10 * scale));
+          // §13 A11: the words sit on one plate, opaque, never glass.
           final box = tester
               .widget<DecoratedBox>(find
-                  .descendant(of: well, matching: find.byType(DecoratedBox))
+                  .ancestor(of: well, matching: find.byType(DecoratedBox))
                   .first)
               .decoration as BoxDecoration;
           expect(box.color!.a, 1.0, reason: 'opaque, never glass');
-          sizes.add(tester.getSize(well));
+          heights.add(tester.getSize(well).height.toStringAsFixed(2));
         }
-        expect(sizes, hasLength(1), reason: 'none highlighted');
+        expect(heights, hasLength(1), reason: 'none highlighted');
         // What the phrase is for, and its pipeline id.
         expect(byId('fingerprint_phrase'), findsOneWidget);
         expect(find.text(l.verifyCompareAll), findsOneWidget);
@@ -1893,13 +1895,14 @@ void main() {
     });
 
     testWidgets(
-        'cover list → unfold: nothing waiting: "Listening" on the right page',
+        'cover list → unfold: nothing waiting: "How it works" on the right '
+        'page',
         (tester) async {
       final ui = await pumpShell(tester, window: cover, requests: const []);
       await setWindow(tester, ui, spread);
       await tester.pump(_settle);
       final g = _geometry(tester);
-      final face = find.widgetWithText(StatusFace, en.reqListeningTitle);
+      final face = find.widgetWithText(StatusFace, en.reqHowTitle);
       expect(face, findsOneWidget);
       expect(_inside(g.right!, tester.getRect(face)), isTrue);
       expect(find.byType(VerifyView), findsNothing);
@@ -1949,7 +1952,7 @@ void main() {
       expect(
           _inside(g.right!, tester.getRect(find.byType(VerifyView))), isTrue);
       expect(_selectedRows(tester), ['row_a']);
-      expect(find.text(en.reqListeningTitle), findsNothing);
+      expect(find.text(en.reqHowTitle), findsNothing);
       expect(ui.spy.approved, isEmpty);
       expect(ui.spy.denied, isEmpty);
       await finish(tester, ui);

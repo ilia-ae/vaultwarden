@@ -50,6 +50,9 @@ dependencies:
   # UI motion (pure Dart, no native code, no network): staggered entrances,
   # pops and fades, gated by Reduce Motion in lib/ui/kit/motion.dart.
   flutter_animate: ^4.5.2
+  # Material motion transitions from the Flutter team (BSD-3, pure Dart):
+  # the shared-axis page slide on the compact frames (§13 A11).
+  animations: ^3.0.0
 
 dev_dependencies:
   flutter_test:

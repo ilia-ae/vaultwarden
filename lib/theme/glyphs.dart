@@ -158,6 +158,11 @@ enum AppGlyph {
     _D('M4 4l16 16'),
   ]),
   arrowUpRight([_D('M8 16L16 8M9 8h7v7')]),
+  // "Check now" (§13 A11): a clockwise turn with its head at the top.
+  arrowClockwise([
+    _D('M21.2 5.3v5h-5'),
+    _D('M19.1 14.5a7.5 7.5 0 1 1-1.8-7.8l3.9 3.6'),
+  ]),
   eraser([
     _D('M14.5 4.5l5 5-9 9H6l-2.5-2.5z', fillable: true),
     _D('M9 9.5l5 5'),

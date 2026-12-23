@@ -44,18 +44,40 @@ void main() {
       expect(wellHeightFor(24, typing: true), 40);
     });
 
-    testWidgets('2+2+1 grid, well 5 keeps the column width', (t) async {
+    // §13 A11: one plate, the words in balanced centred lines.
+    testWidgets('compact plate: 2 + 2 + 1, every line centred', (t) async {
       await t.pumpWidget(host(
           const PhraseWells(words: words, maskedHint: 'other screen', wordLabel: wl),
           width: 343));
-      final w0 = t.getRect(find.byKey(const ValueKey('fingerprint_tile_0')));
-      final w1 = t.getRect(find.byKey(const ValueKey('fingerprint_tile_1')));
-      final w4 = t.getRect(find.byKey(const ValueKey('fingerprint_tile_4')));
-      expect(w0.width, closeTo(167.5, 0.01));
-      expect(w1.left - w0.right, closeTo(8, 0.01));
-      expect(w4.width, closeTo(167.5, 0.01));
-      expect(w4.left, closeTo(w0.left, 0.01));
-      expect(w0.height, 48);
+      Rect r(int k) => t.getRect(find.byKey(ValueKey('fingerprint_tile_$k')));
+      expect(r(0).top, r(1).top);
+      expect(r(2).top, r(3).top);
+      expect(r(2).top, greaterThan(r(0).bottom));
+      expect(r(4).top, greaterThan(r(2).bottom));
+      // Centred on the plate.
+      final mid = t.getRect(find.byType(PhraseWells)).center.dx;
+      expect((r(0).left + r(1).right) / 2, closeTo(mid, 1));
+      expect(r(4).center.dx, closeTo(mid, 1));
+      // Every word as tall as the others (R3: none stands out).
+      for (var k = 1; k < 5; k++) {
+        expect(r(k).height, closeTo(r(0).height, 0.01), reason: 'word $k');
+      }
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('the masked word\'s capsule says nothing of its length',
+        (t) async {
+      double maskedWidth() =>
+          t.getSize(find.byKey(const ValueKey('masked_hidden'))).width;
+      await t.pumpWidget(host(const PhraseWells(
+          words: words, maskedIndex: 2, maskedHint: 'other screen', wordLabel: wl)));
+      final long = maskedWidth();
+      await t.pumpWidget(host(const PhraseWells(
+          words: ['lantern', 'tundra', 'ox', 'quartz', 'meadow'],
+          maskedIndex: 2,
+          maskedHint: 'other screen',
+          wordLabel: wl)));
+      expect(maskedWidth(), long);
     });
 
     testWidgets('the phrase stays LTR in Arabic (R3)', (t) async {
@@ -83,16 +105,15 @@ void main() {
       h.dispose();
     });
 
-    testWidgets('3+2 grid on Stand, one column at AX sizes', (t) async {
+    testWidgets('3 + 2 on Stand, one column at AX sizes', (t) async {
       await t.pumpWidget(host(
           const PhraseWells(
               words: words, grid: WellGrid.stand, maxSize: 28, maskedHint: 'x', wordLabel: wl),
           width: 621));
-      final a = t.getRect(find.byKey(const ValueKey('fingerprint_tile_2')));
-      final b = t.getRect(find.byKey(const ValueKey('fingerprint_tile_3')));
-      expect(b.top, greaterThan(a.top));
-      expect(a.width, closeTo(201, 0.01));
-      expect(a.height, 56);
+      Rect r(int k) => t.getRect(find.byKey(ValueKey('fingerprint_tile_$k')));
+      expect(r(0).top, r(2).top);
+      expect(r(3).top, greaterThan(r(2).bottom));
+      expect(r(3).top, r(4).top);
 
       await t.pumpWidget(host(
           const PhraseWells(words: words, maskedHint: 'x', wordLabel: wl),

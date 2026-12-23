@@ -1,10 +1,14 @@
-// The phrase wells and the type-word field (DESIGN.md §5.5, §5.6): the hero
-// of Verify. The phrase is always LTR, all five wells are identical, none is
-// highlighted, and the words are the largest type on the screen.
+// The phrase plate and the type-word field (DESIGN.md §5.5, §5.6, §13 A11):
+// the hero of Verify. The phrase is always LTR, all five words look the
+// same, none is highlighted, and the words are the largest type on the
+// screen.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/ds.dart';
+import '../haptics.dart';
 import 'motion.dart';
 
 /// Grid of the phrase wells.
@@ -95,7 +99,7 @@ class PhraseWells extends StatelessWidget {
         ? WellGrid.single
         : this.grid;
     // The phrase is LTR in every locale (R3), for screen readers too: its
-    // container orders the wells left to right (1 … 5), not the locale's
+    // container orders the words left to right (1 … 5), not the locale's
     // way.
     return Semantics(
       identifier: 'fingerprint_phrase',
@@ -103,70 +107,255 @@ class PhraseWells extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: LayoutBuilder(builder: (context, box) {
-          final cols = switch (grid) {
-            WellGrid.compact => 2,
-            WellGrid.stand => 3,
-            WellGrid.single => 1,
-          };
-          final colGap = grid == WellGrid.stand ? 9.0 : 8.0;
-          final w = (box.maxWidth - colGap * (cols - 1)) / cols;
-          final size =
-              typing ? 22.0 : fitPhraseSize(w, maxSize: maxSize, desk: desk);
-          final h = wellHeightFor(size, typing: typing);
-          final rows = <Widget>[];
-          for (var i = 0; i < words.length; i += cols) {
-            final cells = <Widget>[];
-            for (var j = 0; j < cols; j++) {
-              final k = i + j;
-              if (j > 0) cells.add(SizedBox(width: colGap));
-              Widget? well;
-              if (k < words.length) {
-                final plain = _Well(
-                    key: ValueKey('fingerprint_tile_$k'),
-                    number: k + 1,
-                    word: words[k],
-                    size: size,
-                    dimmed: dimmed,
-                    padding: desk ? 10 : 12,
-                    semantics: wordLabel(k + 1, words[k]));
-                if (k == maskedIndex) {
-                  final masked = revealMasked
-                      ? KeyedSubtree(
-                          key: const ValueKey('masked_revealed'), child: plain)
-                      : _MaskedWell(
-                          key: const ValueKey('masked_hidden'),
-                          number: k + 1,
-                          size: size,
-                          hint: maskedHint,
-                          semantics: maskedSemantics?.call(k + 1));
-                  well = Motion.on(context)
-                      ? AnimatedSwitcher(
-                          duration: DsMotion.reveal,
-                          switchInCurve: DsMotion.enterCurve,
-                          transitionBuilder: (child, a) => FadeTransition(
-                            opacity: a,
-                            child: ScaleTransition(
-                                scale: Tween(begin: 0.96, end: 1.0).animate(a),
-                                child: child),
-                          ),
-                          child: masked,
-                        )
-                      : masked;
-                } else {
-                  well = plain;
-                }
-                if (entranceFrom != null) {
-                  well = EntranceItem(index: entranceFrom! + k, child: well);
-                }
-              }
-              cells.add(SizedBox(width: w, height: h, child: well));
-            }
-            if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
-            rows.add(Row(children: cells));
-          }
-          return Column(mainAxisSize: MainAxisSize.min, children: rows);
-        }),
+        child: grid == WellGrid.single ? _column(context) : _plate(context),
+      ),
+    );
+  }
+
+  /// The masked word: hidden (dashed capsule) or, typed right, the word
+  /// flipping in (§13 A10, A11).
+  Widget _maybeMasked(
+      BuildContext context, int k, Widget plain, Widget hidden) {
+    if (k != maskedIndex) return plain;
+    final masked = revealMasked
+        ? KeyedSubtree(key: const ValueKey('masked_revealed'), child: plain)
+        : hidden;
+    if (!Motion.on(context)) return masked;
+    return AnimatedSwitcher(
+      duration: DsMotion.reveal,
+      switchInCurve: DsMotion.enterCurve,
+      transitionBuilder: (child, a) => AnimatedBuilder(
+        animation: a,
+        child: child,
+        builder: (context, child) => Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.002)
+            ..rotateX((1 - a.value) * math.pi / 2),
+          child: Opacity(opacity: a.value.clamp(0.0, 1.0), child: child),
+        ),
+      ),
+      child: masked,
+    );
+  }
+
+  Widget _entering(int k, Widget w) => entranceFrom == null
+      ? w
+      : EntranceItem(
+          index: entranceFrom! + k, scaleFrom: DsMotion.wordFrom, child: w);
+
+  /// §13 A11: one plate (`well`, radius 20) with the words in centred
+  /// lines, 2 + 2 + 1 (3 + 2 on Stand / Desk). All words look the same; the
+  /// masked one is a dashed `tint` capsule.
+  Widget _plate(BuildContext context) {
+    final ds = Ds.of(context);
+    final c = ds.colors;
+    return LayoutBuilder(builder: (context, box) {
+      final inner = box.maxWidth - 2 * DsSize.cardInset;
+      final gap = typing ? 8.0 : 14.0;
+      final size = typing ? 22.0 : maxSize;
+      final tokenH = typing ? 34.0 : (size * 1.55).roundToDouble();
+      final numberStyle = ds.text.monoNumeral.copyWith(color: c.label2);
+      final wordStyle =
+          ds.text.monoPhrase(size).copyWith(color: dimmed ? c.label2 : c.label);
+      final hintStyle = ds.text.footnote.copyWith(color: c.label2);
+      // 2 + 2 + 1 (compact, the spread's page), 3 + 2 (Stand / Desk); a
+      // line too wide for the plate is drawn smaller, never cut.
+      final per = grid == WellGrid.stand ? 3 : 2;
+      final lines = <List<int>>[
+        for (var i = 0; i < words.length; i += per)
+          [for (var k = i; k < i + per && k < words.length; k++) k],
+      ];
+      Widget token(int k) {
+        final plain = _Word(
+          key: ValueKey('fingerprint_tile_$k'),
+          number: k + 1,
+          word: words[k],
+          height: tokenH,
+          numberStyle: numberStyle,
+          wordStyle: wordStyle,
+          semantics: wordLabel(k + 1, words[k]),
+        );
+        final hidden = _MaskedWord(
+          key: const ValueKey('masked_hidden'),
+          number: k + 1,
+          height: tokenH,
+          numberStyle: numberStyle,
+          markStyle: wordStyle.copyWith(color: c.tint),
+          hintStyle: hintStyle,
+          hint: maskedHint,
+          semantics: maskedSemantics?.call(k + 1),
+        );
+        return _entering(k, _maybeMasked(context, k, plain, hidden));
+      }
+
+      // One scale for every line (R3: no word smaller than another): the
+      // lines are drawn as one block, made smaller only if a line is
+      // wider than the plate.
+      final rows = <Widget>[];
+      for (final line in lines) {
+        if (rows.isNotEmpty) rows.add(SizedBox(height: typing ? 2 : 6));
+        rows.add(Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, k) in line.indexed) ...[
+            if (i > 0) SizedBox(width: gap),
+            token(k),
+          ],
+        ]));
+      }
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.well,
+          borderRadius: DsRadius.cardAll,
+          border: Border.all(color: c.wellEdge),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: DsSize.cardInset, vertical: typing ? 6 : 12),
+          child: Center(
+            child: SizedBox(
+              width: inner,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  /// Accessibility text sizes: one word per well, one column.
+  Widget _column(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      final size =
+          typing ? 22.0 : fitPhraseSize(w, maxSize: maxSize, desk: desk);
+      final h = wellHeightFor(size, typing: typing);
+      final rows = <Widget>[];
+      for (var k = 0; k < words.length; k++) {
+        final plain = _Well(
+            key: ValueKey('fingerprint_tile_$k'),
+            number: k + 1,
+            word: words[k],
+            size: size,
+            dimmed: dimmed,
+            padding: desk ? 10 : 12,
+            semantics: wordLabel(k + 1, words[k]));
+        final hidden = _MaskedWell(
+            key: const ValueKey('masked_hidden'),
+            number: k + 1,
+            size: size,
+            hint: maskedHint,
+            semantics: maskedSemantics?.call(k + 1));
+        if (rows.isNotEmpty) rows.add(const SizedBox(height: 8));
+        rows.add(SizedBox(
+            width: w,
+            height: h,
+            child: _entering(k, _maybeMasked(context, k, plain, hidden))));
+      }
+      return Column(mainAxisSize: MainAxisSize.min, children: rows);
+    });
+  }
+}
+
+/// One word on the plate (§13 A11): its number in `monoNumeral` `label2`,
+/// then the word in `monoPhrase`, on one baseline.
+class _Word extends StatelessWidget {
+  const _Word({
+    super.key,
+    required this.number,
+    required this.word,
+    required this.height,
+    required this.numberStyle,
+    required this.wordStyle,
+    required this.semantics,
+  });
+
+  static const double padH = 4, gap = 5;
+
+  final int number;
+  final String word;
+  final double height;
+  final TextStyle numberStyle, wordStyle;
+  final String semantics;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: semantics,
+        excludeSemantics: true,
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: padH),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('$number',
+                    key: ValueKey('fingerprint_number_${number - 1}'),
+                    style: numberStyle),
+                const SizedBox(width: gap),
+                Text(word, maxLines: 1, softWrap: false, style: wordStyle),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// The word to type, hidden (§13 A11): a dashed `tint` capsule with its
+/// number, a "?" and "other screen". Its width says nothing about the
+/// word's length.
+class _MaskedWord extends StatelessWidget {
+  const _MaskedWord({
+    super.key,
+    required this.number,
+    required this.height,
+    required this.numberStyle,
+    required this.markStyle,
+    required this.hintStyle,
+    required this.hint,
+    this.semantics,
+  });
+
+  static const double padH = 12;
+
+  final int number;
+  final double height;
+  final TextStyle numberStyle, markStyle, hintStyle;
+  final String hint;
+  final String? semantics;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Ds.of(context).colors;
+    return Semantics(
+      container: true,
+      label: semantics,
+      excludeSemantics: semantics != null,
+      child: CustomPaint(
+        painter: _DashedBorder(color: c.tint, radius: height / 2),
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: padH),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text('$number', style: numberStyle),
+                const SizedBox(width: _Word.gap),
+                Text('?', style: markStyle),
+                const SizedBox(width: 6),
+                Text(hint, maxLines: 1, style: hintStyle),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -413,6 +602,10 @@ class _TypeWordFieldState extends State<TypeWordField> {
   bool _submitted = false;
   bool _matched = false;
 
+  /// Each new "doesn't match" shakes the field once (§13 A11).
+  bool _wasMismatch = false;
+  int _shakes = 0;
+
   @override
   void initState() {
     super.initState();
@@ -450,6 +643,7 @@ class _TypeWordFieldState extends State<TypeWordField> {
     if (m != _matched) {
       _matched = m;
       widget.onMatchChanged(m);
+      if (m) Haptics.success();
     }
     if (mounted) setState(() {});
   }
@@ -466,6 +660,11 @@ class _TypeWordFieldState extends State<TypeWordField> {
     final showMismatch = !_matched &&
         text.trim().isNotEmpty &&
         (_submitted || text.trim().length >= 9);
+    if (showMismatch && !_wasMismatch) {
+      _shakes++;
+      Haptics.warning();
+    }
+    _wasMismatch = showMismatch;
     final focused = widget.focusNode.hasFocus;
     final field = Container(
       height: DsSize.field,
@@ -519,14 +718,18 @@ class _TypeWordFieldState extends State<TypeWordField> {
             ),
           ]),
         ),
-        if (_matched) Glyph(AppGlyph.circleCheck, size: 20, color: c.success),
+        if (_matched)
+          PopOnChange(
+            value: true,
+            child: Glyph(AppGlyph.circleCheck, size: 20, color: c.success),
+          ),
       ]),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        field,
+        ShakeOnChange(trigger: _shakes == 0 ? null : _shakes, child: field),
         if (showMismatch)
           Padding(
             padding: const EdgeInsets.only(top: 6),

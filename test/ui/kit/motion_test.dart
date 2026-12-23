@@ -4,7 +4,12 @@
 // What must hold:
 // * an entrance runs once and ends before the 500 ms arming sweep, and
 //   leaves every block exactly where it was (opacity 1, no offset);
-// * the decision dock never moves while Verify's blocks come in;
+// * the decision dock never moves while Verify's blocks come in; on the
+//   compact frames the page slides in (§13 A11) and is still before Approve
+//   arms;
+// * the listening pulse beats every 8 s after its first cycles, with no
+//   frames in between; the Check now arrow and the countdown digits move
+//   only while they change;
 // * Reduce Motion and Motion.enabled = false show the end state at once;
 // * the listening rings only exist while they move, never offline;
 // * the tab lozenge slides to the new tab and stops on it;
@@ -14,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vault_approver/theme/ds.dart';
 import 'package:vault_approver/ui/kit/motion.dart';
 import 'package:vault_approver/ui/kit/nav.dart';
+import 'package:vault_approver/ui/kit/phrase.dart';
 import 'package:vault_approver/ui/kit/signal.dart';
 import 'package:vault_approver/widgets/decision_guard.dart';
 
@@ -48,6 +54,7 @@ void main() {
   group('entrance', () {
     test('ends before the decision guard arms Approve', () {
       expect(EntranceScope.total, lessThan(kDecisionGuard));
+      expect(DsMotion.sharedAxis, lessThan(kDecisionGuard));
       expect(EntranceItem.localT(0, 0), 0);
       expect(EntranceItem.localT(DsMotion.staggerCap + 5, 1), 1);
       // Every slot is done at the end of the timeline.
@@ -110,8 +117,6 @@ void main() {
         await t.tap(byId('request_row_0').first);
         await t.pump();
         await t.pump(const Duration(milliseconds: 16));
-        final deny = t.getRect(byId('btn_deny'));
-        final approve = t.getRect(byId('btn_approve'));
         final question = find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.identifier == 'text_verify_question');
@@ -121,7 +126,22 @@ void main() {
                 .first)
             .opacity;
         expect(opacity, lessThan(1), reason: 'the entrance runs');
-        for (var ms = 0; ms < 520; ms += 40) {
+        // Compact frames slide the page in (§13 A11): over before Approve
+        // arms. The spread's right page only fades: still from the start.
+        var ms = 16;
+        if (w != spread) {
+          for (; ms < DsMotion.sharedAxis.inMilliseconds + 20; ms += 20) {
+            await t.pump(const Duration(milliseconds: 20));
+          }
+          expect(
+              find.byWidgetPredicate(
+                  (w) => w.runtimeType.toString() == '_ArmingApprove'),
+              findsOneWidget,
+              reason: 'Approve still arming when the slide ends');
+        }
+        final deny = t.getRect(byId('btn_deny'));
+        final approve = t.getRect(byId('btn_approve'));
+        for (; ms < 520; ms += 40) {
           await t.pump(const Duration(milliseconds: 40));
           expect(t.getRect(byId('btn_deny')), deny, reason: '$ms ms');
           expect(t.getRect(byId('btn_approve')), approve, reason: '$ms ms');
@@ -153,7 +173,9 @@ void main() {
         .evaluate()
         .isNotEmpty;
 
-    testWidgets('moves while listening, a few times, then rests', (t) async {
+    testWidgets(
+        'moves while listening, a few times, then one beat every 8 s '
+        'with no frames between', (t) async {
       await t.pumpWidget(face());
       await t.pump(const Duration(milliseconds: 100));
       expect(rings(t), isTrue);
@@ -166,6 +188,19 @@ void main() {
       await t.pumpWidget(face());
       await t.pump(const Duration(milliseconds: 100));
       expect(rings(t), isFalse);
+      // The heartbeat: one ring after 8 s, then at rest again.
+      await t.pump(DsMotion.heartbeat);
+      await t.pump(const Duration(milliseconds: 100));
+      expect(rings(t), isTrue);
+      await t.pump(DsMotion.pulse);
+      await t.pump();
+      expect(rings(t), isFalse);
+      expect(t.hasRunningAnimations, isFalse);
+      // Offline: no more beats.
+      await t.pumpWidget(face(active: false));
+      await t.pump(DsMotion.heartbeat * 2);
+      expect(rings(t), isFalse);
+      expect(t.hasRunningAnimations, isFalse);
     });
 
     testWidgets('the Listening glyph breathes a few times, then rests whole',
@@ -216,6 +251,88 @@ void main() {
       // The new symbol's pop ends too.
       await t.pump(DsMotion.pop);
       expect(t.hasRunningAnimations, isFalse);
+    });
+  });
+
+  group('small effects', () {
+    testWidgets('the Check now arrow turns while a check runs, then rests',
+        (t) async {
+      Widget arrow(bool spinning) => host(SpinGlyph(
+          spinning: spinning, child: const SizedBox.square(dimension: 15)));
+      double turns() => t
+          .widget<RotationTransition>(find.descendant(
+              of: find.byType(SpinGlyph),
+              matching: find.byType(RotationTransition)))
+          .turns
+          .value;
+      await t.pumpWidget(arrow(true));
+      await t.pump(DsMotion.spin ~/ 4);
+      expect(turns(), greaterThan(0));
+      await t.pumpWidget(arrow(false));
+      await t.pump(DsMotion.spin);
+      await t.pump();
+      expect(turns(), 0);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('countdown digits roll, only the ones that change',
+        (t) async {
+      final style = Ds.resolve(Brightness.dark).text.monoTimer;
+      await t.pumpWidget(host(RollingText('4:32', style: style)));
+      expect(find.text('4'), findsOneWidget);
+      await t.pumpWidget(host(RollingText('4:31', style: style)));
+      await t.pump(DsMotion.roll ~/ 2);
+      // The 2 leaves while the 1 comes in; 4 and : stay.
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget);
+      await t.pump(DsMotion.roll);
+      expect(find.text('2'), findsNothing);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets(
+        'a wrong word shakes the field once; the field keeps its state and '
+        'its keyboard', (t) async {
+      final text = TextEditingController();
+      final focus = FocusNode();
+      addTearDown(text.dispose);
+      addTearDown(focus.dispose);
+      await t.pumpWidget(host(TypeWordField(
+        expected: 'charlie',
+        controller: text,
+        focusNode: focus,
+        placeholder: 'Type word 3',
+        mismatchText: 'No match',
+        onMatchChanged: (_) {},
+      )));
+      await t.showKeyboard(find.byType(TextField));
+      final before = t.state(find.byType(EditableText));
+      double dx() => t
+          .widget<Transform>(find
+              .ancestor(
+                  of: find.byType(TextField), matching: find.byType(Transform))
+              .first)
+          .transform
+          .getTranslation()
+          .x;
+      expect(dx(), 0);
+      await t.enterText(find.byType(TextField), 'wrongword');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 40));
+      expect(dx(), isNot(0), reason: 'it shakes');
+      expect(identical(t.state(find.byType(EditableText)), before), isTrue);
+      expect(t.testTextInput.hasAnyClients, isTrue);
+      await t.pump(DsMotion.shake);
+      expect(dx(), 0);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('motion off: the countdown is one plain text', (t) async {
+      Motion.enabled = false;
+      final style = Ds.resolve(Brightness.dark).text.monoTimer;
+      await t.pumpWidget(host(RollingText('4:32', style: style)));
+      expect(find.text('4:32'), findsOneWidget);
     });
   });
 

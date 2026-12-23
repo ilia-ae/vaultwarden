@@ -1,6 +1,7 @@
 // The Requests root (DESIGN.md §9 B02, B03, B25, B33, B41 left, B51): status
 // header, banners, WAITING, ANSWERED · TODAY, or the all-clear face.
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -43,11 +44,6 @@ String agoText(AppLocalizations l, DateTime? then, DateTime now) {
   if (d.inMinutes < 1) return l.reqAgoSeconds(d.inSeconds);
   return l.reqAgoMinutes(d.inMinutes);
 }
-
-/// Titled header: the room "Check now" takes on the watch line, and how far
-/// its 44 pt box reaches below that line ((44 − 18) / 2).
-const double _checkRoom = 96;
-const double _checkSlack = 13;
 
 class RequestsList extends ConsumerStatefulWidget {
   const RequestsList({
@@ -246,13 +242,11 @@ class _RequestsListState extends ConsumerState<RequestsList> {
     final locale = Localizations.localeOf(context).toLanguageTag();
 
     final children = <Widget>[];
-    // The header's own space below its last line (titled: the "Check now"
-    // hit area); the first gap after the header takes it back.
-    var slack = 0.0;
-    void gap(double h) {
-      children.add(SizedBox(height: (h - slack).clamp(0.0, h)));
-      slack = 0;
-    }
+    void gap(double h) => children.add(SizedBox(height: h));
+    // The all-clear face shows (nothing waits, the list has loaded).
+    final emptyShown =
+        pending.isEmpty && widget.emptyFace && !async.isLoading;
+    final firstLoad = async.isLoading && !async.hasValue;
 
     // ── Header ──
     // Never claim a check that did not happen (offline before the first
@@ -273,6 +267,12 @@ class _RequestsListState extends ConsumerState<RequestsList> {
             ? WatchState.checking
             : WatchState.listening);
     void refresh() => ref.read(authRequestsProvider.notifier).refresh();
+    Widget checkNow() => CheckNowButton(
+          label: watch.offline ? l.reqTryAgain : l.reqCheckNow,
+          onPressed: refresh,
+          checking: watch.checking,
+          identifier: 'btn_refresh',
+        );
     switch (widget.header) {
       case RequestsHeaderStyle.status:
         children.add(StatusHeader(
@@ -285,68 +285,45 @@ class _RequestsListState extends ConsumerState<RequestsList> {
           demoLabel: demoActive ? l.reqDemoPill.toUpperCase() : null,
         ));
       case RequestsHeaderStyle.titled:
-        // B41: title3, the account line, then the watch line with "Check
-        // now" trailing on the same line. The button keeps its 44 pt hit
-        // area (A3) without making the header taller: the box overlaps the
-        // account line above and the gap below ([slack]).
-        final watchColor =
-            watchState == WatchState.offline ? c.caution : c.label2;
-        children.add(Stack(clipBehavior: Clip.none, children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: _checkSlack),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(l.tabRequests, style: ds.text.title3),
-                ),
-                const SizedBox(height: 4),
-                Text(ltr('$email · $host'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ds.text.subhead.copyWith(color: c.label2)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  if (watchState == WatchState.checking)
-                    const DsSpinner(size: 14)
-                  else if (watchState == WatchState.offline)
-                    Glyph(AppGlyph.wifiSlash, size: 14, color: watchColor)
-                  else
-                    LiveGlyph(
-                        child: Glyph(AppGlyph.radiowaves,
-                            size: 14, color: watchColor)),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(watchLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ds.text.footnote.copyWith(color: watchColor)),
+        // B41 / §13 A11: title3; under it the account and the watch line
+        // with the "Check now" capsule trailing. With nothing waiting the
+        // face below carries them (under "No sign-in requests"): the
+        // header is the title alone.
+        final title = Semantics(
+          header: true,
+          child: Text(l.tabRequests, style: ds.text.title3),
+        );
+        if (emptyShown) {
+          children.add(title);
+        } else {
+          children.add(Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title,
+              const SizedBox(height: 4),
+              Row(children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(ltr('$email · $host'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ds.text.subhead.copyWith(color: c.label2)),
+                      const SizedBox(height: 4),
+                      WatchLine(
+                          text: watchLine, state: watchState, maxLines: 1),
+                    ],
                   ),
-                  // Room for the button drawn over this line.
-                  const SizedBox(width: _checkRoom),
-                ]),
-              ],
-            ),
-          ),
-          PositionedDirectional(
-            end: 0,
-            bottom: 0,
-            child: SizedBox(
-              height: DsSize.hit,
-              child: Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: DsButton.text(
-                  label: watch.offline ? l.reqTryAgain : l.reqCheckNow,
-                  onPressed: refresh,
-                  semanticsIdentifier: 'btn_refresh',
                 ),
-              ),
-            ),
-          ),
-        ]));
-        slack = _checkSlack;
+                const SizedBox(width: 12),
+                checkNow(),
+              ]),
+            ],
+          ));
+        }
       case RequestsHeaderStyle.none:
         break;
     }
@@ -439,19 +416,35 @@ class _RequestsListState extends ConsumerState<RequestsList> {
       ]));
     }
 
+    // ── First load: placeholder rows shimmer until the list arrives ──
+    if (firstLoad && widget.showWaiting && widget.emptyFace) {
+      gap(16);
+      children.add(const _LoadingRows());
+    }
+
     // ── Empty ──
-    if (pending.isEmpty && widget.emptyFace && !async.isLoading) {
+    if (emptyShown) {
       final week = ref.watch(weeklyStatsProvider);
+      final titled = widget.header == RequestsHeaderStyle.titled;
       // Status header to the face: 40 on the iPhone (B03, 106 → 146), 32 on
-      // the cover (B33, 56 → 88).
-      gap(FrameGeometry.fromContext(context).frame == UiFrame.cover ? 32 : 40);
+      // the cover (B33, 56 → 88); under the spread's title 32.
+      gap(titled ||
+              FrameGeometry.fromContext(context).frame == UiFrame.cover
+          ? 32
+          : 40);
       children.add(Semantics(
         identifier: 'verify_empty',
         container: true,
         child: StatusFace(
           tile: const SignalTile(SignalKind.neutral, size: 48),
           title: l.reqEmptyTitle,
-          subtitle: widget.emptyBody ? l.reqEmptyBody : null,
+          // The spread (§13 A11): the account, the watch line and "Check
+          // now" under the title; its right page says how to sign in.
+          subtitle: titled
+              ? ltr('$email · $host')
+              : (widget.emptyBody ? l.reqEmptyBody : null),
+          status: titled ? WatchLine(text: watchLine, state: watchState) : null,
+          action: titled ? checkNow() : null,
           footnote: week.isEmpty
               ? null
               : l.reqWeekly(week.approved, week.denied, week.expired),
@@ -563,6 +556,51 @@ class _RequestsListState extends ConsumerState<RequestsList> {
         highlight: fresh,
         growIn: fresh,
         onTap: () => widget.onOpen(r.id));
+  }
+}
+
+/// Two placeholder request rows while the first list loads (§13 A11): the
+/// row's tile and lines as `control` bars, a highlight sweeping over them
+/// while motion is on. Nothing in them to read.
+class _LoadingRows extends StatelessWidget {
+  const _LoadingRows();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Ds.of(context).colors;
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+              color: c.control, borderRadius: DsRadius.skeletonAll),
+        );
+    Widget row() => SizedBox(
+          height: DsSize.rowRequest,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                    color: c.control, borderRadius: DsRadius.tile(36)),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [bar(150, 14), const SizedBox(height: 8), bar(96, 10)],
+              ),
+            ]),
+          ),
+        );
+    Widget rows = InsetBox(dividerIndent: 60, children: [row(), row()]);
+    if (Motion.on(context)) {
+      rows = rows
+          .animate(onPlay: (a) => a.repeat())
+          .shimmer(duration: DsMotion.shimmer, color: c.controlPressed);
+    }
+    return ExcludeSemantics(child: rows);
   }
 }
 

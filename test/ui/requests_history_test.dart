@@ -867,13 +867,13 @@ void main() {
       });
     }
 
-    testWidgets('spread: the right page listens (§8.1), nothing to decide',
-        (tester) async {
+    testWidgets('spread: the right page says how (§8.1, §13 A11), nothing '
+        'to decide', (tester) async {
       final ui = await _pump(tester, window: spread, requests: const []);
-      final listening = find.text(en.reqListeningTitle);
-      expect(listening, findsOneWidget);
+      final how = find.text(en.reqHowTitle);
+      expect(how, findsOneWidget);
       // On the right page, clear of the fold band (R8).
-      expect(tester.getTopLeft(listening).dx, greaterThan(495.5));
+      expect(tester.getTopLeft(how).dx, greaterThan(495.5));
       expect(find.byType(VerifyView), findsNothing);
       expect(byId('btn_approve'), findsNothing);
       await finish(tester, ui);
@@ -896,7 +896,7 @@ void main() {
                   find.descendant(of: face, matching: find.byType(SignalTile)))
               .kind,
           SignalKind.caution);
-      expect(find.text(en.reqListeningTitle), findsNothing);
+      expect(find.text(en.reqHowTitle), findsNothing);
       expect(find.text(en.reqEmptyBody), findsNothing);
       expect(find.byType(VerifyView), findsNothing);
       expect(byId('btn_approve'), findsNothing);
@@ -907,7 +907,7 @@ void main() {
     testWidgets('spread: one request arrives; the right page says to choose it',
         (tester) async {
       final ui = await _pump(tester, window: spread, requests: const []);
-      expect(find.text(en.reqListeningTitle), findsOneWidget);
+      expect(find.text(en.reqHowTitle), findsOneWidget);
       ui.spy.setItems([_a()]);
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));

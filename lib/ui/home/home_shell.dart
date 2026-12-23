@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:animations/animations.dart' show PageTransitionSwitcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -501,10 +502,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
         header: header,
         selectedId: selected,
         emptyFace: emptyFace,
-        // The spread's right page says how and carries the pulse; the left
-        // face only says the list is empty (§13 A10).
+        // The spread's left face carries the account, the watch line and
+        // "Check now"; its right page says how (§13 A11).
         emptyBody: !spread,
-        emptyPulse: !spread,
         onBodyTop: spread ? (y) => _spreadBodyTop.value = y : null,
         controller: _requestsScroll,
         padding: padding ?? const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -672,7 +672,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
                 child: MediaQuery.removePadding(
                   context: context,
                   removeTop: true,
-                  child: _swap(context, top, content),
+                  child: _compactSwap(context, nav, content, fill: bg),
                 ),
               ),
             ]),
@@ -790,7 +790,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
             removeBottom: true,
             removeRight: true,
             removeLeft: true,
-            child: _swap(context, top, content),
+            child: _compactSwap(context, nav, content, fill: bg),
           ),
         ),
         // The strip: same surface as the page it serves (§4.2).
@@ -933,7 +933,6 @@ class _HomeShellState extends ConsumerState<HomeShell>
               selected: selected,
               padding: lp,
               spread: true);
-          final listening = !ref.watch(requestsWatchProvider).offline;
           final pending = ref.watch(answerableRequestsProvider);
           rightPage = detail is VerifyPage
               ? VerifyView(
@@ -942,6 +941,9 @@ class _HomeShellState extends ConsumerState<HomeShell>
                   ctx: _verifyCtx(UiFrame.spread, g),
                   contentPadding: rp,
                   dockBottom: 8,
+                  // The signal card on the line of the left page's title
+                  // (§13 A11: both pages read level).
+                  cardTop: lp.top,
                 )
               // The faces start on the line of the left page's first block
               // under its header (§13 A10: both pages read level).
@@ -959,13 +961,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
                               const SignalTile(SignalKind.caution, size: 48),
                               l.reqChooseTitle, null,
                               top: top)
-                          // Nothing waits: the left page says so; this one
-                          // listens and says how (§13 A10).
+                          // Nothing waits: the left page says so and
+                          // listens; this one says how (§13 A11).
                           : _face(rp,
-                              const SignalTile(SignalKind.neutral, size: 48),
-                              l.reqListeningTitle, null,
+                              const GlyphTile(AppGlyph.laptopcomputer,
+                                  size: 48),
+                              l.reqHowTitle, null,
                               top: top,
-                              pulse: listening,
                               steps: [l.reqStep1, l.reqStep2, l.reqStep3]),
                 );
         }
@@ -1113,6 +1115,41 @@ class _HomeShellState extends ConsumerState<HomeShell>
           ),
         ),
       );
+
+  // The compact frames' last page, for the direction of the next swap.
+  Object? _swapTop;
+  int _swapDepth = 1;
+  HomeTab? _swapTab;
+  bool _swapSlide = false;
+  bool _swapReverse = false;
+
+  /// A compact page swap (§13 A11): going deeper (a request, History,
+  /// a settings page) the new page slides in along the reading axis, going
+  /// back it slides the other way (the `animations` package's shared axis,
+  /// 300 ms: over before Approve arms); a tab switch or the next request
+  /// fades through, opacity only. Motion
+  /// off or Reduce Motion: [_swap].
+  Widget _compactSwap(BuildContext context, HomeNav nav, Widget child,
+      {required Color fill}) {
+    final top = nav.top;
+    if (!Motion.on(context)) return _swap(context, top, child);
+    if (top != _swapTop) {
+      final depth = nav.stack.length;
+      _swapSlide = _swapTop != null && _swapTab == nav.tab && depth != _swapDepth;
+      final back = depth < _swapDepth;
+      // The slide follows the reading direction (right to left in Arabic).
+      _swapReverse = back != (Directionality.of(context) == TextDirection.rtl);
+      _swapTop = top;
+      _swapDepth = depth;
+      _swapTab = nav.tab;
+    }
+    return PageTransitionSwitcher(
+      duration: DsMotion.sharedAxis,
+      reverse: _swapReverse,
+      transitionBuilder: _swapSlide ? sharedAxisX(fill) : fadeThroughPage,
+      child: KeyedSubtree(key: ValueKey(top), child: child),
+    );
+  }
 
   /// A page swap (compact pages, the spread's right page, Stand's read
   /// zone): fade through (§13 A10); the §3.8 cross-fade under Reduce
