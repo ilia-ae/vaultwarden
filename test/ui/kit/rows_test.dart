@@ -316,8 +316,9 @@ void main() {
               of: find.byType(MiddleEllipsisText), matching: find.byType(Text)))
           .data!;
       expect(shown, contains('…'));
-      expect(shown.startsWith('\u2066al'), isTrue);
-      expect(shown.endsWith('m\u2069'), isTrue);
+      // An LTR paragraph of its own, no isolate marks (§13 A11).
+      expect(shown.startsWith('al'), isTrue);
+      expect(shown.endsWith('m'), isTrue);
       expect(find.bySemanticsLabel(email), findsOneWidget);
       h.dispose();
     });

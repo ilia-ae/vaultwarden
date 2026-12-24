@@ -1498,3 +1498,14 @@ Build 1.2.0 (46). Supersedes the A10 lines it contradicts.
     no frames are drawn in between, and it stops when offline.
   - The first load shows two placeholder rows with a sweeping highlight.
   - Nothing invites an approval: no shimmer on Approve, no celebration.
+- *Store-capture fixes (1.2.0 (47))*, found while checking the 46 store screenshots:
+  - iPad, PIN tab: under the top status bar, the right page is `page` up to the top edge, as on the other tabs (it
+    started at `pad.top`, with `ground` above it).
+  - Duo cover: a list that runs past the bottom inset fades out in a 24 pt soft edge (`ScrollEdge`) instead of ending in
+    a cut row. There is none over Verify or a History entry, whose controls sit at the foot.
+  - Store builds only: `DEMO_TAB=verify` (+ `DEMO_VERIFY=typed`) opens the request screen with no taps, and the DEMO pill
+    is hidden.
+  - RTL locales: emails (`MiddleEllipsisText`) are their own LTR paragraph, not an LTR isolate inside an RTL one. At its
+    own width, the isolate cut the last character ("alex@example.co" in Arabic, in the Requests header and in Settings).
+  - iPhone and Android phone: under the floating tab bar, the 32 pt fade above the bar ends in a `scrollEdge` backdrop
+    down to the bottom edge, so no row peeks out beside or below the bar.

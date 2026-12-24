@@ -295,6 +295,9 @@ abstract final class DsSize {
 
   /// The signal card's and the phrase plate's inner side inset (§13 A11).
   static const double cardInset = 14;
+
+  /// The soft edge a list fades out in above the cover's bottom inset.
+  static const double coverEdge = 24;
   static const double timerW = 84, timerH = 32;
   static const double timerCompactW = 76, timerCompactH = 28;
   static const double band = 64, bandTwoLine = 82, bandStand = 56;

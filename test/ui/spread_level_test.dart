@@ -3,6 +3,10 @@
 // на одном уровне", "положить это под No sign-in requests").
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vault_approver/theme/ds.dart';
+import 'package:vault_approver/ui/frame.dart';
+import 'package:vault_approver/ui/home/home_shell.dart';
+import 'package:vault_approver/ui/home/home_state.dart';
 import 'package:vault_approver/ui/kit/faces.dart';
 
 import 'ui_harness.dart';
@@ -14,6 +18,9 @@ Rect _tileOf(WidgetTester t, String title) {
       .descendant(of: face, matching: find.byType(ExcludeSemantics))
       .first);
 }
+
+const ipadPortrait = UiWindow('iPad 1032×1376', Size(1032, 1376),
+    EdgeInsets.only(top: 24, bottom: 20));
 
 void main() {
   for (final scale in [1.0, 1.3]) {
@@ -72,8 +79,6 @@ void main() {
   // Found in the iPad 13″ store captures of 1.2.0 (44): the left page's
   // title ran under the status bar, which the iPad draws across the top
   // (the Duo's inner display draws it in the strip).
-  const ipadPortrait = UiWindow('iPad 1032×1376', Size(1032, 1376),
-      EdgeInsets.only(top: 24, bottom: 20));
   for (final w in [ipadPortrait, ipadLandscape]) {
     testWidgets('$w: the pages start under the status bar', (t) async {
       final ui = await pumpShell(t, window: w, requests: [
@@ -88,6 +93,27 @@ void main() {
       await finish(t, ui);
     });
   }
+
+  // Found in the 1.2.0 (46) iPad captures: on the PIN tab the right page
+  // began under the status bar, with `ground` above it.
+  testWidgets('iPad PIN tab: the right page is `page` up to the top edge',
+      (t) async {
+    final ui = await pumpShell(t,
+        window: ipadPortrait, nav: const HomeNav(tab: HomeTab.pin));
+    await t.pump(const Duration(milliseconds: 100));
+    final g = FrameGeometry.fromContext(t.element(find.byType(HomeShell)));
+    final page = Ds.resolve(Brightness.dark).colors.page;
+    final probe = Offset(g.size.width * 0.75, ipadPortrait.padding.top / 2);
+    final boxes = t
+        .widgetList<ColoredBox>(find.byType(ColoredBox))
+        .where((b) => t
+            .getRect(find.byWidget(b))
+            .contains(probe))
+        .toList();
+    // The topmost box under the probe is the last one painted.
+    expect(boxes.last.color, page);
+    await finish(t, ui);
+  });
 
   testWidgets('phone, nothing waits: one face, with its body', (t) async {
     final ui = await pumpShell(t, window: phone, requests: const []);

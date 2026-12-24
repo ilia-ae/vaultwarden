@@ -78,24 +78,31 @@ class MiddleEllipsisText extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final full = DefaultTextStyle.of(context).style.merge(style);
+      // An LTR run (emails, URLs) is its own LTR paragraph, not an isolate
+      // inside an RTL one: laid out at its own width, an RTL paragraph with
+      // the isolate marks cut the last character ("alex@example.co", the
+      // 1.2.0 (46) Arabic store captures).
+      final direction =
+          isolateLtr ? TextDirection.ltr : Directionality.of(context);
       final shown = constraints.maxWidth.isFinite
           ? middleEllipsize(
               text,
               style: full,
               maxWidth: constraints.maxWidth,
               textScaler: MediaQuery.textScalerOf(context),
-              textDirection: Directionality.of(context),
+              textDirection: direction,
             )
           : text;
       return Semantics(
         label: text,
         excludeSemantics: true,
         child: Text(
-          isolateLtr ? ltrIsolate(shown) : shown,
+          shown,
           style: style,
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.clip,
+          textDirection: direction,
         ),
       );
     });

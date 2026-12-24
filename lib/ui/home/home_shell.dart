@@ -714,9 +714,14 @@ class _HomeShellState extends ConsumerState<HomeShell>
             right: 0,
             bottom: 0,
             height: 96 + 32,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ScrollEdge(background: bg),
+            // The list fades out above the tab bar and stays behind a
+            // backdrop under and around it: no row peeks out beside the
+            // bar or below it (1.2.0 (46) store captures, Settings).
+            child: IgnorePointer(
+              child: Column(children: [
+                ScrollEdge(background: bg),
+                Expanded(child: ColoredBox(color: ds.scrollEdge(bg))),
+              ]),
             ),
           ),
           Positioned(
@@ -823,6 +828,18 @@ class _HomeShellState extends ConsumerState<HomeShell>
             child: _compactSwap(context, nav, content, fill: bg),
           ),
         ),
+        // A list that runs on past the bottom inset fades out there instead
+        // of ending in a cut row (found in the 1.2.0 (46) store captures).
+        // Not over a page with controls at its foot (Verify's dock, the
+        // History entry's actions).
+        if (top is! VerifyPage && top is! HistoryDetailPage)
+          Positioned(
+            left: g.content.left,
+            right: g.size.width - g.content.right,
+            bottom: pad.bottom,
+            height: DsSize.coverEdge,
+            child: ScrollEdge(background: bg, height: DsSize.coverEdge),
+          ),
         // The strip: same surface as the page it serves (§4.2).
         Positioned.fromRect(
           rect: strip,
@@ -913,6 +930,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
         return ColoredBox(
           color: c.ground,
           child: Stack(children: [
+            // Under a top status bar (iPad) the right page's `page` runs up
+            // to the top edge, as on the other tabs.
+            if (pageTop > 0)
+              Positioned.fromRect(
+                rect: Rect.fromLTRB(left.right, 0, g.size.width, pageTop),
+                child: ColoredBox(color: c.page),
+              ),
             Positioned.fromRect(
               rect: Rect.fromLTRB(
                   g.content.left, pageTop, g.content.right, bottom),
