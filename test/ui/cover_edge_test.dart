@@ -20,6 +20,7 @@ void main() {
     expect(edge, findsOneWidget);
     final r = t.getRect(edge);
     expect(r.height, DsSize.coverEdge);
+    expect(r.width, greaterThan(300));
     expect(r.bottom, cover.size.height - cover.padding.bottom);
     await finish(t, ui);
   });
@@ -50,6 +51,9 @@ void main() {
     final r = t.getRect(backdrop);
     expect(r.bottom, phone.size.height);
     expect(r.height, 96);
+    // The whole width: centred with no width of its own it drew nothing.
+    expect(r.width, phone.size.width);
+    expect(t.getRect(find.byType(ScrollEdge)).width, phone.size.width);
     await finish(t, ui);
   });
 }

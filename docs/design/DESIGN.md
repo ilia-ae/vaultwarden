@@ -1508,4 +1508,6 @@ Build 1.2.0 (46). Supersedes the A10 lines it contradicts.
   - RTL locales: emails (`MiddleEllipsisText`) are their own LTR paragraph, not an LTR isolate inside an RTL one. At its
     own width, the isolate cut the last character ("alex@example.co" in Arabic, in the Requests header and in Settings).
   - iPhone and Android phone: under the floating tab bar, the 32 pt fade above the bar ends in a `scrollEdge` backdrop
-    down to the bottom edge, so no row peeks out beside or below the bar.
+    down to the bottom edge, so no row peeks out beside or below the bar. Both are stretched to the full width. Centred
+    in their column they were 0 wide and never drew, the old fade included: fixed after 47, so it ships in the next
+    version.

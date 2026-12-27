@@ -717,11 +717,16 @@ class _HomeShellState extends ConsumerState<HomeShell>
             // The list fades out above the tab bar and stays behind a
             // backdrop under and around it: no row peeks out beside the
             // bar or below it (1.2.0 (46) store captures, Settings).
+            // Stretched: a ScrollEdge has no width of its own (centred in
+            // the old Align it was 0 wide, so it never showed).
             child: IgnorePointer(
-              child: Column(children: [
-                ScrollEdge(background: bg),
-                Expanded(child: ColoredBox(color: ds.scrollEdge(bg))),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ScrollEdge(background: bg),
+                  Expanded(child: ColoredBox(color: ds.scrollEdge(bg))),
+                ],
+              ),
             ),
           ),
           Positioned(
